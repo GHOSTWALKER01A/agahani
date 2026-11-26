@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+/* Agahani Mithila pigment system — aligned with apps/dashboard/src/app/globals.css */
+@theme {
+  --font-sans: var(--font-mukta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-rozha), Georgia, serif;
+
+  --color-neel-50: #f1f3f9;
+  --color-neel-100: #e2e7f2;
+  --color-neel-200: #c3cde3;
+  --color-neel-300: #93a3c9;
+  --color-neel-700: #2a3b6b;
+  --color-neel-800: #233260;
+  --color-neel-900: #1f2e5a;
+  --color-neel-950: #141d3b;
+
+  --color-haldi-50: #fdf7e7;
+  --color-haldi-100: #faedc6;
+  --color-haldi-200: #f4d98a;
+  --color-haldi-400: #e9b53e;
+  --color-haldi-500: #e0a21b;
+  --color-haldi-700: #8c620b;
+
+  --color-sindoor-50: #fdf1ef;
+  --color-sindoor-600: #c2321e;
+  --color-sindoor-700: #9c2716;
+
+  --color-dhaan-50: #eef5ef;
+  --color-dhaan-200: #c4dec8;
+  --color-dhaan-600: #2f6b3a;
+  --color-dhaan-700: #24542d;
+
+  --color-paper-50: #faf8f4;
+  --color-paper-100: #f3efe7;
+
+  --color-ink-100: #efede9;
+  --color-ink-200: #e2ded8;
+  --color-ink-300: #c9c3bb;
+  --color-ink-500: #6d645d;
+  --color-ink-600: #554d47;
+  --color-ink-700: #403934;
+  --color-ink-900: #2a211c;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink-900);
+    background-color: var(--color-paper-50);
+    -webkit-font-smoothing: antialiased;
+    scroll-padding-top: 76px;
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: var(--color-haldi-200);
+    color: var(--color-neel-950);
+  }
+
+  input,
+  textarea,
+  select {
+    caret-color: var(--color-neel-900);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-haldi-500);
+    outline-offset: 2px;
+  }
+}
+
+/* Skip link stays hidden until keyboard focus */
+.skip-link {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  background-color: var(--color-neel-950);
+  color: var(--color-haldi-400);
+  font-weight: 600;
+  border-radius: 0 0 8px 0;
+}
+.skip-link:focus {
+  left: 0;
+  outline: 2px solid var(--color-haldi-500);
+  outline-offset: 2px;
+}
+
+/* Motion primitives */
+.card-lift {
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .card-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px -18px rgb(20 29 59 / 0.16);
+  }
+  .photo-zoom img {
+    transition: transform 550ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .photo-zoom:hover img {
+    transform: scale(1.03);
+  }
+}
+
+.btn-press {
+  transition:
+    transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.btn-press:active {
+  transform: translateY(1px) scale(0.985);
+}
+
+/* Signature orchestrated moment: the sindoor milling-date stamp settles onto the pack */
+@keyframes stamp-settle {
+  0% {
+    transform: scale(1.22) rotate(-10deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(0.98) rotate(-5deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-5deg);
+    opacity: 1;
+  }
+}
+
+.stamp-seal {
+  transform: rotate(-5deg);
+  animation: stamp-settle 560ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+@keyframes hero-slide-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.hero-progress-bar {
+  transform-origin: left;
+  animation: hero-slide-progress 3000ms linear forwards;
+}
+
+/* Hide scrollbars cleanly for horizontal phone story/review strips while preserving scroll */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

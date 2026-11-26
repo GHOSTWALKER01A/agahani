@@ -1,0 +1,2050 @@
+// Agahani — data model
+// Database: Supabase PostgreSQL. DATABASE_URL = pooled (port 6543, pgbouncer=true), DIRECT_URL = direct (5432) for migrations.
+// Enum values mirror packages/shared/src/enums.ts exactly.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  FIELD_OFFICER
+  VIEWER
+}
+
+enum OtpChannel {
+  EMAIL
+  SMS
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum SocialCategory {
+  GENERAL
+  OBC
+  SC
+  ST
+  EWS
+}
+
+enum EducationLevel {
+  NONE
+  PRIMARY
+  MIDDLE
+  SECONDARY
+  HIGHER_SECONDARY
+  GRADUATE
+  POST_GRADUATE
+}
+
+enum Language {
+  HINDI
+  ENGLISH
+  MAITHILI
+  BHOJPURI
+  MAGAHI
+  ANGIKA
+  BAJJIKA
+  NAGPURI
+  KHORTHA
+  SANTHALI
+  KURUKH
+  HO
+  MUNDARI
+  BENGALI
+  ODIA
+  URDU
+  CHHATTISGARHI
+}
+
+enum LandholdingClass {
+  MARGINAL
+  SMALL
+  SEMI_MEDIUM
+  MEDIUM
+  LARGE
+}
+
+enum LandOwnership {
+  OWNED
+  LEASED_IN
+  SHARECROPPED
+  MIXED
+  TENANT_LANDLESS
+}
+
+enum SoilType {
+  ALLUVIAL
+  BLACK
+  RED
+  LATERITE
+  SANDY
+  CLAYEY
+  LOAMY
+  SANDY_LOAM
+  CLAY_LOAM
+}
+
+enum IrrigationSource {
+  CANAL
+  TUBEWELL
+  BOREWELL
+  OPEN_WELL
+  POND_TANK
+  RIVER_LIFT
+  CHECK_DAM
+  DRIP
+  SPRINKLER
+  RAINFED
+}
+
+enum FarmingPractice {
+  CONVENTIONAL
+  INTEGRATED
+  NATURAL
+  ORGANIC_IN_CONVERSION
+  ORGANIC_CERTIFIED
+}
+
+enum Season {
+  KHARIF
+  RABI
+  ZAID
+  PERENNIAL
+}
+
+enum GovtScheme {
+  PM_KISAN
+  PMFBY
+  KCC
+  SOIL_HEALTH_CARD
+  PM_KUSUM
+  PMKSY
+  E_NAM
+  PKVY
+  RKVY
+  STATE_INPUT_SUBSIDY
+}
+
+enum IncomeBand {
+  UPTO_50K
+  FROM_50K_TO_1L
+  FROM_1L_TO_2_5L
+  FROM_2_5L_TO_5L
+  ABOVE_5L
+}
+
+enum FarmerStatus {
+  PROSPECT
+  ONBOARDED
+  ACTIVE
+  INACTIVE
+}
+
+enum OnboardingSource {
+  FIELD_VISIT
+  FPO_REFERRAL
+  FARMER_REFERRAL
+  CAMPAIGN
+  KVK_EVENT
+  WALK_IN
+  SELF_REGISTERED
+}
+
+enum ConsentMethod {
+  WRITTEN_FORM
+  VERBAL_RECORDED
+  OTP_VERIFIED
+}
+
+enum FpoLegalForm {
+  PRODUCER_COMPANY
+  COOPERATIVE_SOCIETY
+  SOCIETY
+  TRUST
+  OTHER
+}
+
+enum FpoPromotionScheme {
+  CSS_10K_FPO
+  NABARD
+  SFAC
+  NCDC
+  STATE_GOVT
+  NGO_CSR
+  SELF_PROMOTED
+}
+
+enum PartnershipStatus {
+  PROSPECT
+  IN_DISCUSSION
+  SAMPLING
+  MOU_SIGNED
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum StoreType {
+  FLAGSHIP
+  EXPERIENCE_CENTRE
+  FRANCHISE
+  SHOP_IN_SHOP
+  DARK_STORE
+  MILLING_UNIT
+  WAREHOUSE
+}
+
+enum StoreStatus {
+  PLANNED
+  UNDER_SETUP
+  OPERATIONAL
+  TEMPORARILY_CLOSED
+  CLOSED
+}
+
+enum RequestKind {
+  ISSUE
+  REQUIREMENT
+}
+
+enum RequestCategory {
+  SEEDS
+  FERTILIZER
+  CROP_PROTECTION
+  EQUIPMENT
+  IRRIGATION
+  CREDIT
+  INSURANCE
+  SELL_PRODUCE
+  STORAGE
+  TRANSPORT
+  SOIL_TESTING
+  PEST_DISEASE
+  TRAINING
+  GOVT_SCHEME
+  PAYMENT
+  QUALITY_DISPUTE
+  OTHER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum RequestStatus {
+  OPEN
+  ACKNOWLEDGED
+  IN_PROGRESS
+  ON_HOLD
+  RESOLVED
+  REJECTED
+  CLOSED
+}
+
+enum RequestChannel {
+  FIELD_VISIT
+  PHONE_CALL
+  WHATSAPP
+  SMS
+  FPO_MEETING
+  WALK_IN
+  WEB
+}
+
+enum RequestEventType {
+  CREATED
+  STATUS_CHANGED
+  ASSIGNED
+  COMMENT
+  ASSISTANCE_LINKED
+  UPDATED
+}
+
+enum AssistanceNature {
+  IN_KIND
+  ECONOMIC
+  SERVICE
+}
+
+enum AssistanceType {
+  SEED_SUPPLY
+  FERTILIZER_SUPPLY
+  CROP_PROTECTION_SUPPLY
+  EQUIPMENT_SUPPORT
+  INPUT_CREDIT
+  CASH_ADVANCE
+  PRICE_PREMIUM
+  ASSURED_PROCUREMENT
+  TRANSPORT_SUPPORT
+  STORAGE_SUPPORT
+  SOIL_TESTING
+  TRAINING
+  ADVISORY
+  SCHEME_FACILITATION
+  INSURANCE_FACILITATION
+  OTHER
+}
+
+enum AssistanceStatus {
+  PLANNED
+  APPROVED
+  DELIVERED
+  VERIFIED
+  CANCELLED
+}
+
+enum RepaymentStatus {
+  NOT_APPLICABLE
+  DUE
+  PARTIALLY_REPAID
+  REPAID
+  OVERDUE
+  WRITTEN_OFF
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  BANK_TRANSFER
+  PRODUCE_ADJUSTMENT
+}
+
+enum Unit {
+  KG
+  QUINTAL
+  TONNE
+  PACKET
+  BAG
+}
+
+enum ResourceStage {
+  RAW
+  PROCESSED
+  PACKED
+}
+
+enum GiIndication {
+  NONE
+  KATARNI_RICE
+  MITHILA_MAKHANA
+}
+
+enum StockMovementType {
+  INWARD_FARMER
+  INWARD_FPO
+  INWARD_OTHER
+  PROCESSING_OUTPUT
+  RETURN_IN
+  ADJUSTMENT_IN
+  PROCESSING_CONSUMED
+  SALE
+  SAMPLE
+  WASTAGE
+  ADJUSTMENT_OUT
+}
+
+enum PriceSource {
+  AGMARKNET
+  ENAM
+  MANDI_VISIT
+  FPO_QUOTE
+  TRADER_QUOTE
+  MANUAL
+}
+
+enum EnquiryKind {
+  FPO
+  FARMER
+  RETAIL_PARTNER
+  CUSTOMER
+  OTHER
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  CLOSED
+}
+
+enum LeadSource {
+  POPUP
+  FOOTER_SUBSCRIBE
+  WAITLIST
+  PRODUCT_CARD
+  WHATSAPP
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  ACTIVE_HOUSEHOLD
+  WAITLISTED
+  ARCHIVED
+}
+
+enum DeliveryFrequency {
+  WEEKLY
+  FORTNIGHTLY
+  MONTHLY
+}
+
+enum DeliveryZoneStatus {
+  LIVE
+  COMING_SOON
+}
+
+enum LabReportStatus {
+  DRAFT
+  PUBLISHED
+  HELD_BACK
+}
+
+enum ReviewSource {
+  WHATSAPP_ORDER
+  STORE_QR
+  GOOGLE
+  VIDEO
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  HIDDEN
+}
+
+enum DataSubjectRequestType {
+  ACCESS
+  CORRECTION
+  ERASURE
+  WITHDRAW_CONSENT
+}
+
+enum DataSubjectRequestStatus {
+  RECEIVED
+  IN_REVIEW
+  COMPLETED
+  REJECTED
+}
+
+enum ImportEntityType {
+  FARMER
+  FPO
+}
+
+enum BatchStage {
+  RAW_LOT
+  MILLED_LOT
+  PACKED_LOT
+}
+
+enum ProcurementPayoutStatus {
+  PENDING
+  APPROVED
+  PAID
+}
+
+enum RegionLevel {
+  STATE
+  DISTRICT
+  BLOCK
+  GRAM_PANCHAYAT
+  VILLAGE
+}
+
+enum PhoneOwner {
+  SELF
+  SPOUSE
+  SON
+  DAUGHTER
+  OTHER
+}
+
+enum FarmerLocationType {
+  HOME
+  FARM
+  PICKUP
+}
+
+enum LocationCaptureSource {
+  OFFICER_GPS
+  WHATSAPP_PIN
+  FARMER_LINK
+  SATELLITE_PIN
+  MANUAL
+}
+
+enum ParcelMethod {
+  DRAWN
+  WALKED
+  KML_IMPORT
+  GEOJSON_IMPORT
+}
+
+enum ParcelTenure {
+  OWNED
+  LEASED_IN
+  SHARECROPPED
+}
+
+enum LoyaltySegment {
+  CHAMPION
+  RISING
+  AT_RISK
+  OCCASIONAL
+  NEW
+  DORMANT
+}
+
+enum SupportNeedLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum FpoQualityBand {
+  TRUSTED
+  GOOD
+  WATCH
+  HIGH_RISK
+  INSUFFICIENT_DATA
+}
+
+enum QualitySeverity {
+  CRITICAL
+  MAJOR
+  MINOR
+}
+
+enum DocumentReviewStatus {
+  PENDING_REVIEW
+  CONFIRMED
+  CONCERN_RAISED
+}
+
+enum BroadcastChannel {
+  WHATSAPP
+  SMS
+  VOICE
+}
+
+enum BroadcastStatus {
+  DRAFT
+  PENDING_SECOND_APPROVAL
+  SCHEDULED
+  SENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum WhereNextMode {
+  SELL
+  SOURCE
+}
+
+enum AiTaskType {
+  LAB_EXTRACT
+  PRICE_DRAFT
+  FARMER_EXPLAIN
+  WEEKLY_SUMMARY
+  WHERE_NEXT_ASK
+}
+
+// ============================================================================
+// Access & auth
+// ============================================================================
+
+model User {
+  id          String    @id @default(cuid())
+  name        String
+  email       String    @unique
+  phone       String?   @unique // 10-digit Indian mobile, no country code
+  role        Role      @default(FIELD_OFFICER)
+  isActive    Boolean   @default(true)
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  sessions           Session[]
+  farmersOnboarded   Farmer[]           @relation("FarmerOnboardedBy")
+  fposManaged        Fpo[]              @relation("FpoRelationshipManager")
+  requestsAssigned   FarmerRequest[]    @relation("RequestAssignee")
+  requestsCreated    FarmerRequest[]    @relation("RequestCreatedBy")
+  requestEvents      RequestEvent[]
+  assistanceRecorded AssistanceRecord[] @relation("AssistanceRecordedBy")
+  assistanceVerified AssistanceRecord[] @relation("AssistanceVerifiedBy")
+  repayments         AssistanceRepayment[]
+  stockMovements     StockMovement[]
+  marketPrices       MarketPrice[]
+  activities         ActivityLog[]
+  leadsAssigned      Lead[]             @relation("LeadAssignee")
+  consentEvents      ConsentHistory[]
+  dsrHandled         DataSubjectRequest[]
+  importLogs         ImportLog[]
+  procurementLots    ProcurementLot[]
+  territories        OfficerTerritory[]
+  parcelsChanged     FarmParcelHistory[]
+  parcelsCaptured    FarmParcel[]         @relation("ParcelCapturedBy")
+  broadcastsCreated  Broadcast[]          @relation("BroadcastCreator")
+  broadcastsApproved Broadcast[]          @relation("BroadcastApprover")
+  broadcastsSecond   Broadcast[]          @relation("BroadcastSecondApprover")
+  inboundHandled     InboundMessage[]
+  labsVerified       Lab[]
+  labDocsConfirmed   LabDocument[]
+  fpoQualityReviews  FpoQualityScore[]
+  scenarios          ExpansionScenario[]
+
+  @@map("users")
+}
+
+/// One-time codes for email (Nodemailer) and SMS (Twilio) sign-in. Only a hash of the code is stored.
+model OtpCode {
+  id         String     @id @default(cuid())
+  channel    OtpChannel
+  target     String // normalised email or 10-digit mobile
+  codeHash   String // HMAC-SHA256; "twilio-verify" when Twilio Verify owns the code
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  ip         String?
+  createdAt  DateTime   @default(now())
+
+  @@index([target, channel, createdAt])
+  @@map("otp_codes")
+}
+
+/// Refresh-token sessions with rotation and reuse detection.
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique
+  userAgent        String?
+  ip               String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  replacedById     String?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Atomic counters for human-readable codes (AGH-FR-000123, REQ-2611-0007 …).
+model Counter {
+  key   String @id
+  value Int    @default(0)
+
+  @@map("counters")
+}
+
+// ============================================================================
+// Farmers
+// ============================================================================
+
+model Farmer {
+  id   String @id @default(cuid())
+  code String @unique
+
+  // Personal & contact
+  firstName          String
+  lastName           String?
+  fatherOrSpouseName String?
+  gender             Gender
+  dateOfBirth        DateTime?       @db.Date
+  phone              String
+  phoneOwner         PhoneOwner      @default(SELF)
+  alternatePhone     String?
+  whatsappAvailable  Boolean         @default(false)
+  email              String?
+  preferredLanguage  Language        @default(HINDI)
+  educationLevel     EducationLevel?
+  householdSize      Int?
+  socialCategory     SocialCategory?
+  photoUrl           String?
+
+  // Identity & payments — full Aadhaar is never stored; bank account is AES-256-GCM encrypted
+  aadhaarLast4      String?  @db.Char(4)
+  pmKisanId         String?
+  pan               String?
+  kccHolder         Boolean  @default(false)
+  kccLimitInr       Decimal? @db.Decimal(12, 2)
+  bankAccountHolder String?
+  bankName          String?
+  bankIfsc          String?
+  bankAccountEnc    String?
+  bankAccountLast4  String?  @db.Char(4)
+  upiId             String?
+
+  // Address & location
+  village       String
+  gramPanchayat String?
+  block         String
+  district      String
+  stateCode     String   @db.Char(2)
+  blockId       String?
+  villageId     String?
+  pincode       String?  @db.Char(6)
+  latitude      Decimal? @db.Decimal(9, 6)
+  longitude     Decimal? @db.Decimal(9, 6)
+
+  // Land & farming
+  totalLandAcres           Decimal            @db.Decimal(10, 2)
+  cultivableLandAcres      Decimal?           @db.Decimal(10, 2)
+  irrigatedLandAcres       Decimal?           @db.Decimal(10, 2)
+  landholdingClass         LandholdingClass
+  landOwnership            LandOwnership
+  khasraNumbers            String?
+  soilType                 SoilType?
+  soilHealthCardNo         String?
+  irrigationSources        IrrigationSource[]
+  farmingPractice          FarmingPractice    @default(CONVENTIONAL)
+  organicCertificationBody String?
+
+  // Assets, finance & schemes
+  livestockCattle        Int?
+  livestockBuffalo       Int?
+  livestockGoatSheep     Int?
+  livestockPoultry       Int?
+  ownsTractor            Boolean      @default(false)
+  ownsSmartphone         Boolean      @default(false)
+  storageCapacityQuintal Decimal?     @db.Decimal(10, 2)
+  annualFarmIncomeBand   IncomeBand?
+  hasOutstandingLoan     Boolean      @default(false)
+  schemes                GovtScheme[]
+
+  // FPO, GI & relationship
+  fpoId            String?
+  fpo              Fpo?             @relation(fields: [fpoId], references: [id], onDelete: SetNull)
+  fpoMembershipNo  String?
+  fpoShares        Int?
+  giAuthorisedUser Boolean          @default(false)
+  giRegistrationNo String?
+  status           FarmerStatus      @default(ONBOARDED)
+  loyaltySegment   LoyaltySegment    @default(NEW)
+  loyaltyScore     Int?
+  supportNeed      SupportNeedLevel?
+  onboardingSource OnboardingSource  @default(FIELD_VISIT)
+  onboardedById    String?
+  onboardedBy      User?            @relation("FarmerOnboardedBy", fields: [onboardedById], references: [id], onDelete: SetNull)
+
+  // DPDP Act 2023 consent record & retention
+  consentGiven         Boolean       @default(false)
+  consentMethod        ConsentMethod @default(WRITTEN_FORM)
+  consentNoticeVersion String        @default("v1.0")
+  consentLanguage      Language      @default(HINDI)
+  consentAt            DateTime      @default(now())
+  withdrawnAt          DateTime?
+  retainUntil          DateTime?
+
+  tags      String[]
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  crops           FarmerCrop[]
+  requests        FarmerRequest[]
+  assistance      AssistanceRecord[]
+  stockSupplied   StockMovement[]
+  consentHistory  ConsentHistory[]
+  dsrRequests     DataSubjectRequest[]
+  batches         Batch[]
+  procurementLots ProcurementLot[]
+  nearestMandis   FarmerMandi[]
+  locations       FarmerLocation[]
+  locationReqs    LocationRequest[]
+  parcels         FarmParcel[]
+  commPreference  CommunicationPreference?
+  broadcastItems  BroadcastRecipient[]
+  inboundMessages InboundMessage[]
+  scores          FarmerScore[]
+  prodEstimates   ProductionEstimate[]
+
+  @@index([phone])
+  @@index([phone, firstName])
+  @@index([loyaltySegment])
+  @@index([stateCode, district])
+  @@index([fpoId])
+  @@index([status])
+  @@index([deletedAt])
+  @@map("farmers")
+}
+
+model FarmerCrop {
+  id                       String        @id @default(cuid())
+  farmerId                 String
+  farmer                   Farmer        @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  resourceTypeId           String?
+  resourceType             ResourceType? @relation(fields: [resourceTypeId], references: [id], onDelete: SetNull)
+  cropName                 String
+  variety                  String?
+  season                   Season
+  areaAcres                Decimal       @db.Decimal(10, 2)
+  expectedYieldQuintal     Decimal?      @db.Decimal(12, 2)
+  lastSeasonYieldQuintal   Decimal?      @db.Decimal(12, 2)
+  marketableSurplusQuintal Decimal?      @db.Decimal(12, 2)
+  sowingMonth              Int?
+  harvestMonth             Int?
+  createdAt                DateTime      @default(now())
+
+  @@index([farmerId])
+  @@index([resourceTypeId])
+  @@map("farmer_crops")
+}
+
+// ============================================================================
+// FPOs
+// ============================================================================
+
+model Fpo {
+  id   String @id @default(cuid())
+  code String @unique
+
+  // Identity & registration
+  name                 String
+  shortName            String?
+  legalForm            FpoLegalForm
+  registrationNumber   String?
+  cin                  String?             @unique
+  registrationDate     DateTime?           @db.Date
+  pan                  String?
+  gstin                String?
+  fssaiLicenseNo       String?
+  eNamRegistered       Boolean             @default(false)
+  promotionScheme      FpoPromotionScheme?
+  promotingInstitution String?
+
+  // Office & coverage
+  addressLine          String?
+  villageOrTown        String?
+  block                String
+  district             String
+  stateCode            String   @db.Char(2)
+  blockId              String?
+  villageId            String?
+  pincode              String?  @db.Char(6)
+  latitude             Decimal? @db.Decimal(9, 6)
+  longitude            Decimal? @db.Decimal(9, 6)
+  villagesCovered      Int?
+  operationalDistricts String[]
+
+  // Leadership
+  chairpersonName  String
+  chairpersonPhone String
+  ceoName          String?
+  ceoPhone         String?
+  contactEmail     String?
+  boardSize        Int?
+  womenDirectors   Int?
+
+  // Members & capital
+  totalMembers         Int
+  womenMembers         Int?
+  smallMarginalMembers Int?
+  authorisedCapitalInr Decimal? @db.Decimal(14, 2)
+  paidUpCapitalInr     Decimal? @db.Decimal(14, 2)
+  lastFyTurnoverInr    Decimal? @db.Decimal(14, 2)
+
+  // Commodities & infrastructure
+  primaryCommodities          String[]
+  resourceTypes               ResourceType[] @relation("FpoResourceTypes")
+  annualSupplyCapacityQuintal Decimal?       @db.Decimal(14, 2)
+  hasWarehouse                Boolean        @default(false)
+  warehouseCapacityMt         Decimal?       @db.Decimal(12, 2)
+  hasProcessingUnit           Boolean        @default(false)
+  processingDetails           String?
+  hasGradingSorting           Boolean        @default(false)
+  hasColdStorage              Boolean        @default(false)
+  hasCustomHiringCentre       Boolean        @default(false)
+  hasTransport                Boolean        @default(false)
+
+  // Bank, GI & partnership
+  bankName              String?
+  bankIfsc              String?
+  bankAccountEnc        String?
+  bankAccountLast4      String?           @db.Char(4)
+  giAuthorisedUser      Boolean           @default(false)
+  giRegistrationNo      String?
+  partnershipStatus     PartnershipStatus @default(PROSPECT)
+  mouSignedOn           DateTime?         @db.Date
+  mouValidTill          DateTime?         @db.Date
+  relationshipManagerId String?
+  relationshipManager   User?             @relation("FpoRelationshipManager", fields: [relationshipManagerId], references: [id], onDelete: SetNull)
+  qualityRating         Int?
+  qualityBand           FpoQualityBand    @default(INSUFFICIENT_DATA)
+  qualityScore          Int?
+  documentUnderReview   Boolean           @default(false)
+  notes                 String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  farmers         Farmer[]
+  requests        FarmerRequest[]
+  assistance      AssistanceRecord[]
+  stockSupplied   StockMovement[]
+  batches          Batch[]
+  procurementLots  ProcurementLot[]
+  collectionPoints CollectionPoint[]
+  labDocuments     LabDocument[]
+  qualityScores    FpoQualityScore[]
+
+  @@index([qualityBand])
+  @@index([stateCode, district])
+  @@index([partnershipStatus])
+  @@index([deletedAt])
+  @@map("fpos")
+}
+
+// ============================================================================
+// Stores (Agahani retail, milling and warehouse locations)
+// ============================================================================
+
+model Store {
+  id                String      @id @default(cuid())
+  code              String      @unique
+  name              String
+  type              StoreType
+  status            StoreStatus @default(PLANNED)
+  addressLine       String
+  locality          String?
+  city              String
+  district          String
+  stateCode         String      @db.Char(2)
+  pincode           String?     @db.Char(6)
+  latitude          Decimal     @db.Decimal(9, 6)
+  longitude         Decimal     @db.Decimal(9, 6)
+  openedOn          DateTime?   @db.Date
+  managerName       String?
+  managerPhone      String?
+  areaSqft          Int?
+  monthlyCapacityKg Decimal?    @db.Decimal(12, 2)
+  notes             String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  deletedAt         DateTime?
+
+  stockMovements  StockMovement[]
+  stockBalances   StockBalance[]
+  batches         Batch[]
+  procurementLots ProcurementLot[]
+
+  @@index([stateCode])
+  @@index([status])
+  @@map("stores")
+}
+
+// ============================================================================
+// Resources: products → resource types → stock ledger & market prices
+// ============================================================================
+
+/// Main product line: Rice, Katarni rice, Chana dal, Tur dal, Besan, Sattu, Makhana.
+model Product {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  nameHi      String?
+  slug        String   @unique
+  description String?
+  hsnCode     String?
+  gstRatePct  Decimal? @db.Decimal(5, 2)
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  resourceTypes ResourceType[]
+
+  @@map("products")
+}
+
+/// A variety / grade / stage under a product, e.g. "Katarni paddy (raw)", "Makhana 5-suta (processed)".
+model ResourceType {
+  id                 String        @id @default(cuid())
+  code               String        @unique
+  productId          String
+  product            Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  name               String
+  nameHi             String?
+  variety            String?
+  grade              String?
+  stage              ResourceStage
+  unit               Unit          @default(KG)
+  packSizeKg         Decimal?      @db.Decimal(8, 3)
+  currentStock       Decimal       @default(0) @db.Decimal(14, 3) // denormalised; ledger is the source of truth
+  requiredQuantity   Decimal       @default(0) @db.Decimal(14, 3)
+  reorderLevel       Decimal       @default(0) @db.Decimal(14, 3)
+  avgCostInr         Decimal?      @db.Decimal(12, 2) // weighted average cost per unit
+  standardCostInr    Decimal?      @db.Decimal(12, 2)
+  sellingPriceInr    Decimal?      @db.Decimal(12, 2)
+  shelfLifeDays      Int?
+  giIndication       GiIndication  @default(NONE)
+  qualitySpec        String?
+  agmarknetCommodity String?
+  agmarknetVariety   String?
+  isActive           Boolean       @default(true)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  fpos           Fpo[]              @relation("FpoResourceTypes")
+  crops          FarmerCrop[]
+  stockMovements  StockMovement[]
+  stockBalances   StockBalance[]
+  batches         Batch[]
+  procurementLots ProcurementLot[]
+  marketPrices   MarketPrice[]
+  requests       FarmerRequest[]
+  assistance     AssistanceRecord[]
+
+  @@index([productId])
+  @@map("resource_types")
+}
+
+model StockMovement {
+  id             String            @id @default(cuid())
+  resourceTypeId String
+  resourceType   ResourceType      @relation(fields: [resourceTypeId], references: [id], onDelete: Restrict)
+  type           StockMovementType
+  quantity       Decimal           @db.Decimal(14, 3) // always positive
+  signedQuantity Decimal           @db.Decimal(14, 3) // + inward, − outward
+  balanceAfter   Decimal           @db.Decimal(14, 3)
+  unitCostInr    Decimal?          @db.Decimal(12, 2)
+  storeId        String?
+  store          Store?            @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  sourceFarmerId String?
+  sourceFarmer   Farmer?           @relation(fields: [sourceFarmerId], references: [id], onDelete: SetNull)
+  sourceFpoId    String?
+  sourceFpo      Fpo?              @relation(fields: [sourceFpoId], references: [id], onDelete: SetNull)
+  batchCode      String?
+  millingDate    DateTime?         @db.Date
+  harvestSeason  Season?
+  reference      String?
+  notes          String?
+  occurredAt     DateTime          @default(now())
+  recordedById   String?
+  recordedBy     User?             @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime          @default(now())
+
+  @@index([resourceTypeId, occurredAt])
+  @@index([batchCode])
+  @@map("stock_movements")
+}
+
+/// Mandi prices, ₹ per quintal.
+model MarketPrice {
+  id             String       @id @default(cuid())
+  resourceTypeId String
+  resourceType   ResourceType @relation(fields: [resourceTypeId], references: [id], onDelete: Cascade)
+  market         String
+  district       String?
+  stateCode      String       @db.Char(2)
+  minPriceInr    Decimal      @db.Decimal(12, 2)
+  maxPriceInr    Decimal      @db.Decimal(12, 2)
+  modalPriceInr  Decimal      @db.Decimal(12, 2)
+  priceDate      DateTime     @db.Date
+  source         PriceSource  @default(MANUAL)
+  notes          String?
+  recordedById   String?
+  recordedBy     User?        @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+
+  @@unique([resourceTypeId, market, priceDate, source])
+  @@index([resourceTypeId, priceDate])
+  @@map("market_prices")
+}
+
+// ============================================================================
+// Farmer requests (issues & requirements)
+// ============================================================================
+
+model FarmerRequest {
+  id                String          @id @default(cuid())
+  ticketNo          String          @unique
+  farmerId          String?
+  farmer            Farmer?         @relation(fields: [farmerId], references: [id], onDelete: SetNull)
+  fpoId             String?
+  fpo               Fpo?            @relation(fields: [fpoId], references: [id], onDelete: SetNull)
+  kind              RequestKind
+  category          RequestCategory
+  title             String
+  description       String
+  priority          Priority        @default(MEDIUM)
+  status            RequestStatus   @default(OPEN)
+  channel           RequestChannel  @default(FIELD_VISIT)
+  resourceTypeId    String?
+  resourceType      ResourceType?   @relation(fields: [resourceTypeId], references: [id], onDelete: SetNull)
+  quantity          Decimal?        @db.Decimal(14, 3)
+  unit              Unit?
+  estimatedValueInr Decimal?        @db.Decimal(12, 2)
+  neededBy          DateTime?       @db.Date
+  attachments       String[]
+  slaDueAt          DateTime
+  resolvedAt        DateTime?
+  resolutionNote    String?
+  assignedToId      String?
+  assignedTo        User?           @relation("RequestAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdById       String?
+  createdBy         User?           @relation("RequestCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  events     RequestEvent[]
+  assistance AssistanceRecord[]
+
+  @@index([status, priority])
+  @@index([farmerId])
+  @@index([fpoId])
+  @@index([assignedToId])
+  @@index([slaDueAt])
+  @@map("farmer_requests")
+}
+
+model RequestEvent {
+  id         String           @id @default(cuid())
+  requestId  String
+  request    FarmerRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  type       RequestEventType
+  fromStatus RequestStatus?
+  toStatus   RequestStatus?
+  body       String?
+  actorId    String?
+  actor      User?            @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime         @default(now())
+
+  @@index([requestId, createdAt])
+  @@map("request_events")
+}
+
+// ============================================================================
+// Assistance audit (what Agahani has done for farmers)
+// ============================================================================
+
+model AssistanceRecord {
+  id               String           @id @default(cuid())
+  code             String           @unique
+  farmerId         String?
+  farmer           Farmer?          @relation(fields: [farmerId], references: [id], onDelete: SetNull)
+  fpoId            String?
+  fpo              Fpo?             @relation(fields: [fpoId], references: [id], onDelete: SetNull)
+  requestId        String?
+  request          FarmerRequest?   @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  nature           AssistanceNature
+  type             AssistanceType
+  title            String
+  description      String?
+  resourceTypeId   String?
+  resourceType     ResourceType?    @relation(fields: [resourceTypeId], references: [id], onDelete: SetNull)
+  quantity         Decimal?         @db.Decimal(14, 3)
+  unit             Unit?
+  amountInr        Decimal?         @db.Decimal(14, 2)
+  farmerBenefitInr Decimal?         @db.Decimal(14, 2)
+  beneficiaryCount Int              @default(1)
+  isRepayable      Boolean          @default(false)
+  repaymentDueDate DateTime?        @db.Date
+  interestRatePct  Decimal?         @db.Decimal(5, 2)
+  amountRepaidInr  Decimal          @default(0) @db.Decimal(14, 2)
+  repaymentStatus  RepaymentStatus  @default(NOT_APPLICABLE)
+  status           AssistanceStatus @default(DELIVERED)
+  deliveredOn      DateTime?        @db.Date
+  season           Season?
+  fundingSource    String?
+  evidenceUrls     String[]
+  notes            String?
+  recordedById     String?
+  recordedBy       User?            @relation("AssistanceRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  verifiedById     String?
+  verifiedBy       User?            @relation("AssistanceVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  repayments AssistanceRepayment[]
+
+  @@index([nature, type])
+  @@index([farmerId])
+  @@index([fpoId])
+  @@index([deliveredOn])
+  @@index([repaymentStatus])
+  @@map("assistance_records")
+}
+
+model AssistanceRepayment {
+  id           String           @id @default(cuid())
+  assistanceId String
+  assistance   AssistanceRecord @relation(fields: [assistanceId], references: [id], onDelete: Cascade)
+  amountInr    Decimal          @db.Decimal(14, 2)
+  paidOn       DateTime         @db.Date
+  mode         PaymentMode
+  reference    String?
+  notes        String?
+  recordedById String?
+  recordedBy   User?            @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime         @default(now())
+
+  @@index([assistanceId])
+  @@map("assistance_repayments")
+}
+
+// ============================================================================
+// Activity log & public enquiries
+// ============================================================================
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  entity    String // FARMER | FPO | REQUEST | ASSISTANCE | RESOURCE | STORE | USER
+  entityId  String
+  action    String // CREATED | UPDATED | STATUS_CHANGED | DELETED | STOCK_MOVED …
+  summary   String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+  @@map("activity_logs")
+}
+
+model Enquiry {
+  id           String        @id @default(cuid())
+  kind         EnquiryKind
+  name         String
+  organisation String?
+  phone        String
+  email        String?
+  stateCode    String?       @db.Char(2)
+  district     String?
+  message      String
+  status       EnquiryStatus @default(NEW)
+  ip           String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([status, createdAt])
+  @@map("enquiries")
+}
+
+// ============================================================================
+// Public landing page: leads, delivery zones, lab reports, reviews, stories
+// ============================================================================
+
+model DeliveryZone {
+  id              String             @id @default(cuid())
+  pincode         String             @unique @db.Char(6)
+  locality        String
+  localities      String[]
+  city            String             @default("Jamshedpur")
+  state           String             @default("Jharkhand")
+  status          DeliveryZoneStatus @default(COMING_SOON)
+  deliveryDays    String[]
+  orderCutoff     String?
+  minimumOrderInr Decimal?           @db.Decimal(10, 2)
+  deliveryFeeInr  Decimal?           @db.Decimal(10, 2)
+  isActive        Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([status, isActive])
+  @@map("delivery_zones")
+}
+
+model Lead {
+  id                String             @id @default(cuid())
+  code              String             @unique
+  source            LeadSource         @default(POPUP)
+  status            LeadStatus         @default(NEW)
+  name              String
+  mobile            String
+  email             String?
+  pincode           String             @db.Char(6)
+  city              String?
+  state             String?
+  locality          String
+  gpsLat            Decimal?           @db.Decimal(9, 6)
+  gpsLng            Decimal?           @db.Decimal(9, 6)
+  serviceable       Boolean            @default(false)
+  products          Json
+  frequency         DeliveryFrequency?
+  note              String?
+  contactConsent    Boolean            @default(false)
+  contactConsentAt  DateTime
+  whatsappConsent   Boolean            @default(false)
+  whatsappConsentAt DateTime?
+  utmSource         String?
+  utmMedium         String?
+  utmCampaign       String?
+  funnelEvents      String[]
+  sheetSyncStatus   String             @default("PENDING")
+  sheetSyncAttempts Int                @default(0)
+  sheetRowNumber    Int?
+  sheetSyncError    String?
+  assignedToId      String?
+  assignedTo        User?              @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  ip                String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([mobile, createdAt])
+  @@index([status, createdAt])
+  @@index([pincode])
+  @@map("leads")
+}
+
+model LabReport {
+  id                 String          @id @default(cuid())
+  batchCode          String          @unique
+  productSlug        String
+  packSizeLabel      String
+  millingDate        DateTime        @db.Date
+  sourcingDistrict   String
+  sourcingFpo        String?
+  labName            String
+  nablCertNo         String
+  nablScopeUrl       String?
+  reportNumber       String
+  sampleDrawnOn      DateTime        @db.Date
+  reportIssuedOn     DateTime        @db.Date
+  results            Json
+  summaryEn          String
+  summaryHi          String
+  pdfUrl             String?
+  status             LabReportStatus @default(DRAFT)
+  heldBackReason     String?
+  heldBackAction     String?
+  harvestSeasonLabel String?
+  collectedOn        DateTime?       @db.Date
+  checkedOn          DateTime?       @db.Date
+  packedOn           DateTime?       @db.Date
+  firstSoldOn        DateTime?       @db.Date
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([productSlug, status])
+  @@index([millingDate])
+  @@map("lab_reports")
+}
+
+model Review {
+  id            String       @id @default(cuid())
+  customerName  String
+  locality      String
+  productSlug   String
+  rating        Int
+  body          String
+  bodyHi        String?
+  photoUrl      String?
+  videoUrl      String?
+  source        ReviewSource @default(WHATSAPP_ORDER)
+  verifiedOrder Boolean      @default(false)
+  status        ReviewStatus @default(PENDING)
+  replyText     String?
+  replyBy       String?
+  repliedAt     DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([status, productSlug, createdAt])
+  @@map("reviews")
+}
+
+model FarmerStory {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  farmerName     String
+  farmerNameHi   String?
+  villageOrBlock String
+  district       String
+  stateCode      String    @db.Char(2)
+  cropLabel      String
+  cropLabelHi    String?
+  fpoName        String
+  quoteOriginal  String
+  quoteEn        String
+  checkedFact    String
+  checkedFactHi  String?
+  portraitUrl    String
+  videoUrl       String?
+  consentSigned  Boolean   @default(false)
+  withdrawnAt    DateTime?
+  isPublished    Boolean   @default(false)
+  sortOrder      Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([isPublished, consentSigned, sortOrder])
+  @@index([district])
+  @@map("farmer_stories")
+}
+
+// ============================================================================
+// Production hardening, DPDP lifecycle, Bulk import & Supply-chain traceability
+// ============================================================================
+
+model IdempotencyRecord {
+  key          String   @id
+  route        String
+  userId       String?
+  statusCode   Int
+  responseBody Json
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("idempotency_records")
+}
+
+model ConsentHistory {
+  id            String        @id @default(cuid())
+  farmerId      String
+  farmer        Farmer        @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  noticeVersion String
+  language      Language
+  method        ConsentMethod
+  action        String // GRANTED | WITHDRAWN | ERASURE_COMPLETED
+  reason        String?
+  recordedById  String?
+  recordedBy    User?         @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+
+  @@index([farmerId, createdAt])
+  @@map("consent_history")
+}
+
+model DataSubjectRequest {
+  id          String                   @id @default(cuid())
+  code        String                   @unique
+  farmerId    String
+  farmer      Farmer                   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  type        DataSubjectRequestType
+  status      DataSubjectRequestStatus @default(RECEIVED)
+  notes       String?
+  outcome     String?
+  receivedAt  DateTime                 @default(now())
+  dueAt       DateTime
+  closedAt    DateTime?
+  handledById String?
+  handledBy   User?                    @relation(fields: [handledById], references: [id], onDelete: SetNull)
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+
+  @@index([status, dueAt])
+  @@map("data_subject_requests")
+}
+
+model ImportLog {
+  id            String           @id @default(cuid())
+  entity        ImportEntityType
+  fileName      String
+  totalRows     Int
+  readyRows     Int
+  duplicateRows Int
+  invalidRows   Int
+  importedRows  Int
+  errors        Json?
+  importedById  String?
+  importedBy    User?            @relation(fields: [importedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime         @default(now())
+
+  @@index([entity, createdAt])
+  @@map("import_logs")
+}
+
+model StockBalance {
+  id             String       @id @default(cuid())
+  resourceTypeId String
+  resourceType   ResourceType @relation(fields: [resourceTypeId], references: [id], onDelete: Cascade)
+  storeId        String
+  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  quantity       Decimal      @default(0) @db.Decimal(14, 3)
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([resourceTypeId, storeId])
+  @@index([storeId])
+  @@map("stock_balances")
+}
+
+model Batch {
+  id              String       @id @default(cuid())
+  batchCode       String       @unique
+  stage           BatchStage   @default(RAW_LOT)
+  resourceTypeId  String
+  resourceType    ResourceType @relation(fields: [resourceTypeId], references: [id], onDelete: Restrict)
+  storeId         String?
+  store           Store?       @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  parentBatchId   String?
+  parentBatch     Batch?       @relation("BatchGenealogy", fields: [parentBatchId], references: [id], onDelete: SetNull)
+  childBatches    Batch[]      @relation("BatchGenealogy")
+  farmerId        String?
+  farmer          Farmer?      @relation(fields: [farmerId], references: [id], onDelete: SetNull)
+  fpoId           String?
+  fpo             Fpo?         @relation(fields: [fpoId], references: [id], onDelete: SetNull)
+  quantityKg      Decimal      @db.Decimal(14, 3)
+  millingDate     DateTime?    @db.Date
+  millingYieldPct Decimal?     @db.Decimal(5, 2)
+  unitCostInr     Decimal?     @db.Decimal(12, 2)
+  giEligible      Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+
+  procurementLots ProcurementLot[]
+
+  @@index([resourceTypeId, createdAt])
+  @@index([parentBatchId])
+  @@map("batches")
+}
+
+model ProcurementLot {
+  id                   String                  @id @default(cuid())
+  code                 String                  @unique
+  farmerId             String?
+  farmer               Farmer?                 @relation(fields: [farmerId], references: [id], onDelete: SetNull)
+  fpoId                String?
+  fpo                  Fpo?                    @relation(fields: [fpoId], references: [id], onDelete: SetNull)
+  resourceTypeId       String
+  resourceType         ResourceType            @relation(fields: [resourceTypeId], references: [id], onDelete: Restrict)
+  storeId              String
+  store                Store                   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  batchId              String?
+  batch                Batch?                  @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  grossWeightKg        Decimal                 @db.Decimal(14, 3)
+  moisturePct          Decimal                 @db.Decimal(5, 2)
+  foreignMatterPct     Decimal                 @default(0) @db.Decimal(5, 2)
+  brokenGrainsPct      Decimal                 @default(0) @db.Decimal(5, 2)
+  netWeightKg          Decimal                 @db.Decimal(14, 3)
+  mandiModalPerQtl     Decimal                 @db.Decimal(12, 2)
+  agahaniPremiumPerQtl Decimal                 @default(0) @db.Decimal(12, 2)
+  qualityDeductionInr  Decimal                 @default(0) @db.Decimal(12, 2)
+  grossAmountInr       Decimal                 @db.Decimal(14, 2)
+  creditDeductedInr    Decimal                 @default(0) @db.Decimal(14, 2)
+  netPayableInr        Decimal                 @db.Decimal(14, 2)
+  payoutStatus         ProcurementPayoutStatus @default(PENDING)
+  assistanceId         String?
+  notes                String?
+  recordedById         String?
+  recordedBy           User?                   @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  @@index([farmerId, createdAt])
+  @@index([fpoId, createdAt])
+  @@map("procurement_lots")
+}
+
+// ============================================================================
+// Regions, Mandis, Locations & Field Boundary Parcels (Spec v2 Sections 1, 3, 4, 5)
+// ============================================================================
+
+model Region {
+  id          String      @id @default(cuid())
+  level       RegionLevel
+  name        String
+  nameHi      String?
+  lgdCode     String      @unique
+  stateCode   String      @db.Char(2)
+  parentId    String?
+  parent      Region?     @relation("RegionHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Region[]    @relation("RegionHierarchy")
+  centroidLat Decimal?    @db.Decimal(9, 6)
+  centroidLng Decimal?    @db.Decimal(9, 6)
+  createdAt   DateTime    @default(now())
+
+  @@index([stateCode, level])
+  @@index([parentId])
+  @@map("regions")
+}
+
+model Mandi {
+  id            String   @id @default(cuid())
+  name          String
+  nameHi        String?
+  district      String
+  stateCode     String   @db.Char(2)
+  latitude      Decimal  @db.Decimal(9, 6)
+  longitude     Decimal  @db.Decimal(9, 6)
+  agmarknetName String?
+  createdAt     DateTime @default(now())
+
+  farmerLinks FarmerMandi[]
+
+  @@unique([name, district, stateCode])
+  @@map("mandis")
+}
+
+model FarmerMandi {
+  id           String   @id @default(cuid())
+  farmerId     String
+  farmer       Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  mandiId      String
+  mandi        Mandi    @relation(fields: [mandiId], references: [id], onDelete: Cascade)
+  distanceKm   Decimal  @db.Decimal(8, 2)
+  distanceMode String   @default("HAVERSINE") // ROUTES_API | HAVERSINE
+  rank         Int
+  cachedUntil  DateTime?
+  computedAt   DateTime @default(now())
+
+  @@unique([farmerId, mandiId])
+  @@index([farmerId, rank])
+  @@map("farmer_mandis")
+}
+
+model CollectionPoint {
+  id        String   @id @default(cuid())
+  name      String
+  fpoId     String?
+  fpo       Fpo?     @relation(fields: [fpoId], references: [id], onDelete: SetNull)
+  district  String
+  stateCode String   @db.Char(2)
+  latitude  Decimal  @db.Decimal(9, 6)
+  longitude Decimal  @db.Decimal(9, 6)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([stateCode, district])
+  @@map("collection_points")
+}
+
+model OfficerTerritory {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stateCode String   @db.Char(2)
+  district  String
+  block     String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, stateCode, district, block])
+  @@map("officer_territories")
+}
+
+model FarmerLocation {
+  id                String                @id @default(cuid())
+  farmerId          String
+  farmer            Farmer                @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  type              FarmerLocationType    @default(FARM)
+  latitude          Decimal               @db.Decimal(9, 6)
+  longitude         Decimal               @db.Decimal(9, 6)
+  accuracyMeters    Decimal?              @db.Decimal(8, 2)
+  source            LocationCaptureSource @default(OFFICER_GPS)
+  lowAccuracyReason String?
+  photoUrl          String?
+  consentAt         DateTime              @default(now())
+  verifiedAt        DateTime?
+  flaggedForReview  Boolean               @default(false)
+  flagReason        String?
+  createdAt         DateTime              @default(now())
+
+  @@index([farmerId, type])
+  @@map("farmer_locations")
+}
+
+model LocationRequest {
+  id        String             @id @default(cuid())
+  farmerId  String
+  farmer    Farmer             @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  type      FarmerLocationType @default(FARM)
+  tokenHash String             @unique
+  channel   BroadcastChannel   @default(WHATSAPP)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime           @default(now())
+
+  @@index([farmerId, createdAt])
+  @@map("location_requests")
+}
+
+model FarmParcel {
+  id             String       @id @default(cuid())
+  farmerId       String
+  farmer         Farmer       @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  name           String
+  khasraNo       String?
+  tenure         ParcelTenure @default(OWNED)
+  cropNames      String[]
+  method         ParcelMethod @default(WALKED)
+  accuracyMeters Decimal?     @db.Decimal(8, 2)
+  vertices       Json // Array of [lat, lng] coordinates
+  centroidLat    Decimal      @db.Decimal(9, 6)
+  centroidLng    Decimal      @db.Decimal(9, 6)
+  areaAcres      Decimal      @db.Decimal(10, 3)
+  areaHectares   Decimal      @db.Decimal(10, 3)
+  localUnits     Decimal      @db.Decimal(10, 3)
+  localUnitName  String       @default("Bigha")
+  overlapsFlag   Boolean      @default(false)
+  overlapPct     Decimal      @default(0) @db.Decimal(5, 2)
+  flaggedReason  String?
+  capturedById   String?
+  capturedBy     User?        @relation("ParcelCapturedBy", fields: [capturedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  history FarmParcelHistory[]
+
+  @@index([farmerId])
+  @@map("farm_parcels")
+}
+
+model FarmParcelHistory {
+  id          String     @id @default(cuid())
+  parcelId    String
+  parcel      FarmParcel @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  oldVertices Json
+  areaAcres   Decimal    @db.Decimal(10, 3)
+  changedById String?
+  changedBy   User?      @relation(fields: [changedById], references: [id], onDelete: SetNull)
+  reason      String?
+  changedAt   DateTime   @default(now())
+
+  @@index([parcelId, changedAt])
+  @@map("farm_parcel_history")
+}
+
+// ============================================================================
+// Farmer Messaging, Price Broadcasts & Replies (Spec v2 Section 2)
+// ============================================================================
+
+model CommunicationPreference {
+  id             String    @id @default(cuid())
+  farmerId       String    @unique
+  farmer         Farmer    @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  whatsappOptIn  Boolean   @default(true)
+  smsOptIn       Boolean   @default(true)
+  voiceOptIn     Boolean   @default(false)
+  language       Language  @default(HINDI)
+  optInSource    String    @default("ONBOARDING")
+  optOutAt       DateTime?
+  lastMessagedAt DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@map("communication_preferences")
+}
+
+model MessageTemplate {
+  id                 String           @id @default(cuid())
+  name               String           @unique
+  channel            BroadcastChannel
+  language           Language         @default(HINDI)
+  providerTemplateId String?
+  dltTemplateId      String?
+  body               String
+  variables          String[]
+  isActive           Boolean          @default(true)
+  createdAt          DateTime         @default(now())
+
+  broadcasts Broadcast[]
+
+  @@map("message_templates")
+}
+
+model Broadcast {
+  id                     String           @id @default(cuid())
+  code                   String           @unique
+  title                  String
+  type                   String           @default("MARKET_PRICE_UPDATE")
+  filters                Json
+  channel                BroadcastChannel @default(WHATSAPP)
+  templateId             String?
+  template               MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  status                 BroadcastStatus  @default(DRAFT)
+  totalRecipients        Int              @default(0)
+  sentCount              Int              @default(0)
+  deliveredCount         Int              @default(0)
+  readCount              Int              @default(0)
+  failedCount            Int              @default(0)
+  replyCount             Int              @default(0)
+  optOutCount            Int              @default(0)
+  estimatedCostInr       Decimal          @default(0) @db.Decimal(12, 2)
+  actualCostInr          Decimal          @default(0) @db.Decimal(12, 2)
+  requiresSecondApproval Boolean          @default(false)
+  createdById            String?
+  createdBy              User?            @relation("BroadcastCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedById           String?
+  approvedBy             User?            @relation("BroadcastApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  secondApprovedById     String?
+  secondApprovedBy       User?            @relation("BroadcastSecondApprover", fields: [secondApprovedById], references: [id], onDelete: SetNull)
+  scheduledFor           DateTime?
+  completedAt            DateTime?
+  createdAt              DateTime         @default(now())
+
+  recipients BroadcastRecipient[]
+
+  @@index([status, createdAt])
+  @@map("broadcasts")
+}
+
+model BroadcastRecipient {
+  id                String           @id @default(cuid())
+  broadcastId       String
+  broadcast         Broadcast        @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  farmerId          String
+  farmer            Farmer           @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  regionKey         String
+  channel           BroadcastChannel
+  renderedText      String
+  providerMessageId String?
+  status            String           @default("QUEUED") // QUEUED | SENT | DELIVERED | READ | FAILED | SMS_FALLBACK
+  errorReason       String?
+  costInr           Decimal          @default(0) @db.Decimal(8, 2)
+  repliedText       String?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  createdAt         DateTime         @default(now())
+
+  @@unique([broadcastId, farmerId])
+  @@index([broadcastId, regionKey])
+  @@map("broadcast_recipients")
+}
+
+model InboundMessage {
+  id                String           @id @default(cuid())
+  farmerId          String?
+  farmer            Farmer?          @relation(fields: [farmerId], references: [id], onDelete: SetNull)
+  fromPhone         String
+  channel           BroadcastChannel
+  text              String?
+  latitude          Decimal?         @db.Decimal(9, 6)
+  longitude         Decimal?         @db.Decimal(9, 6)
+  providerMessageId String?
+  intent            String? // SELL_PRODUCE | STOP_OPT_OUT | LOCATION_PIN | INBOX
+  handledById       String?
+  handledBy         User?            @relation(fields: [handledById], references: [id], onDelete: SetNull)
+  receivedAt        DateTime         @default(now())
+
+  @@index([fromPhone, receivedAt])
+  @@map("inbound_messages")
+}
+
+// ============================================================================
+// Insights, FPO Quality Trust & Expansion Scoring (Spec v2 Sections 6, 7, 8, 9)
+// ============================================================================
+
+model FarmerScore {
+  id             String           @id @default(cuid())
+  farmerId       String
+  farmer         Farmer           @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  supportNeed    SupportNeedLevel
+  supportReasons String[]
+  loyaltyScore   Int
+  segment        LoyaltySegment
+  parts          Json
+  lowConfidence  Boolean          @default(false)
+  explanation    String
+  nextStep       String
+  aiDrafted      Boolean          @default(false)
+  computedOn     DateTime         @default(now())
+
+  @@index([farmerId, computedOn])
+  @@map("farmer_scores")
+}
+
+model ProductionEstimate {
+  id           String   @id @default(cuid())
+  farmerId     String
+  farmer       Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  cropName     String
+  season       Season
+  areaAcres    Decimal  @db.Decimal(10, 2)
+  areaSource   String   @default("DECLARED") // MAPPED | DECLARED
+  yieldSource  String   @default("DISTRICT_AVG") // FARMER_HISTORY | DISTRICT_AVG
+  lowQuintal   Decimal  @db.Decimal(12, 2)
+  highQuintal  Decimal  @db.Decimal(12, 2)
+  sanityFlags  String[]
+  computedOn   DateTime @default(now())
+
+  @@index([farmerId, cropName])
+  @@map("production_estimates")
+}
+
+model DistrictYield {
+  id                String   @id @default(cuid())
+  stateCode         String   @db.Char(2)
+  district          String
+  cropName          String
+  season            Season
+  avgYieldQtlPerAcre Decimal @db.Decimal(8, 2)
+  year              Int
+  source            String
+  updatedAt         DateTime @updatedAt
+
+  @@unique([stateCode, district, cropName, season, year])
+  @@map("district_yields")
+}
+
+model Lab {
+  id           String        @id @default(cuid())
+  name         String
+  city         String?
+  nablCertNo   String        @unique
+  scopeSummary String?
+  validUntil   DateTime      @db.Date
+  verifiedById String?
+  verifiedBy   User?         @relation(fields: [verifiedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+  documents    LabDocument[]
+
+  @@map("labs")
+}
+
+model QualityLimit {
+  id          String          @id @default(cuid())
+  productSlug String
+  parameter   String
+  maxLimit    Decimal         @db.Decimal(14, 4)
+  unit        String
+  severity    QualitySeverity
+  source      String          @default("FSSAI")
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([productSlug, parameter])
+  @@map("quality_limits")
+}
+
+model LabDocument {
+  id                   String               @id @default(cuid())
+  fpoId                String
+  fpo                  Fpo                  @relation(fields: [fpoId], references: [id], onDelete: Cascade)
+  lotCode              String?
+  batchCode            String?
+  productSlug          String
+  labId                String?
+  lab                  Lab?                 @relation(fields: [labId], references: [id], onDelete: SetNull)
+  reportNumber         String
+  sampleReceivedOn     DateTime             @db.Date
+  reportIssuedOn       DateTime             @db.Date
+  customerNameOnReport String
+  sampleDescription    String
+  fileName             String
+  fileHash             String
+  extractedJson        Json
+  aiConfidence         Decimal              @default(0.95) @db.Decimal(4, 3)
+  aiDrafted            Boolean              @default(true)
+  reviewStatus         DocumentReviewStatus @default(PENDING_REVIEW)
+  integrityConcerns    String[]
+  adminNote            String?
+  confirmedById        String?
+  confirmedBy          User?                @relation(fields: [confirmedById], references: [id], onDelete: SetNull)
+  confirmedAt          DateTime?
+  createdAt            DateTime             @default(now())
+
+  results LabResult[]
+
+  @@index([fpoId, createdAt])
+  @@index([fileHash])
+  @@index([reportNumber])
+  @@map("lab_documents")
+}
+
+model LabResult {
+  id              String           @id @default(cuid())
+  documentId      String
+  document        LabDocument      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  parameter       String
+  method          String
+  value           Decimal          @db.Decimal(14, 4)
+  unit            String
+  normalisedValue Decimal?         @db.Decimal(14, 4)
+  limitValue      Decimal?         @db.Decimal(14, 4)
+  limitUnit       String?
+  passed          Boolean          @default(true)
+  severity        QualitySeverity?
+  confidence      Decimal          @default(0.95) @db.Decimal(4, 3)
+
+  @@index([documentId])
+  @@map("lab_results")
+}
+
+model FpoQualityScore {
+  id            String         @id @default(cuid())
+  fpoId         String
+  fpo           Fpo            @relation(fields: [fpoId], references: [id], onDelete: Cascade)
+  score         Int
+  band          FpoQualityBand
+  parts         Json
+  note          String?
+  confirmedById String?
+  confirmedBy   User?          @relation(fields: [confirmedById], references: [id], onDelete: SetNull)
+  computedOn    DateTime       @default(now())
+
+  @@index([fpoId, computedOn])
+  @@map("fpo_quality_scores")
+}
+
+model AreaIndicator {
+  id        String   @id @default(cuid())
+  areaType  String // PINCODE | LOCALITY | BLOCK | DISTRICT
+  areaCode  String
+  areaName  String
+  district  String?
+  stateCode String?  @db.Char(2)
+  indicator String
+  value     Decimal  @db.Decimal(16, 4)
+  unit      String
+  source    String
+  year      Int
+  updatedAt DateTime @updatedAt
+
+  @@unique([areaType, areaCode, indicator])
+  @@index([areaType, stateCode])
+  @@map("area_indicators")
+}
+
+model ExpansionScenario {
+  id          String        @id @default(cuid())
+  name        String
+  mode        WhereNextMode
+  weights     Json
+  createdById String?
+  createdBy   User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+
+  @@map("expansion_scenarios")
+}
+
+model AiCall {
+  id            String     @id @default(cuid())
+  task          AiTaskType
+  promptVersion String     @default("v1.0")
+  model         String
+  inputTokens   Int        @default(0)
+  outputTokens  Int        @default(0)
+  costInr       Decimal    @default(0) @db.Decimal(10, 4)
+  latencyMs     Int        @default(0)
+  outcome       String     @default("SUCCESS") // SUCCESS | FALLBACK | CAP_REACHED | SCHEMA_RETRY_FAILED
+  createdAt     DateTime   @default(now())
+
+  @@index([createdAt, task])
+  @@map("ai_calls")
+}
+
+model DashboardSettings {
+  id                    String   @id @default("default")
+  loyaltyWeights        Json
+  qualityPenalties      Json
+  expansionWeights      Json
+  localUnits            Json
+  whatsappCostPerMsgInr Decimal  @default(0.78) @db.Decimal(8, 4)
+  smsCostPerMsgInr      Decimal  @default(0.22) @db.Decimal(8, 4)
+  autoApprovePriceAlert Boolean  @default(false)
+  dailyAiSpendCapInr    Decimal  @default(500) @db.Decimal(10, 2)
+  updatedAt             DateTime @updatedAt
+
+  @@map("dashboard_settings")
+}

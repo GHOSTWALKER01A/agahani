@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+/*
+ * Agahani palette — drawn from Mithila (Madhubani) pigments:
+ * neel (indigo), haldi (turmeric), sindoor (vermilion), dhaan (paddy green), kajal (lamp-black ink).
+ */
+@theme {
+  --font-sans: var(--font-mukta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-rozha), Georgia, serif;
+
+  --color-neel-50: #f1f3f9;
+  --color-neel-100: #e2e7f2;
+  --color-neel-200: #c3cde3;
+  --color-neel-300: #93a3c9;
+  --color-neel-400: #6a7db0;
+  --color-neel-500: #4a5e96;
+  --color-neel-600: #34477d;
+  --color-neel-700: #2a3b6b;
+  --color-neel-800: #233260;
+  --color-neel-900: #1f2e5a;
+  --color-neel-950: #141d3b;
+
+  --color-haldi-50: #fdf7e7;
+  --color-haldi-100: #faedc6;
+  --color-haldi-200: #f4d98a;
+  --color-haldi-300: #eec45a;
+  --color-haldi-400: #e9b53e;
+  --color-haldi-500: #e0a21b;
+  --color-haldi-600: #b9830f;
+  --color-haldi-700: #8c620b;
+
+  --color-sindoor-50: #fcefed;
+  --color-sindoor-100: #f8dad5;
+  --color-sindoor-200: #efb3a9;
+  --color-sindoor-500: #d9452f;
+  --color-sindoor-600: #c2321e;
+  --color-sindoor-700: #9c2716;
+
+  --color-dhaan-50: #eef5ef;
+  --color-dhaan-100: #d8e9da;
+  --color-dhaan-200: #b2d3b7;
+  --color-dhaan-500: #3c8048;
+  --color-dhaan-600: #2f6b3a;
+  --color-dhaan-700: #24542d;
+
+  --color-ink-50: #f7f6f4;
+  --color-ink-100: #efede9;
+  --color-ink-200: #e2ded8;
+  --color-ink-300: #c9c3bb;
+  --color-ink-400: #a39b92;
+  --color-ink-500: #7a716a;
+  --color-ink-600: #5e5650;
+  --color-ink-700: #463f3a;
+  --color-ink-800: #342e2a;
+  --color-ink-900: #2a211c;
+
+  --color-surface: #fbfbf8;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink-900);
+    background: var(--color-surface);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-haldi-500);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-haldi-200);
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  input[type='number']::-webkit-inner-spin-button {
+    opacity: 0.4;
+  }
+  dialog::backdrop {
+    background: rgb(20 29 59 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Side sheet built on the native <dialog> element */
+dialog.sheet {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(100vw, 40rem);
+  max-width: 100vw;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  box-shadow: -12px 0 40px rgb(20 29 59 / 0.18);
+}
+dialog.sheet[open] {
+  animation: sheet-in 180ms ease-out;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0.6;
+  }
+}

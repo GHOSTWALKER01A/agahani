@@ -1,0 +1,26 @@
+{
+  "name": "agahani",
+  "private": true,
+  "description": "Agahani (अगहनी) monorepo: sourcing dashboard, public website and API",
+  "packageManager": "pnpm@10.34.9",
+  "engines": { "node": ">=20.11" },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:api": "turbo run dev --filter=@agahani/api",
+    "dev:dashboard": "turbo run dev --filter=@agahani/dashboard --filter=@agahani/api",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md,css}\"",
+    "db:generate": "pnpm --filter @agahani/api prisma:generate",
+    "db:migrate": "pnpm --filter @agahani/api prisma:migrate",
+    "db:deploy": "pnpm --filter @agahani/api prisma:deploy",
+    "db:seed": "pnpm --filter @agahani/api db:seed",
+    "db:studio": "pnpm --filter @agahani/api prisma:studio"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "turbo": "^2.11.0",
+    "typescript": "^5.9.3"
+  }
+}

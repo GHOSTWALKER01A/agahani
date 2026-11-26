@@ -1,0 +1,16 @@
+# Optional: a local Postgres for offline development. Production uses Supabase.
+# DATABASE_URL=postgresql://agahani:agahani@localhost:5432/agahani
+# DIRECT_URL=postgresql://agahani:agahani@localhost:5432/agahani
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: agahani
+      POSTGRES_PASSWORD: agahani
+      POSTGRES_DB: agahani
+    ports:
+      - "5432:5432"
+    volumes:
+      - agahani-pg:/var/lib/postgresql/data
+volumes:
+  agahani-pg:

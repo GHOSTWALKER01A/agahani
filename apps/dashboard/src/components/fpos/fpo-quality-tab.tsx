@@ -1,0 +1,361 @@
+'use client';
+
+import { useState, type ChangeEvent } from 'react';
+import { AlertTriangle, CheckCircle2, FileText, ShieldAlert, ShieldCheck, Upload } from 'lucide-react';
+import {
+  PUBLIC_PRODUCT_SLUGS,
+  humanize,
+  type FpoQualityBand,
+  type FpoQualitySummary,
+  type LabDocumentItem,
+  type LabRegisterItem,
+} from '@agahani/shared';
+import { Panel } from '@/components/ui/misc';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input, Select, Textarea } from '@/components/ui/input';
+import { Field } from '@/components/ui/field';
+import { Sheet } from '@/components/ui/sheet';
+import { api } from '@/lib/api';
+import { isAdmin, useApi, useApiMutation, useSession } from '@/lib/queries';
+import { formatDate } from '@/lib/format';
+
+export function QualityBandBadge({ band, underReview }: { band?: FpoQualityBand; underReview?: boolean }) {
+  const b = band ?? 'INSUFFICIENT_DATA';
+  const map: Record<FpoQualityBand, { label: string; cls: string }> = {
+    TRUSTED: { label: 'Trusted (Green)', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+    GOOD: { label: 'Good (Light green)', cls: 'bg-lime-100 text-lime-900 border-lime-300' },
+    WATCH: { label: 'Watch (Amber)', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+    HIGH_RISK: { label: 'High risk (Red)', cls: 'bg-red-100 text-red-900 border-red-300' },
+    INSUFFICIENT_DATA: { label: 'Not enough data', cls: 'bg-stone-100 text-stone-700 border-stone-300' },
+  };
+  const cfg = map[b];
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${cfg.cls}`}>
+        {b === 'TRUSTED' || b === 'GOOD' ? <ShieldCheck className="size-3" aria-hidden /> : b === 'HIGH_RISK' ? <ShieldAlert className="size-3" aria-hidden /> : <AlertTriangle className="size-3" aria-hidden />}
+        {cfg.label}
+      </span>
+      {underReview && (
+        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 border border-amber-200">
+          Document under review
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function FpoQualityPanel({ fpoId, fpoName, writer }: { fpoId: string; fpoName: string; writer: boolean }) {
+  const { data: user } = useSession();
+  const admin = isAdmin(user);
+
+  const { data, isLoading } = useApi<FpoQualitySummary>(['fpo-quality', fpoId], `/fpos/${fpoId}/quality`);
+  const { data: labs } = useApi<LabRegisterItem[]>(['labs'], '/labs');
+
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [reviewDoc, setReviewDoc] = useState<LabDocumentItem | null>(null);
+
+  // Upload form
+  const [productSlug, setProductSlug] = useState<string>('chana-dal');
+  const [labId, setLabId] = useState('');
+  const [reportNumber, setReportNumber] = useState('');
+  const [sampleReceivedOn, setSampleReceivedOn] = useState(new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10));
+  const [reportIssuedOn, setReportIssuedOn] = useState(new Date().toISOString().slice(0, 10));
+  const [customerNameOnReport, setCustomerNameOnReport] = useState(fpoName);
+  const [sampleDescription, setSampleDescription] = useState('Desi Chana Raw Lot');
+  const [fileName, setFileName] = useState('lab-report.pdf');
+  const [rawText, setRawText] = useState('Aflatoxin B1: 2.4 ppb\nMoisture: 11.2 %');
+
+  // Review state
+  const [confirmRedBand, setConfirmRedBand] = useState(false);
+  const [adminNote, setAdminNote] = useState('');
+  const [editedValues, setEditedValues] = useState<Record<number, string>>({});
+
+  const uploadDoc = useApiMutation(
+    () =>
+      api.post<LabDocumentItem>('/lab-documents', {
+        fpoId,
+        productSlug,
+        ...(labId && { labId }),
+        reportNumber: reportNumber.trim() || `RPT-${Date.now()}`,
+        sampleReceivedOn,
+        reportIssuedOn,
+        customerNameOnReport: customerNameOnReport.trim(),
+        sampleDescription: sampleDescription.trim(),
+        fileName,
+        pdfBase64OrText: rawText,
+      }),
+    {
+      invalidate: [['fpo-quality', fpoId], ['fpo', fpoId], ['fpos']],
+      success: 'Lab document extracted & integrity-checked',
+      onSuccess: (doc) => {
+        setUploadOpen(false);
+        setReviewDoc(doc);
+        const map: Record<number, string> = {};
+        doc.results.forEach((r, idx) => {
+          map[idx] = String(r.value);
+        });
+        setEditedValues(map);
+      },
+    },
+  );
+
+  const confirmDoc = useApiMutation(
+    (decision: 'CONFIRMED' | 'CONCERN_RAISED') => {
+      if (!reviewDoc) return Promise.reject(new Error('No document selected'));
+      return api.post<FpoQualitySummary>(`/lab-documents/${reviewDoc.id}/confirm`, {
+        results: reviewDoc.results.map((r, idx) => ({
+          parameter: r.parameter,
+          method: r.method,
+          value: Number(editedValues[idx] ?? r.value),
+          unit: r.unit,
+        })),
+        decision,
+        confirmRedBand,
+        ...(adminNote.trim() && { adminNote: adminNote.trim() }),
+      });
+    },
+    {
+      invalidate: [['fpo-quality', fpoId], ['fpo', fpoId], ['fpos']],
+      success: 'FPO quality evaluation updated',
+      onSuccess: () => {
+        setReviewDoc(null);
+        setConfirmRedBand(false);
+        setAdminNote('');
+      },
+    },
+  );
+
+  function handlePdfFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => setRawText(String(reader.result ?? ''));
+    reader.readAsDataURL(file);
+  }
+
+  return (
+    <>
+      <Panel
+        title="Quality evidence & lab report pipeline"
+        action={
+          writer && (
+            <Button size="sm" variant="secondary" onClick={() => setUploadOpen(true)}>
+              <Upload className="size-3.5" aria-hidden /> Upload lab PDF
+            </Button>
+          )
+        }
+      >
+        {isLoading || !data ? (
+          <p className="text-sm text-ink-500">Loading quality history...</p>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-200 bg-ink-50/70 p-3">
+              <div className="space-y-1">
+                <QualityBandBadge band={data.qualityBand} underReview={data.documentUnderReview} />
+                <p className="text-xs text-ink-600">
+                  12-month score: <strong>{data.qualityScore}/100</strong> · {data.testedLotsCount12m} tested lots · {data.criticalCount12m} critical / {data.majorCount3m} major failures
+                </p>
+              </div>
+              <p className="max-w-xs text-[11px] text-ink-500">
+                Bands describe test results & document checks — never accusations. Red High risk requires Admin sign-off.
+              </p>
+            </div>
+
+            {data.documents.length ? (
+              <ul className="divide-y divide-ink-100 text-sm">
+                {data.documents.map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <p className="font-medium text-ink-900">
+                        {d.reportNumber} · {humanize(d.productSlug.replace(/-/g, '_'))}
+                      </p>
+                      <p className="text-xs text-ink-500">
+                        {d.labName ?? 'Unregistered lab'} · issued {formatDate(d.reportIssuedOn)} · AI conf {Math.round(d.aiConfidence * 100)}%
+                      </p>
+                      {d.integrityConcerns.length > 0 && (
+                        <p className="text-xs text-amber-700">{d.integrityConcerns.join(' · ')}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge tone={d.reviewStatus === 'CONFIRMED' ? 'success' : d.reviewStatus === 'CONCERN_RAISED' ? 'danger' : 'warning'}>
+                        {humanize(d.reviewStatus)}
+                      </Badge>
+                      {writer && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setReviewDoc(d);
+                            const map: Record<number, string> = {};
+                            d.results.forEach((r, idx) => {
+                              map[idx] = String(r.value);
+                            });
+                            setEditedValues(map);
+                          }}
+                        >
+                          <FileText className="size-3.5" aria-hidden /> Review
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-500">No lab report PDFs uploaded yet for this FPO.</p>
+            )}
+          </div>
+        )}
+      </Panel>
+
+      {/* Upload & AI Extraction Sheet */}
+      <Sheet
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        wide
+        title="Upload lab report for AI extraction"
+        description="Extracts parameter values against FSSAI limits and checks file fingerprint, report number reuse, and NABL register."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setUploadOpen(false)}>Cancel</Button>
+            <Button loading={uploadDoc.isPending} onClick={() => uploadDoc.mutate(undefined)}>
+              Run AI extraction & checks
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Product tested">
+              <Select
+                value={productSlug}
+                onChange={(e) => setProductSlug(e.target.value)}
+                options={PUBLIC_PRODUCT_SLUGS.map((s) => ({ value: s, label: humanize(s.replace(/-/g, '_')) }))}
+              />
+            </Field>
+            <Field label="Lab from NABL register">
+              <Select
+                placeholder="Select verified lab (or leave blank to flag)"
+                value={labId}
+                onChange={(e) => setLabId(e.target.value)}
+                options={(labs ?? []).map((l) => ({ value: l.id, label: `${l.name} (${l.nablCertNo})` }))}
+              />
+            </Field>
+            <Field label="Report number">
+              <Input value={reportNumber} onChange={(e) => setReportNumber(e.target.value)} placeholder="SGS-KOL-2026-..." />
+            </Field>
+            <Field label="Customer name printed on report">
+              <Input value={customerNameOnReport} onChange={(e) => setCustomerNameOnReport(e.target.value)} />
+            </Field>
+            <Field label="Sample received on">
+              <Input type="date" value={sampleReceivedOn} onChange={(e) => setSampleReceivedOn(e.target.value)} />
+            </Field>
+            <Field label="Report issued on">
+              <Input type="date" value={reportIssuedOn} onChange={(e) => setReportIssuedOn(e.target.value)} />
+            </Field>
+          </div>
+          <Field label="Sample description">
+            <Input value={sampleDescription} onChange={(e) => setSampleDescription(e.target.value)} />
+          </Field>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-ink-700">Upload PDF / report file or paste text</span>
+              <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-ink-300 bg-white px-2.5 py-1 text-xs hover:bg-ink-50">
+                <Upload className="size-3.5" aria-hidden /> Select file
+                <input type="file" accept=".pdf,.txt" onChange={handlePdfFile} className="sr-only" />
+              </label>
+            </div>
+            <Textarea rows={4} value={rawText} onChange={(e) => setRawText(e.target.value)} className="font-mono text-xs" />
+          </div>
+        </div>
+      </Sheet>
+
+      {/* Side-by-Side Review & Admin Red-Band Gate */}
+      <Sheet
+        open={Boolean(reviewDoc)}
+        onClose={() => setReviewDoc(null)}
+        wide
+        title={`Review report ${reviewDoc?.reportNumber ?? ''}`}
+        description="Verify AI-extracted figures before updating the FPO quality score. High risk bands require Admin confirmation."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setReviewDoc(null)}>Close</Button>
+            {admin && (
+              <Button variant="ghost" className="text-sindoor-700" loading={confirmDoc.isPending} onClick={() => confirmDoc.mutate('CONCERN_RAISED')}>
+                Flag Document concern
+              </Button>
+            )}
+            <Button loading={confirmDoc.isPending} onClick={() => confirmDoc.mutate('CONFIRMED')}>
+              <CheckCircle2 className="size-4" aria-hidden /> Confirm values & recompute band
+            </Button>
+          </>
+        }
+      >
+        {reviewDoc && (
+          <div className="space-y-4">
+            {reviewDoc.integrityConcerns.length > 0 && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                <p className="font-semibold">Integrity checks raised:</p>
+                <ul className="mt-1 list-disc pl-4">
+                  {reviewDoc.integrityConcerns.map((c) => (
+                    <li key={c}>{c}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="rounded-lg border border-ink-200 bg-ink-50 p-3 text-xs">
+                <p className="font-semibold text-ink-900">Source document metadata</p>
+                <dl className="mt-2 space-y-1.5">
+                  <div><dt className="text-ink-500">File</dt><dd className="font-mono">{reviewDoc.fileName}</dd></div>
+                  <div><dt className="text-ink-500">Fingerprint</dt><dd className="truncate font-mono">{reviewDoc.fileHash}</dd></div>
+                  <div><dt className="text-ink-500">Lab</dt><dd>{reviewDoc.labName ?? 'Not in register'} ({reviewDoc.nablCertNo ?? '—'})</dd></div>
+                  <div><dt className="text-ink-500">Sample → Issue</dt><dd>{reviewDoc.sampleReceivedOn} → {reviewDoc.reportIssuedOn}</dd></div>
+                </dl>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-ink-900">Extracted test results (editable)</p>
+                {reviewDoc.results.map((r, idx) => (
+                  <div key={r.id} className={`rounded border p-2.5 text-xs ${r.confidence < 0.85 ? 'border-amber-300 bg-amber-50/40' : 'border-ink-200'}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">{r.parameter}</span>
+                      <Badge tone={r.passed ? 'success' : 'danger'}>{r.passed ? 'PASS' : `FAIL (${r.severity})`}</Badge>
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={editedValues[idx] ?? String(r.value)}
+                        onChange={(e) => setEditedValues((p) => ({ ...p, [idx]: e.target.value }))}
+                        className="h-8 w-28 text-xs"
+                      />
+                      <span className="text-ink-600">{r.unit}</span>
+                      <span className="ml-auto text-ink-500">
+                        Limit: {r.limitValue != null ? `<= ${r.limitValue} ${r.limitUnit}` : 'None set'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {admin && (
+              <div className="space-y-3 rounded-lg border border-ink-200 bg-ink-50 p-3 text-xs">
+                <label className="flex items-center gap-2 font-medium text-ink-900">
+                  <input type="checkbox" checked={confirmRedBand} onChange={(e) => setConfirmRedBand(e.target.checked)} />
+                  Admin confirmation: allow High risk (Red band) if failures meet red threshold
+                </label>
+                <Field label="Reviewer note">
+                  <Textarea rows={2} value={adminNote} onChange={(e) => setAdminNote(e.target.value)} placeholder="Evidence review summary or retest instruction..." />
+                </Field>
+              </div>
+            )}
+          </div>
+        )}
+      </Sheet>
+    </>
+  );
+}

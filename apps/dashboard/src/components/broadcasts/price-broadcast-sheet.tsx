@@ -1,0 +1,345 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Clock, Send, Sparkles } from 'lucide-react';
+import {
+  BROADCAST_CHANNELS,
+  LOYALTY_SEGMENTS,
+  formatInr,
+  formatNumber,
+  humanize,
+  type BroadcastChannel,
+  type BroadcastItem,
+  type BroadcastPreviewResult,
+} from '@agahani/shared';
+import { Sheet } from '@/components/ui/sheet';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input, Select } from '@/components/ui/input';
+import { Field } from '@/components/ui/field';
+import { api } from '@/lib/api';
+import { isAdmin, useApiMutation, useSession } from '@/lib/queries';
+import { STATE_OPTIONS } from '@/lib/options';
+
+interface PriceBroadcastSheetProps {
+  open: boolean;
+  onClose: () => void;
+  initialDistrict?: string;
+}
+
+export function PriceBroadcastSheet({ open, onClose, initialDistrict }: PriceBroadcastSheetProps) {
+  const { data: user } = useSession();
+  const admin = isAdmin(user);
+
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [title, setTitle] = useState(`Mandi price update · ${new Date().toISOString().slice(0, 10)}`);
+  const [stateCode, setStateCode] = useState('');
+  const [district, setDistrict] = useState(initialDistrict ?? '');
+  const [segment, setSegment] = useState('');
+  const [crop, setCrop] = useState('');
+  const [channel, setChannel] = useState<BroadcastChannel>('WHATSAPP');
+  const [includeAiContext, setIncludeAiContext] = useState(true);
+  const [customOfferLine, setCustomOfferLine] = useState('');
+  const [customAiNotes, setCustomAiNotes] = useState<Record<string, string>>({});
+  const [scheduledFor, setScheduledFor] = useState('');
+  const [preview, setPreview] = useState<BroadcastPreviewResult | null>(null);
+  const [createdBroadcast, setCreatedBroadcast] = useState<BroadcastItem | null>(null);
+
+  useEffect(() => {
+    if (initialDistrict) setDistrict(initialDistrict);
+  }, [initialDistrict]);
+
+  const runPreview = useApiMutation(
+    () =>
+      api.post<BroadcastPreviewResult>('/broadcasts/preview', {
+        filters: {
+          ...(stateCode && { stateCode }),
+          ...(district.trim() && { district: district.trim() }),
+          ...(segment && { segment }),
+          ...(crop.trim() && { crop: crop.trim() }),
+        },
+        channel,
+        includeAiContext,
+        ...(customOfferLine.trim() && { customOfferLine: customOfferLine.trim() }),
+      }),
+    {
+      onSuccess: (res) => {
+        setPreview(res);
+        const notes: Record<string, string> = {};
+        for (const r of res.regions) {
+          if (r.aiContextDraft) notes[r.regionKey] = r.aiContextDraft;
+        }
+        setCustomAiNotes((prev) => ({ ...notes, ...prev }));
+      },
+    },
+  );
+
+  useEffect(() => {
+    if (open) {
+      setCreatedBroadcast(null);
+      setStep(1);
+      runPreview.mutate(undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const createDraft = useApiMutation(
+    () =>
+      api.post<BroadcastItem>('/broadcasts', {
+        title: title.trim(),
+        filters: {
+          ...(stateCode && { stateCode }),
+          ...(district.trim() && { district: district.trim() }),
+          ...(segment && { segment }),
+          ...(crop.trim() && { crop: crop.trim() }),
+        },
+        channel,
+        includeAiContext,
+        ...(customOfferLine.trim() && { customOfferLine: customOfferLine.trim() }),
+        customAiNotes,
+        ...(scheduledFor && { scheduledFor: new Date(scheduledFor).toISOString() }),
+      }),
+    {
+      invalidate: [['broadcasts']],
+      success: (res) => `Broadcast ${res.code} created`,
+      onSuccess: (res) => setCreatedBroadcast(res),
+    },
+  );
+
+  const approveAndSend = useApiMutation(
+    (id: string) => api.post<BroadcastItem>(`/broadcasts/${id}/approve`, { confirmSend: true }),
+    {
+      invalidate: [['broadcasts'], ['activity']],
+      success: (res) =>
+        res.status === 'PENDING_SECOND_APPROVAL'
+          ? `${res.code}: 1st admin approved. Needs 2nd admin (>500 farmers).`
+          : `${res.code} dispatched to ${res.sentCount} farmer(s)!`,
+      onSuccess: (res) => {
+        setCreatedBroadcast(res);
+        if (res.status === 'COMPLETED') onClose();
+      },
+    },
+  );
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      wide
+      title="Send market price update"
+      description="Each farmer gets only their own 2 nearest mandis and crops grown, in their language. Nothing sends without admin approval."
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <div className="text-xs text-ink-500">Step {step} of 4</div>
+          <div className="flex items-center gap-2">
+            {step > 1 && !createdBroadcast && (
+              <Button variant="secondary" onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3 | 4)}>
+                Back
+              </Button>
+            )}
+            {step < 4 && (
+              <Button
+                onClick={() => {
+                  if (step === 1) runPreview.mutate(undefined);
+                  setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
+                }}
+                disabled={!preview || preview.totalEligible === 0}
+              >
+                Next step
+              </Button>
+            )}
+            {step === 4 && !createdBroadcast && (
+              <Button loading={createDraft.isPending} onClick={() => createDraft.mutate(undefined)}>
+                Create & queue for approval
+              </Button>
+            )}
+            {createdBroadcast && admin && createdBroadcast.status !== 'COMPLETED' && (
+              <Button loading={approveAndSend.isPending} onClick={() => approveAndSend.mutate(createdBroadcast.id)}>
+                <Send className="size-4" aria-hidden />
+                {createdBroadcast.requiresSecondApproval && !createdBroadcast.approvedBy
+                  ? '1st Admin Approve'
+                  : createdBroadcast.requiresSecondApproval
+                    ? '2nd Admin Approve & Send'
+                    : 'Approve & Send now'}
+              </Button>
+            )}
+          </div>
+        </div>
+      }
+    >
+      <div className="space-y-5">
+        {/* Stepper Pills */}
+        <div className="grid grid-cols-4 gap-2 text-xs">
+          {(['1. Audience', '2. Regions & AI', '3. Channel & Time', '4. Review & Approve'] as const).map((lbl, idx) => (
+            <div
+              key={lbl}
+              className={`rounded-md border px-2.5 py-2 text-center font-medium ${
+                step === idx + 1 ? 'border-neel-700 bg-neel-50 text-neel-900' : 'border-ink-200 text-ink-500'
+              }`}
+            >
+              {lbl}
+            </div>
+          ))}
+        </div>
+
+        {step === 1 && (
+          <div className="space-y-4">
+            <Field label="Broadcast title" required>
+              <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label="State">
+                <Select options={STATE_OPTIONS} placeholder="All states" value={stateCode} onChange={(e) => setStateCode(e.target.value)} />
+              </Field>
+              <Field label="District">
+                <Input value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="e.g. Garhwa" />
+              </Field>
+              <Field label="Loyalty segment">
+                <Select
+                  placeholder="All segments"
+                  options={LOYALTY_SEGMENTS.map((s) => ({ value: s, label: humanize(s) }))}
+                  value={segment}
+                  onChange={(e) => setSegment(e.target.value)}
+                />
+              </Field>
+              <Field label="Crop">
+                <Input value={crop} onChange={(e) => setCrop(e.target.value)} placeholder="e.g. Chana" />
+              </Field>
+            </div>
+            <Button size="sm" variant="secondary" loading={runPreview.isPending} onClick={() => runPreview.mutate(undefined)}>
+              Recalculate live audience
+            </Button>
+
+            {preview && (
+              <div className="rounded-lg border border-neel-200 bg-neel-50/70 p-4 text-sm">
+                <p className="font-semibold text-neel-950">
+                  {formatNumber(preview.totalEligible)} farmer{preview.totalEligible === 1 ? '' : 's'} in {preview.priceRegionCount} price region(s)
+                </p>
+                <p className="mt-1 text-xs text-ink-600">
+                  {preview.whatsappCount} on WhatsApp · {preview.smsOnlyCount} SMS fallback · {preview.excludedCount} automatically excluded (opted-out, no consent, or messaged in last 24h)
+                </p>
+                {preview.requiresSecondApproval && (
+                  <p className="mt-2 inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                    <AlertTriangle className="size-3.5" aria-hidden /> Above 500 recipients — a second admin must approve before dispatch.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 2 && preview && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-2 text-sm text-ink-800">
+                <input
+                  type="checkbox"
+                  checked={includeAiContext}
+                  onChange={(e) => setIncludeAiContext(e.target.checked)}
+                />
+                Include optional AI one-line market trend per region
+              </label>
+              <span className="text-xs text-ink-500">Meta template variables exclude line breaks automatically.</span>
+            </div>
+
+            <Field label="Optional custom buying offer suffix (1 line max)">
+              <Input
+                value={customOfferLine}
+                onChange={(e) => setCustomOfferLine(e.target.value)}
+                placeholder="e.g. मक्का और चना का खरीद भाव इस सप्ताह +₹50 बढ़ा है।"
+              />
+            </Field>
+
+            <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
+              {preview.regions.map((r) => (
+                <div key={r.regionKey} className="rounded-lg border border-ink-200 bg-white p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-neel-900">
+                      {r.regionKey} ({r.recipientCount} farmer{r.recipientCount === 1 ? '' : 's'})
+                    </span>
+                    <Badge tone="accent">Agahani offer: {r.agahaniOfferInr ? formatInr(r.agahaniOfferInr) : '—'}/qtl</Badge>
+                  </div>
+                  <pre className="mt-2 whitespace-pre-wrap rounded bg-ink-50 p-2.5 font-sans text-xs text-ink-800">
+                    {r.sampleHindiText}
+                  </pre>
+                  {includeAiContext && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <Badge tone="neutral">
+                        <Sparkles className="mr-1 inline size-3" aria-hidden /> AI-drafted line
+                      </Badge>
+                      <Input
+                        value={customAiNotes[r.regionKey] ?? ''}
+                        onChange={(e) => setCustomAiNotes((prev) => ({ ...prev, [r.regionKey]: e.target.value }))}
+                        className="h-8 text-xs"
+                        placeholder="Optional editable 1-line note..."
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Primary delivery channel">
+                <Select
+                  value={channel}
+                  onChange={(e) => setChannel(e.target.value as BroadcastChannel)}
+                  options={BROADCAST_CHANNELS.map((c) => ({ value: c, label: c === 'WHATSAPP' ? 'WhatsApp first (30m SMS fallback)' : c }))}
+                />
+              </Field>
+              <Field label="Schedule time (leave blank to send immediately after approval)">
+                <Input type="datetime-local" value={scheduledFor} onChange={(e) => setScheduledFor(e.target.value)} />
+              </Field>
+            </div>
+            {preview?.outsideTraiWindow && !scheduledFor && (
+              <div className="flex items-center gap-2 rounded-lg border border-sindoor-300 bg-sindoor-50 p-3 text-xs text-sindoor-900">
+                <Clock className="size-4 shrink-0" aria-hidden />
+                Current IST time is outside TRAI promotional messaging hours (9:00 AM – 8:00 PM IST). Set a scheduled send time inside that window before approving.
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 4 && preview && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-200 bg-ink-50 p-3 text-sm">
+              <span>
+                Recipients: <strong>{preview.totalEligible}</strong> ({preview.whatsappCount} WhatsApp, {preview.smsOnlyCount} SMS)
+              </span>
+              <span>
+                Estimated provider cost: <strong>{formatInr(preview.estimatedCostInr, true)}</strong>
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">5 rendered sample messages</p>
+              {preview.sampleMessages.map((s) => (
+                <div key={s.farmerCode} className="rounded border border-ink-200 p-3 text-xs">
+                  <div className="mb-1 flex items-center justify-between font-medium text-ink-800">
+                    <span>{s.farmerName} ({s.farmerCode})</span>
+                    <Badge>{s.channel}</Badge>
+                  </div>
+                  <p className="whitespace-pre-line text-ink-700">{s.text}</p>
+                </div>
+              ))}
+            </div>
+
+            {createdBroadcast && (
+              <div className="flex items-center gap-2 rounded-lg border border-dhaan-300 bg-dhaan-50 p-3 text-sm text-dhaan-900">
+                <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+                <span>
+                  Draft <strong>{createdBroadcast.code}</strong> saved ({humanize(createdBroadcast.status)}).
+                  {!admin && ' Ask an Admin to approve & dispatch.'}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}
