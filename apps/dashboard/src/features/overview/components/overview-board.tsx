@@ -23,6 +23,7 @@ import { dashboardQueries } from '@/features/overview/api/dashboard.queries';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 import { PanelSkeleton, StatBandSkeleton } from '@/shared/components/ui/skeletons';
+import { useNow } from '@/core/hooks/use-now';
 
 /** Sourcing network overview: KPI summary band, interactive India network map, request charts and alerts. */
 export function OverviewBoard() {
@@ -128,6 +129,7 @@ function OverviewStats() {
 
 function OverviewPanels() {
   const data = useOverview();
+  const now = useNow();
   const k = data.kpis;
   return (
     <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-4">
@@ -253,7 +255,7 @@ function OverviewPanels() {
                 <div className="min-w-0">
                   <p className="text-sm text-ink-900">{a.summary}</p>
                   <p className="text-[13px] text-ink-500">
-                    {a.actor?.name ?? 'Website'}, {timeAgo(a.createdAt)}
+                    {a.actor?.name ?? 'Website'}, {timeAgo(a.createdAt, now)}
                   </p>
                 </div>
               </li>

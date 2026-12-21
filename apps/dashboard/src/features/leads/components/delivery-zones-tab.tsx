@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
   DELIVERY_ZONE_STATUSES,
@@ -16,12 +17,13 @@ import { Field } from '@/shared/components/ui/field';
 import { Sheet } from '@/shared/components/ui/sheet';
 import { EmptyState } from '@/shared/components/ui/misc';
 import { DataTable, type Column } from '@/shared/components/ui/table';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { TableSkeleton } from '@/shared/components/ui/skeletons';
 import { api } from '@/core/api/client';
 import { zodFormResolver } from '@/core/utils/forms';
 import { useApiMutation } from '@/core/api/queries';
 import { siteContentQueries } from '@/features/leads/api/leads.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
 
 const DeliveryZoneFormSchema = z.object({
   pincode: z
@@ -53,7 +55,6 @@ const ZONE_DEFAULTS: DeliveryZoneFormValues = {
 };
 
 export function DeliveryZonesTab({ writer }: { writer: boolean }) {
-  const { data, isLoading, error } = useQuery(siteContentQueries.deliveryZones());
   const [open, setOpen] = useState(false);
 
   const form = useForm<DeliveryZoneFormValues>({
@@ -111,36 +112,6 @@ export function DeliveryZonesTab({ writer }: { writer: boolean }) {
     saveZone.mutate(parsed.data);
   };
 
-  const columns: Column<DeliveryZoneItem>[] = [
-    {
-      key: 'pincode',
-      header: 'Pincode',
-      cell: (r) => <span className="font-medium tabular-nums">{r.pincode}</span>,
-    },
-    {
-      key: 'locality',
-      header: 'Locality & city',
-      cell: (r) => (
-        <span>
-          {r.locality}, {r.city}, {r.state}
-        </span>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      cell: (r) => <Badge tone={r.status === 'LIVE' ? 'success' : 'warning'}>{r.status}</Badge>,
-    },
-    { key: 'days', header: 'Delivery days', cell: (r) => r.deliveryDays.join(', ') || '—' },
-    {
-      key: 'min',
-      header: 'Min order / fee',
-      align: 'right',
-      cell: (r) =>
-        `${r.minimumOrderInr ? formatInr(r.minimumOrderInr) : '₹0'} / ${r.deliveryFeeInr ? formatInr(r.deliveryFeeInr) : 'Free'}`,
-    },
-  ];
-
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -149,15 +120,10 @@ export function DeliveryZonesTab({ writer }: { writer: boolean }) {
         </p>
         {writer && <Button onClick={() => setOpen(true)}>Add / update pincode zone</Button>}
       </div>
-      <DataTable
-        caption="Delivery zones"
-        columns={columns}
-        rows={data}
-        rowKey={(r) => r.id}
-        loading={isLoading}
-        error={error?.message}
-        empty={<EmptyState title="No active delivery zones" />}
-      />
+      {/* Only the table waits for the zones; the header and the add sheet work meanwhile. */}
+      <QueryBoundary variant="panel" fallback={<TableSkeleton />}>
+        <DeliveryZonesTable />
+      </QueryBoundary>
 
       <Sheet
         open={open}
@@ -222,5 +188,49 @@ export function DeliveryZonesTab({ writer }: { writer: boolean }) {
         </form>
       </Sheet>
     </>
+  );
+}
+
+function DeliveryZonesTable() {
+  const { data } = useSuspenseQuery(siteContentQueries.deliveryZones());
+
+  const columns: Column<DeliveryZoneItem>[] = [
+    {
+      key: 'pincode',
+      header: 'Pincode',
+      cell: (r) => <span className="font-medium tabular-nums">{r.pincode}</span>,
+    },
+    {
+      key: 'locality',
+      header: 'Locality & city',
+      cell: (r) => (
+        <span>
+          {r.locality}, {r.city}, {r.state}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (r) => <Badge tone={r.status === 'LIVE' ? 'success' : 'warning'}>{r.status}</Badge>,
+    },
+    { key: 'days', header: 'Delivery days', cell: (r) => r.deliveryDays.join(', ') || '—' },
+    {
+      key: 'min',
+      header: 'Min order / fee',
+      align: 'right',
+      cell: (r) =>
+        `${r.minimumOrderInr ? formatInr(r.minimumOrderInr) : '₹0'} / ${r.deliveryFeeInr ? formatInr(r.deliveryFeeInr) : 'Free'}`,
+    },
+  ];
+
+  return (
+    <DataTable
+      caption="Delivery zones"
+      columns={columns}
+      rows={data}
+      rowKey={(r) => r.id}
+      empty={<EmptyState title="No active delivery zones" />}
+    />
   );
 }

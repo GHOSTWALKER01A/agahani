@@ -1,12 +1,9 @@
 'use client';
 
 import { useForm } from 'react-hook-form';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import {
-  UpdateDashboardSettingsSchema,
-  formatInr,
-  type DashboardSettingsData,
-} from '@agahani/shared';
+import { UpdateDashboardSettingsSchema, formatInr } from '@agahani/shared';
 import { Button } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
 import { Input } from '@/shared/components/ui/input';
@@ -16,6 +13,7 @@ import { api } from '@/core/api/client';
 import { formatDate } from '@/core/utils/format';
 import { zodFormResolver } from '@/core/utils/forms';
 import { useApiMutation } from '@/core/api/queries';
+import { referenceQueries } from '@/features/settings/api/reference.queries';
 import { writes } from '@/core/api/invalidation';
 
 const RatesFormSchema = z.object({
@@ -27,13 +25,10 @@ const RatesFormSchema = z.object({
 
 type RatesFormValues = z.input<typeof RatesFormSchema>;
 
-export function ScoringSettingsTab({
-  settings,
-  admin,
-}: {
-  settings: DashboardSettingsData;
-  admin: boolean;
-}) {
+/** Reads with suspense: render inside a QueryBoundary (SettingsManager does). */
+export function ScoringSettingsTab({ admin }: { admin: boolean }) {
+  const { data: settings } = useSuspenseQuery(referenceQueries.settings());
+
   const form = useForm<RatesFormValues>({
     resolver: zodFormResolver(RatesFormSchema),
     values: {

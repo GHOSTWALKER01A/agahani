@@ -14,8 +14,9 @@ export const formatDate = (iso?: string | null) => (iso ? dateFmt.format(new Dat
 export const formatDateTime = (iso?: string | null) =>
   iso ? dateTimeFmt.format(new Date(iso)) : '—';
 
-export function timeAgo(iso: string): string {
-  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+/** "5 min ago". In components pass `now` from useNow(), so the label keeps up with the clock. */
+export function timeAgo(iso: string, now: number = Date.now()): string {
+  const s = Math.round((now - new Date(iso).getTime()) / 1000);
   if (s < 60) return 'just now';
   const m = Math.round(s / 60);
   if (m < 60) return `${m} min ago`;
@@ -33,12 +34,16 @@ function span(ms: number): string {
   return `${Math.round(h / 24)} days`;
 }
 
-/** "Due in 2 days" / "Overdue by 5 h" for open requests; resolution time for closed ones. */
+/**
+ * "Due in 2 days" / "Overdue by 5 h" for open requests; resolution time for closed ones.
+ * In components pass `now` from useNow(), so the label keeps up with the clock.
+ */
 export function dueLabel(
   slaDueAt: string,
   status: string,
   resolvedAt?: string | null,
   createdAt?: string,
+  now: number = Date.now(),
 ): { text: string; tone: 'danger' | 'warning' | 'muted' | 'default' } {
   if (['RESOLVED', 'CLOSED', 'REJECTED'].includes(status)) {
     if (resolvedAt && createdAt)
@@ -48,7 +53,7 @@ export function dueLabel(
       };
     return { text: 'Closed', tone: 'muted' };
   }
-  const diff = new Date(slaDueAt).getTime() - Date.now();
+  const diff = new Date(slaDueAt).getTime() - now;
   if (diff < 0) return { text: `Overdue by ${span(diff)}`, tone: 'danger' };
   if (diff < 24 * 3_600_000) return { text: `Due in ${span(diff)}`, tone: 'warning' };
   return { text: `Due in ${span(diff)}`, tone: 'default' };

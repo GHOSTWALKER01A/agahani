@@ -2,6 +2,8 @@
 
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Segmented } from '@/shared/components/ui/segmented';
+import { PanelSkeleton, TableSkeleton } from '@/shared/components/ui/skeletons';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 import { canWrite, isAdmin, useSession } from '@/core/api/queries';
 import { useUrlFilters } from '@/core/router/url-state';
 import { LEAD_OPS_DEFAULTS, LeadsTab } from './leads-tab';
@@ -12,7 +14,7 @@ import { ReviewsStoriesTab } from './reviews-stories-tab';
 /** Public website & lead ops workspace: household leads, delivery zones, NABL lab reports and reviews. */
 export function LeadsWorkspace() {
   const { data: user } = useSession();
-  const [f, set] = useUrlFilters(LEAD_OPS_DEFAULTS);
+  const [f, set, { applied, isPending }] = useUrlFilters(LEAD_OPS_DEFAULTS);
   const writer = canWrite(user);
   const admin = isAdmin(user);
 
@@ -37,10 +39,43 @@ export function LeadsWorkspace() {
         />
       </div>
 
-      {f.tab === 'leads' && <LeadsTab f={f} set={set} writer={writer} admin={admin} />}
-      {f.tab === 'zones' && <DeliveryZonesTab writer={writer} />}
-      {f.tab === 'labs' && <LabReportsTab writer={writer} />}
-      {f.tab === 'reviews' && <ReviewsStoriesTab writer={writer} />}
+      {/* Each tab loads, and fails, on its own: switching shows that tab's skeleton. */}
+      {f.tab === 'leads' && (
+        <QueryBoundary variant="panel" fallback={<LeadsTabSkeleton />}>
+          <LeadsTab
+            f={f}
+            set={set}
+            applied={applied}
+            isPending={isPending}
+            writer={writer}
+            admin={admin}
+          />
+        </QueryBoundary>
+      )}
+      {f.tab === 'zones' && (
+        <QueryBoundary variant="panel" fallback={<TableSkeleton />}>
+          <DeliveryZonesTab writer={writer} />
+        </QueryBoundary>
+      )}
+      {f.tab === 'labs' && (
+        <QueryBoundary variant="panel" fallback={<TableSkeleton />}>
+          <LabReportsTab writer={writer} />
+        </QueryBoundary>
+      )}
+      {f.tab === 'reviews' && (
+        <QueryBoundary variant="panel" fallback={<PanelSkeleton lines={6} />}>
+          <ReviewsStoriesTab writer={writer} />
+        </QueryBoundary>
+      )}
     </>
+  );
+}
+
+function LeadsTabSkeleton() {
+  return (
+    <div className="space-y-5">
+      <PanelSkeleton lines={2} />
+      <TableSkeleton />
+    </div>
   );
 }

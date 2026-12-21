@@ -1,6 +1,7 @@
 'use client';
 
 import { useForm } from 'react-hook-form';
+import { useSuspenseQueries } from '@tanstack/react-query';
 import type { z } from 'zod';
 import {
   CreateLabSchema,
@@ -17,14 +18,16 @@ import { zodFormResolver } from '@/core/utils/forms';
 import { useApiMutation } from '@/core/api/queries';
 import { referenceQueries } from '@/features/settings/api/reference.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
 
 type CreateLabValues = z.input<typeof CreateLabSchema>;
 type CreateLimitValues = z.input<typeof CreateQualityLimitSchema>;
 
+/** Reads with suspense: render inside a QueryBoundary (SettingsManager does). */
 export function QualitySettingsTab({ admin }: { admin: boolean }) {
-  const { data: labs } = useQuery(referenceQueries.labs());
-  const { data: limits } = useQuery(referenceQueries.qualityLimits());
+  // Loaded in parallel; the tab shows once both are in.
+  const [{ data: labs }, { data: limits }] = useSuspenseQueries({
+    queries: [referenceQueries.labs(), referenceQueries.qualityLimits()],
+  });
 
   const labForm = useForm<CreateLabValues>({
     resolver: zodFormResolver(CreateLabSchema),
@@ -73,9 +76,9 @@ export function QualitySettingsTab({ admin }: { admin: boolean }) {
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
-      <Panel title={`NABL verified labs (${labs?.length ?? 0})`}>
+      <Panel title={`NABL verified labs (${labs.length})`}>
         <ul className="mb-4 divide-y divide-ink-100 text-sm">
-          {(labs ?? []).map((l) => (
+          {labs.map((l) => (
             <li key={l.id} className="flex items-center justify-between py-2">
               <div>
                 <p className="font-medium">{l.name}</p>
@@ -118,9 +121,9 @@ export function QualitySettingsTab({ admin }: { admin: boolean }) {
         )}
       </Panel>
 
-      <Panel title={`FSSAI & Agahani limits (${limits?.length ?? 0})`}>
+      <Panel title={`FSSAI & Agahani limits (${limits.length})`}>
         <ul className="mb-4 divide-y divide-ink-100 text-xs">
-          {(limits ?? []).map((ql) => (
+          {limits.map((ql) => (
             <li key={ql.id} className="flex items-center justify-between py-2">
               <span>
                 <strong>{ql.productSlug}</strong> · {ql.parameter} &le; {ql.maxLimit} {ql.unit}

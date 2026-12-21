@@ -22,7 +22,8 @@ import { canWrite, useSession } from '@/core/api/queries';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
 import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
 import { fpoQueries } from '@/features/fpos/api/fpos.queries';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 
 const DEFAULTS = {
   search: '',
@@ -37,15 +38,22 @@ const DEFAULTS = {
 };
 
 export function FposBoard() {
+  return (
+    <QueryBoundary>
+      <FposBoardContent />
+    </QueryBoundary>
+  );
+}
+
+function FposBoardContent() {
   const router = useRouter();
   const { data: user } = useSession();
   const [importOpen, setImportOpen] = useState(false);
-  const [f, set] = useUrlFilters(DEFAULTS);
+  // Controls follow `f`; the list follows `applied`, so a filter change keeps the current rows
+  // (dimmed) until the new page has loaded.
+  const [f, set, { applied, isPending }] = useUrlFilters(DEFAULTS);
   const onSort = useSortToggle(f, set);
-  const { data, isFetching, error } = useQuery({
-    ...fpoQueries.list({ ...f, pageSize: 25 }),
-    placeholderData: keepPreviousData,
-  });
+  const { data, isFetching } = useSuspenseQuery(fpoQueries.list({ ...applied, pageSize: 25 }));
   const filtered = [
     'search',
     'stateCode',
@@ -53,7 +61,7 @@ export function FposBoard() {
     'qualityBand',
     'legalForm',
     'giAuthorisedUser',
-  ].some((k) => f[k as keyof typeof f]);
+  ].some((k) => applied[k as keyof typeof applied]);
 
   const columns: Column<FpoListItem>[] = [
     {
@@ -145,11 +153,7 @@ export function FposBoard() {
     <>
       <PageHeader
         title="FPOs"
-        description={
-          data
-            ? `${formatNumber(data.total)} farmer producer organisation${data.total === 1 ? '' : 's'}${filtered ? ' match these filters' : ''}.`
-            : 'Farmer producer organisations Agahani sources from or is talking to.'
-        }
+        description={`${formatNumber(data.total)} farmer producer organisation${data.total === 1 ? '' : 's'}${filtered ? ' match these filters' : ''}.`}
         actions={
           canWrite(user) && (
             <div className="flex flex-wrap items-center gap-2">
@@ -241,10 +245,9 @@ export function FposBoard() {
       <DataTable
         caption="FPOs"
         columns={columns}
-        rows={data?.items}
+        rows={data.items}
         rowKey={(r) => r.id}
-        loading={isFetching}
-        error={error?.message}
+        loading={isPending || isFetching}
         onRowClick={(r) => router.push(`/fpos/${r.id}`)}
         sort={{ sortBy: f.sortBy, sortOrder: asSortOrder(f.sortOrder) }}
         onSort={onSort}
@@ -260,15 +263,13 @@ export function FposBoard() {
           )
         }
       />
-      {data && (
-        <Pagination
-          page={data.page}
-          totalPages={data.totalPages}
-          total={data.total}
-          onPage={(p) => set({ page: String(p) })}
-          noun="FPOs"
-        />
-      )}
+      <Pagination
+        page={data.page}
+        totalPages={data.totalPages}
+        total={data.total}
+        onPage={(p) => set({ page: String(p) })}
+        noun="FPOs"
+      />
     </>
   );
 }

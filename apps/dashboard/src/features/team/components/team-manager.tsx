@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { FormProvider, useForm, type FieldValues } from 'react-hook-form';
-import { CreateUserSchema, humanize, type UserSummary } from '@agahani/shared';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { CreateUserSchema, humanize, type SessionUser, type UserSummary } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
@@ -12,14 +13,16 @@ import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { EmptyState } from '@/shared/components/ui/misc';
 import { DataTable, type Column } from '@/shared/components/ui/table';
 import { SelectField, TextField } from '@/shared/components/forms/fields';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { TableSkeleton } from '@/shared/components/ui/skeletons';
 import { api } from '@/core/api/client';
 import { applyServerErrors, zodFormResolver } from '@/core/utils/forms';
-import { isAdmin, useApiMutation, useSession } from '@/core/api/queries';
+import { isAdmin, useApiMutation, useSessionUser } from '@/core/api/queries';
 import { formatDate, timeAgo } from '@/core/utils/format';
 import { OPT } from '@/core/utils/options';
 import { userQueries } from '@/features/team/api/users.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
+import { useNow } from '@/core/hooks/use-now';
 
 const ROLE_HELP: Record<string, string> = {
   SUPER_ADMIN: 'Everything, including granting admin access',
@@ -29,9 +32,24 @@ const ROLE_HELP: Record<string, string> = {
 };
 
 export function TeamManager() {
-  const { data: me } = useSession();
-  const admin = isAdmin(me);
-  const { data, isLoading, error } = useQuery({ ...userQueries.list(), enabled: admin });
+  // Already loaded by the app shell's session gate, so admins and non-admins see the right screen
+  // straight away (no "Only admins" flash while the session loads).
+  const me = useSessionUser();
+
+  if (!isAdmin(me)) {
+    return (
+      <EmptyState
+        title="Only admins can manage the team"
+        body="Ask an admin to add people or change their access."
+      />
+    );
+  }
+
+  return <TeamAdmin me={me} />;
+}
+
+function TeamAdmin({ me }: { me: SessionUser }) {
+  const now = useNow();
   const [adding, setAdding] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<UserSummary | null>(null);
   // Access changes take effect immediately (including granting admin), so confirm them first.
@@ -50,17 +68,8 @@ export function TeamManager() {
     },
   );
 
-  if (!admin) {
-    return (
-      <EmptyState
-        title="Only admins can manage the team"
-        body="Ask an admin to add people or change their access."
-      />
-    );
-  }
-
   const roleOptions = OPT.role.filter(
-    (o) => me?.role === 'SUPER_ADMIN' || (o.value !== 'SUPER_ADMIN' && o.value !== 'ADMIN'),
+    (o) => me.role === 'SUPER_ADMIN' || (o.value !== 'SUPER_ADMIN' && o.value !== 'ADMIN'),
   );
   const columns: Column<UserSummary>[] = [
     {
@@ -69,7 +78,7 @@ export function TeamManager() {
       cell: (u) => (
         <span>
           <span className="font-medium">{u.name}</span>
-          {u.id === me?.id && <span className="ml-2 text-[13px] text-ink-500">you</span>}
+          {u.id === me.id && <span className="ml-2 text-[13px] text-ink-500">you</span>}
           <span className="block text-[13px] text-ink-500">
             {u.email}
             {u.phone && `, +91 ${u.phone}`}
@@ -81,7 +90,7 @@ export function TeamManager() {
       key: 'role',
       header: 'Access',
       cell: (u) =>
-        u.id === me?.id || (u.role === 'SUPER_ADMIN' && me?.role !== 'SUPER_ADMIN') ? (
+        u.id === me.id || (u.role === 'SUPER_ADMIN' && me.role !== 'SUPER_ADMIN') ? (
           <span>{humanize(u.role)}</span>
         ) : (
           <div className="w-44">
@@ -104,7 +113,7 @@ export function TeamManager() {
       key: 'last',
       header: 'Last signed in',
       cell: (u) =>
-        u.lastLoginAt ? timeAgo(u.lastLoginAt) : <span className="text-ink-400">Never</span>,
+        u.lastLoginAt ? timeAgo(u.lastLoginAt, now) : <span className="text-ink-400">Never</span>,
     },
     { key: 'added', header: 'Added', cell: (u) => formatDate(u.createdAt) },
     {
@@ -115,7 +124,7 @@ export function TeamManager() {
           <Badge tone={u.isActive ? 'success' : 'muted'}>
             {u.isActive ? 'Active' : 'Deactivated'}
           </Badge>
-          {u.id !== me?.id && (
+          {u.id !== me.id && (
             <button
               type="button"
               className="text-sm text-neel-700 hover:underline"
@@ -136,15 +145,9 @@ export function TeamManager() {
         description="People who can sign in to this dashboard. They sign in with a one-time code sent to the email or mobile number here."
         actions={<Button onClick={() => setAdding(true)}>Add team member</Button>}
       />
-      <DataTable
-        caption="Team members"
-        columns={columns}
-        rows={data}
-        rowKey={(u) => u.id}
-        loading={isLoading}
-        error={error?.message}
-        empty={<EmptyState title="No team members" />}
-      />
+      <QueryBoundary variant="panel" fallback={<TableSkeleton />}>
+        <TeamTable columns={columns} />
+      </QueryBoundary>
       <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
         {Object.entries(ROLE_HELP).map(([role, help]) => (
           <div key={role}>
@@ -199,7 +202,26 @@ export function TeamManager() {
   );
 }
 
-function AddMemberSheet({
+/** The member list (admin-only endpoint): rendered only for admins. */
+function TeamTable({ columns }: { columns: Column<UserSummary>[] }) {
+  const { data } = useSuspenseQuery(userQueries.list());
+  return (
+    <DataTable
+      caption="Team members"
+      columns={columns}
+      rows={data}
+      rowKey={(u) => u.id}
+      empty={<EmptyState title="No team members" />}
+    />
+  );
+}
+
+/** Mounted only while open, so every opening starts from fresh defaults without a reset effect. */
+function AddMemberSheet(props: Parameters<typeof AddMemberSheetBody>[0]) {
+  return props.open ? <AddMemberSheetBody {...props} /> : null;
+}
+
+function AddMemberSheetBody({
   open,
   onClose,
   roleOptions,
@@ -212,7 +234,6 @@ function AddMemberSheet({
     resolver: zodFormResolver<FieldValues>(CreateUserSchema),
     defaultValues: { role: 'FIELD_OFFICER' },
   });
-  useEffect(() => void (open && form.reset({ role: 'FIELD_OFFICER' })), [open, form]);
   const create = useApiMutation((b: FieldValues) => api.post('/users', b), {
     invalidate: writes.users(),
     success: 'Team member added. They can sign in now.',

@@ -17,13 +17,15 @@ import { Badge } from '@/shared/components/ui/badge';
 import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { Select } from '@/shared/components/ui/input';
 import { EmptyState, Panel } from '@/shared/components/ui/misc';
+import { PanelSkeleton } from '@/shared/components/ui/skeletons';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
-import { api, describeError, saveBlob } from '@/core/api/client';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { api, saveBlob } from '@/core/api/client';
 import { formatDate, localDateInput } from '@/core/utils/format';
 import { useApiMutation } from '@/core/api/queries';
 import { leadQueries } from '@/features/leads/api/leads.queries';
 import { writes } from '@/core/api/invalidation';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { usePrefetchQuery, useSuspenseQuery } from '@tanstack/react-query';
 
 export const LEAD_OPS_DEFAULTS = {
   tab: 'leads',
@@ -35,30 +37,39 @@ export const LEAD_OPS_DEFAULTS = {
 
 export type LeadOpsFilters = typeof LEAD_OPS_DEFAULTS;
 
+/**
+ * Household leads list. Reads with useSuspenseQuery: render it inside a QueryBoundary.
+ * `f` drives the filter controls, `applied` the list (see useUrlFilters).
+ */
 export function LeadsTab({
   f,
   set,
+  applied,
+  isPending,
   writer,
   admin,
 }: {
   f: LeadOpsFilters;
   set: (p: Partial<LeadOpsFilters>) => void;
+  applied: LeadOpsFilters;
+  isPending: boolean;
   writer: boolean;
   admin: boolean;
 }) {
   const [pendingErase, setPendingErase] = useState<LeadItem | null>(null);
 
-  const { data, isFetching, error } = useQuery({
-    ...leadQueries.list({
-      status: f.status,
-      source: f.source,
-      serviceable: f.serviceable,
-      page: f.page,
+  // The funnel charts render in their own section below; start them now so they load alongside
+  // the list instead of after it.
+  usePrefetchQuery(leadQueries.analytics());
+  const { data, isFetching } = useSuspenseQuery(
+    leadQueries.list({
+      status: applied.status,
+      source: applied.source,
+      serviceable: applied.serviceable,
+      page: applied.page,
       pageSize: 25,
     }),
-    placeholderData: keepPreviousData,
-  });
-  const { data: analytics, error: analyticsError } = useQuery(leadQueries.analytics());
+  );
 
   const updateStatus = useApiMutation(
     ({ id, status }: { id: string; status: string }) => api.patch(`/leads/${id}`, { status }),
@@ -75,7 +86,7 @@ export function LeadsTab({
   );
 
   function exportSafeCsv() {
-    if (!data?.items?.length) return;
+    if (!data.items.length) return;
     const headers = [
       'Code',
       'Created',
@@ -220,95 +231,10 @@ export function LeadsTab({
     <div className="space-y-5">
       <SpreadsheetConnector writer={writer} admin={admin} showMasterDownload />
 
-      {analyticsError && !analytics && (
-        <p role="alert" className="text-sm text-sindoor-700">
-          Lead funnel charts could not be loaded. {describeError(analyticsError)}
-        </p>
-      )}
-      {analytics && analytics.summary.total > 0 && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Panel
-            title={
-              <span className="inline-flex items-center gap-2">
-                <BarChart3 className="size-4 text-neel-700" aria-hidden />
-                Landing Popup Funnel ({analytics.summary.total} captured ·{' '}
-                {analytics.summary.serviceablePct}% live)
-              </span>
-            }
-            action={
-              <Link href="/workspace" className="text-xs font-medium text-neel-700 hover:underline">
-                Open full Workspace &amp; Graphs →
-              </Link>
-            }
-          >
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={analytics.funnel}
-                  layout="vertical"
-                  margin={{ top: 4, right: 16, bottom: 0, left: 16 }}
-                >
-                  <CartesianGrid horizontal={false} stroke="#EFEDE9" />
-                  <XAxis
-                    type="number"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: '#7A716A', fontSize: 12 }}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="stage"
-                    width={115}
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: '#3A3530', fontSize: 12 }}
-                  />
-                  <Tooltip
-                    contentStyle={{ borderRadius: 8, borderColor: '#E2DED8', fontSize: 13 }}
-                  />
-                  <Bar dataKey="count" fill="#1F2E5A" radius={[0, 4, 4, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Panel>
-
-          <Panel title="Demand by Pincode (Serviceable vs Waitlist)">
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={analytics.pincodeDemand.slice(0, 7)}
-                  margin={{ top: 4, right: 8, bottom: 0, left: -12 }}
-                >
-                  <CartesianGrid vertical={false} stroke="#EFEDE9" />
-                  <XAxis
-                    dataKey="pincode"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: '#7A716A', fontSize: 12 }}
-                  />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: '#7A716A', fontSize: 12 }}
-                    allowDecimals={false}
-                  />
-                  <Tooltip
-                    contentStyle={{ borderRadius: 8, borderColor: '#E2DED8', fontSize: 13 }}
-                  />
-                  <Bar dataKey="serviceable" stackId="a" name="Serviceable" fill="#2E6F40" />
-                  <Bar
-                    dataKey="waitlist"
-                    stackId="a"
-                    name="Waitlist"
-                    fill="#E0A21B"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Panel>
-        </div>
-      )}
+      {/* The charts load on their own, so a failure there never takes the leads list down. */}
+      <QueryBoundary variant="panel" fallback={<LeadAnalyticsSkeleton />}>
+        <LeadAnalyticsPanels />
+      </QueryBoundary>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -354,7 +280,7 @@ export function LeadsTab({
           <Button
             variant="secondary"
             size="sm"
-            disabled={!data?.items?.length}
+            disabled={!data.items.length}
             onClick={exportSafeCsv}
           >
             <Download className="size-4" aria-hidden /> Export CSV
@@ -365,10 +291,9 @@ export function LeadsTab({
       <DataTable
         caption="Household leads"
         columns={columns}
-        rows={data?.items}
+        rows={data.items}
         rowKey={(r) => r.id}
-        loading={isFetching}
-        error={error?.message}
+        loading={isPending || isFetching}
         empty={
           <EmptyState
             title="No leads captured yet"
@@ -376,15 +301,13 @@ export function LeadsTab({
           />
         }
       />
-      {data && (
-        <Pagination
-          page={data.page}
-          totalPages={data.totalPages}
-          total={data.total}
-          onPage={(p) => set({ page: String(p) })}
-          noun="leads"
-        />
-      )}
+      <Pagination
+        page={data.page}
+        totalPages={data.totalPages}
+        total={data.total}
+        onPage={(p) => set({ page: String(p) })}
+        noun="leads"
+      />
 
       <ConfirmDialog
         open={Boolean(pendingErase)}
@@ -402,6 +325,102 @@ export function LeadsTab({
           if (pendingErase) eraseLead.mutate(pendingErase.id);
         }}
       />
+    </div>
+  );
+}
+
+/** Popup funnel and pincode demand charts; nothing until the first lead is captured. */
+function LeadAnalyticsPanels() {
+  const { data: analytics } = useSuspenseQuery(leadQueries.analytics());
+  if (analytics.summary.total === 0) return null;
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Panel
+        title={
+          <span className="inline-flex items-center gap-2">
+            <BarChart3 className="size-4 text-neel-700" aria-hidden />
+            Landing Popup Funnel ({analytics.summary.total} captured ·{' '}
+            {analytics.summary.serviceablePct}% live)
+          </span>
+        }
+        action={
+          <Link href="/workspace" className="text-xs font-medium text-neel-700 hover:underline">
+            Open full Workspace &amp; Graphs →
+          </Link>
+        }
+      >
+        <div className="h-48">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={analytics.funnel}
+              layout="vertical"
+              margin={{ top: 4, right: 16, bottom: 0, left: 16 }}
+            >
+              <CartesianGrid horizontal={false} stroke="#EFEDE9" />
+              <XAxis
+                type="number"
+                tickLine={false}
+                axisLine={false}
+                tick={{ fill: '#7A716A', fontSize: 12 }}
+              />
+              <YAxis
+                type="category"
+                dataKey="stage"
+                width={115}
+                tickLine={false}
+                axisLine={false}
+                tick={{ fill: '#3A3530', fontSize: 12 }}
+              />
+              <Tooltip contentStyle={{ borderRadius: 8, borderColor: '#E2DED8', fontSize: 13 }} />
+              <Bar dataKey="count" fill="#1F2E5A" radius={[0, 4, 4, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Panel>
+
+      <Panel title="Demand by Pincode (Serviceable vs Waitlist)">
+        <div className="h-48">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={analytics.pincodeDemand.slice(0, 7)}
+              margin={{ top: 4, right: 8, bottom: 0, left: -12 }}
+            >
+              <CartesianGrid vertical={false} stroke="#EFEDE9" />
+              <XAxis
+                dataKey="pincode"
+                tickLine={false}
+                axisLine={false}
+                tick={{ fill: '#7A716A', fontSize: 12 }}
+              />
+              <YAxis
+                tickLine={false}
+                axisLine={false}
+                tick={{ fill: '#7A716A', fontSize: 12 }}
+                allowDecimals={false}
+              />
+              <Tooltip contentStyle={{ borderRadius: 8, borderColor: '#E2DED8', fontSize: 13 }} />
+              <Bar dataKey="serviceable" stackId="a" name="Serviceable" fill="#2E6F40" />
+              <Bar
+                dataKey="waitlist"
+                stackId="a"
+                name="Waitlist"
+                fill="#E0A21B"
+                radius={[4, 4, 0, 0]}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function LeadAnalyticsSkeleton() {
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <PanelSkeleton lines={5} />
+      <PanelSkeleton lines={5} />
     </div>
   );
 }
