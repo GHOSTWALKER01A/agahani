@@ -14,7 +14,7 @@ import {
   type Paginated,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
-import { Button } from '@/shared/components/ui/button';
+import { Button, ButtonLink } from '@/shared/components/ui/button';
 import { Badge, StatusBadge } from '@/shared/components/ui/badge';
 import { Select } from '@/shared/components/ui/input';
 import { EmptyState, SearchInput } from '@/shared/components/ui/misc';
@@ -189,9 +189,7 @@ export function FarmersBoard() {
               <Button variant="secondary" onClick={() => setImportOpen(true)}>
                 <Upload className="size-4" aria-hidden /> Import CSV
               </Button>
-              <Link href="/farmers/new">
-                <Button>Add farmer</Button>
-              </Link>
+              <ButtonLink href="/farmers/new">Add farmer</ButtonLink>
             </div>
           )
         }
@@ -319,13 +317,7 @@ export function FarmersBoard() {
             <EmptyState
               title="No farmers yet"
               body="Add the first farmer from a field visit or an FPO meeting."
-              action={
-                canWrite(user) && (
-                  <Link href="/farmers/new">
-                    <Button>Add farmer</Button>
-                  </Link>
-                )
-              }
+              action={canWrite(user) && <ButtonLink href="/farmers/new">Add farmer</ButtonLink>}
             />
           )
         }

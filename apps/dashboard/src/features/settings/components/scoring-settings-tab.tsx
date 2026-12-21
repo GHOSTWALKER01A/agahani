@@ -141,7 +141,7 @@ export function ScoringSettingsTab({
             </li>
           ))}
           {!settings.recentAiCalls.length && (
-            <p className="text-ink-500">No AI invocations recorded yet.</p>
+            <li className="text-ink-500">No AI invocations recorded yet.</li>
           )}
         </ul>
       </Panel>

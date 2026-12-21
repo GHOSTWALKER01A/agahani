@@ -1,6 +1,5 @@
 'use client';
 
-import { FPO_QUALITY_BANDS } from '@agahani/shared';
 import { cn } from '@/core/utils/cn';
 import { NetworkMapCanvas } from './network-map-canvas';
 import { NetworkMapControls } from './network-map-controls';
@@ -22,8 +21,6 @@ export function NetworkMap() {
       </div>
 
       <RegionalDistributionMatrix m={m} />
-
-      <span className="sr-only">{FPO_QUALITY_BANDS.join(',')}</span>
     </div>
   );
 }

@@ -53,6 +53,10 @@ export function ParcelEditorSheet({
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const [gpsErr, setGpsErr] = useState<string | null>(null);
   const [rawImport, setRawImport] = useState('');
+  // Keyboard / screen-reader path for "Draw boundary": type a corner instead of clicking the grid.
+  const [cornerLat, setCornerLat] = useState('');
+  const [cornerLng, setCornerLng] = useState('');
+  const [cornerErr, setCornerErr] = useState<string | null>(null);
   const [importErr, setImportErr] = useState<string | null>(null);
 
   const analysis = useMemo(() => analyzeParcelPolygon(vertices), [vertices]);
@@ -95,6 +99,26 @@ export function ParcelEditorSheet({
     const lat = Number((anchorLat + (0.5 - ny) * 0.0028).toFixed(6));
     const lng = Number((anchorLng + (nx - 0.5) * 0.0042).toFixed(6));
     setVertices((prev) => [...prev, [lat, lng]]);
+  }
+
+  function addTypedCorner() {
+    const lat = Number(cornerLat.trim());
+    const lng = Number(cornerLng.trim());
+    if (
+      !cornerLat.trim() ||
+      !cornerLng.trim() ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lng) > 180
+    ) {
+      setCornerErr('Enter a latitude (−90 to 90) and longitude (−180 to 180) in decimal degrees.');
+      return;
+    }
+    setCornerErr(null);
+    setVertices((prev) => [...prev, [Number(lat.toFixed(6)), Number(lng.toFixed(6))]]);
+    setCornerLat('');
+    setCornerLng('');
   }
 
   function recordWalkVertex() {
@@ -231,6 +255,7 @@ export function ParcelEditorSheet({
             setGpsErr(null);
             setRawImport('');
             setImportErr(null);
+            setCornerErr(null);
           }}
           options={[
             { value: 'WALKED', label: 'Walk boundary (GPS default)' },
@@ -310,6 +335,54 @@ export function ParcelEditorSheet({
                 </button>
               )}
             </div>
+            <div
+              role="group"
+              aria-label="Add a corner by coordinates"
+              className="flex flex-wrap items-end gap-2"
+            >
+              <label className="flex flex-col gap-1 text-xs text-ink-700">
+                Latitude
+                <Input
+                  inputMode="decimal"
+                  value={cornerLat}
+                  onChange={(e) => setCornerLat(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addTypedCorner();
+                    }
+                  }}
+                  placeholder={anchorLat.toFixed(5)}
+                  className="h-8 w-32 text-sm"
+                  aria-invalid={cornerErr ? true : undefined}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-ink-700">
+                Longitude
+                <Input
+                  inputMode="decimal"
+                  value={cornerLng}
+                  onChange={(e) => setCornerLng(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addTypedCorner();
+                    }
+                  }}
+                  placeholder={anchorLng.toFixed(5)}
+                  className="h-8 w-32 text-sm"
+                  aria-invalid={cornerErr ? true : undefined}
+                />
+              </label>
+              <Button size="sm" variant="secondary" onClick={addTypedCorner}>
+                Add corner
+              </Button>
+            </div>
+            {cornerErr && (
+              <p role="alert" className="text-xs text-sindoor-700">
+                {cornerErr}
+              </p>
+            )}
           </div>
         )}
 
@@ -344,6 +417,8 @@ export function ParcelEditorSheet({
         <div className="overflow-hidden rounded-lg border border-ink-200 bg-[#F4F1EA]">
           <svg
             viewBox="0 0 360 220"
+            role="img"
+            aria-label={`Boundary preview: ${vertices.length} corner${vertices.length === 1 ? '' : 's'} placed`}
             onClick={addCanvasCorner}
             className={mode === 'DRAWN' ? 'h-52 w-full cursor-crosshair' : 'h-52 w-full'}
           >

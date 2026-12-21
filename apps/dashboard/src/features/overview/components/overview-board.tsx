@@ -20,7 +20,7 @@ import {
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { NetworkMap } from '@/features/network-map/components/network-map';
-import { Button } from '@/shared/components/ui/button';
+import { ButtonLink } from '@/shared/components/ui/button';
 import { StatusBadge } from '@/shared/components/ui/badge';
 import { Panel, StatBand } from '@/shared/components/ui/misc';
 import { describeError } from '@/core/api/client';
@@ -50,12 +50,10 @@ export function OverviewBoard() {
         actions={
           canWrite(user) && (
             <>
-              <Link href="/requests?new=1">
-                <Button variant="secondary">Log a request</Button>
-              </Link>
-              <Link href="/farmers/new">
-                <Button>Add farmer</Button>
-              </Link>
+              <ButtonLink href="/requests?new=1" variant="secondary">
+                Log a request
+              </ButtonLink>
+              <ButtonLink href="/farmers/new">Add farmer</ButtonLink>
             </>
           )
         }

@@ -14,7 +14,7 @@ import {
   type FpoDetail,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
-import { Button } from '@/shared/components/ui/button';
+import { Button, ButtonLink } from '@/shared/components/ui/button';
 import { Badge, StatusBadge } from '@/shared/components/ui/badge';
 import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { DetailList, EmptyState, Panel, StatBand } from '@/shared/components/ui/misc';
@@ -76,15 +76,13 @@ export function FpoDetailView() {
         actions={
           canWrite(user) && (
             <>
-              <Link href={`/requests?new=1&forFpo=${f.id}`}>
-                <Button variant="secondary">Log request</Button>
-              </Link>
-              <Link href={`/assistance?new=1&forFpo=${f.id}`}>
-                <Button variant="secondary">Record assistance</Button>
-              </Link>
-              <Link href={`/fpos/${f.id}/edit`}>
-                <Button>Edit FPO</Button>
-              </Link>
+              <ButtonLink href={`/requests?new=1&forFpo=${f.id}`} variant="secondary">
+                Log request
+              </ButtonLink>
+              <ButtonLink href={`/assistance?new=1&forFpo=${f.id}`} variant="secondary">
+                Record assistance
+              </ButtonLink>
+              <ButtonLink href={`/fpos/${f.id}/edit`}>Edit FPO</ButtonLink>
             </>
           )
         }

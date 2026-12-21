@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Upload } from 'lucide-react';
 import {
@@ -13,7 +12,7 @@ import {
   type Paginated,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
-import { Button } from '@/shared/components/ui/button';
+import { Button, ButtonLink } from '@/shared/components/ui/button';
 import { Badge, StatusBadge } from '@/shared/components/ui/badge';
 import { Select } from '@/shared/components/ui/input';
 import { EmptyState, SearchInput } from '@/shared/components/ui/misc';
@@ -158,9 +157,7 @@ export function FposBoard() {
               <Button variant="secondary" onClick={() => setImportOpen(true)}>
                 <Upload className="size-4" aria-hidden /> Import CSV
               </Button>
-              <Link href="/fpos/new">
-                <Button>Register FPO</Button>
-              </Link>
+              <ButtonLink href="/fpos/new">Register FPO</ButtonLink>
             </div>
           )
         }
@@ -259,13 +256,7 @@ export function FposBoard() {
             <EmptyState
               title="No FPOs registered yet"
               body="Start with the FPOs you have already met in Garhwa, Daltonganj and Bihar."
-              action={
-                canWrite(user) && (
-                  <Link href="/fpos/new">
-                    <Button>Register FPO</Button>
-                  </Link>
-                )
-              }
+              action={canWrite(user) && <ButtonLink href="/fpos/new">Register FPO</ButtonLink>}
             />
           )
         }

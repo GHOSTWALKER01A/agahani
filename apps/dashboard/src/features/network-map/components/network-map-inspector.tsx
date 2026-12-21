@@ -1,9 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { AlertTriangle, Building2, MapPin, MessageSquare, Phone, Send, X } from 'lucide-react';
 import { STATE_NAME, formatNumber, humanize, type StateCode } from '@agahani/shared';
-import { Button } from '@/shared/components/ui/button';
+import { Button, ButtonLink } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
 import { Segmented } from '@/shared/components/ui/segmented';
 import { cn } from '@/core/utils/cn';
@@ -86,11 +85,9 @@ export function NetworkFeatureInspector({ m }: { m: NetworkMapState }) {
           </dl>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2 border-t border-ink-100 pt-3">
-          <Link href={`/farmers/${selectedFarmer.id}`}>
-            <Button size="sm" className="w-full">
-              Open profile
-            </Button>
-          </Link>
+          <ButtonLink href={`/farmers/${selectedFarmer.id}`} size="sm" className="w-full">
+            Open profile
+          </ButtonLink>
           {!selectedFarmer.phoneMasked ? (
             <a href={`tel:+91${selectedFarmer.phone}`}>
               <Button size="sm" variant="secondary" className="w-full">
@@ -102,18 +99,22 @@ export function NetworkFeatureInspector({ m }: { m: NetworkMapState }) {
               Masked
             </Button>
           )}
-          <Link
+          <ButtonLink
             href={`/farmers?broadcast=1&district=${encodeURIComponent(selectedFarmer.district)}`}
+            size="sm"
+            variant="secondary"
+            className="w-full"
           >
-            <Button size="sm" variant="secondary" className="w-full">
-              <Send className="size-3.5" aria-hidden /> Send price
-            </Button>
-          </Link>
-          <Link href={`/requests?new=1&forFarmer=${selectedFarmer.id}`}>
-            <Button size="sm" variant="secondary" className="w-full">
-              <MessageSquare className="size-3.5" aria-hidden /> Log request
-            </Button>
-          </Link>
+            <Send className="size-3.5" aria-hidden /> Send price
+          </ButtonLink>
+          <ButtonLink
+            href={`/requests?new=1&forFarmer=${selectedFarmer.id}`}
+            size="sm"
+            variant="secondary"
+            className="w-full"
+          >
+            <MessageSquare className="size-3.5" aria-hidden /> Log request
+          </ButtonLink>
         </div>
       </aside>
     );
@@ -201,14 +202,13 @@ export function NetworkFeatureInspector({ m }: { m: NetworkMapState }) {
           </div>
         </div>
         <div className="mt-4 flex gap-2 border-t border-ink-100 pt-3">
-          <Link
+          <ButtonLink
             href={`/farmers?district=${encodeURIComponent(focusedDistrict.name)}`}
-            className="flex-1"
+            size="sm"
+            className="flex-1 w-full"
           >
-            <Button size="sm" className="w-full">
-              View district farmers
-            </Button>
-          </Link>
+            View district farmers
+          </ButtonLink>
           <Button size="sm" variant="secondary" onClick={m.clearGeoFilters}>
             All regions
           </Button>
@@ -281,11 +281,9 @@ export function NetworkFeatureInspector({ m }: { m: NetworkMapState }) {
           </div>
         </div>
         <div className="mt-4 flex gap-2 border-t border-ink-100 pt-3">
-          <Link href="/leads" className="flex-1">
-            <Button size="sm" className="w-full">
-              Open city zones &amp; leads
-            </Button>
-          </Link>
+          <ButtonLink href="/leads" size="sm" className="flex-1 w-full">
+            Open city zones &amp; leads
+          </ButtonLink>
           <Button size="sm" variant="secondary" onClick={m.clearGeoFilters}>
             All regions
           </Button>

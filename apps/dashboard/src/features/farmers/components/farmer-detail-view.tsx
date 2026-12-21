@@ -15,7 +15,7 @@ import {
   type FarmerDetail,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
-import { Button } from '@/shared/components/ui/button';
+import { Button, ButtonLink } from '@/shared/components/ui/button';
 import { Badge, StatusBadge } from '@/shared/components/ui/badge';
 import { ConfirmDialog, PromptDialog } from '@/shared/components/ui/confirm-dialog';
 import { DetailList, EmptyState, Panel, StatBand } from '@/shared/components/ui/misc';
@@ -86,9 +86,9 @@ export function FarmerDetailView() {
         title="This farmer could not be loaded"
         body={error?.message}
         action={
-          <Link href="/farmers">
-            <Button variant="secondary">Back to farmers</Button>
-          </Link>
+          <ButtonLink href="/farmers" variant="secondary">
+            Back to farmers
+          </ButtonLink>
         }
       />
     );
@@ -115,15 +115,13 @@ export function FarmerDetailView() {
         actions={
           writer && (
             <>
-              <Link href={`/requests?new=1&forFarmer=${f.id}`}>
-                <Button variant="secondary">Log request</Button>
-              </Link>
-              <Link href={`/assistance?new=1&forFarmer=${f.id}`}>
-                <Button variant="secondary">Record assistance</Button>
-              </Link>
-              <Link href={`/farmers/${f.id}/edit`}>
-                <Button>Edit profile</Button>
-              </Link>
+              <ButtonLink href={`/requests?new=1&forFarmer=${f.id}`} variant="secondary">
+                Log request
+              </ButtonLink>
+              <ButtonLink href={`/assistance?new=1&forFarmer=${f.id}`} variant="secondary">
+                Record assistance
+              </ButtonLink>
+              <ButtonLink href={`/farmers/${f.id}/edit`}>Edit profile</ButtonLink>
             </>
           )
         }
