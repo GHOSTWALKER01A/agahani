@@ -16,13 +16,8 @@ import {
   type RequestStatus,
 } from '@agahani/shared';
 import { api, describeError } from '@/core/api/client';
-import {
-  canWrite,
-  useApi,
-  useApiMutation,
-  useAssignableUsers,
-  useSession,
-} from '@/core/api/queries';
+import { canWrite, useApiMutation, useSession } from '@/core/api/queries';
+import { useAssignableUsers } from '@/features/team/api/users.queries';
 import { dueLabel, formatDate, formatDateTime } from '@/core/utils/format';
 import { cn } from '@/core/utils/cn';
 import { Sheet } from '@/shared/components/ui/sheet';
@@ -31,6 +26,10 @@ import { StatusBadge } from '@/shared/components/ui/badge';
 import { Field } from '@/shared/components/ui/field';
 import { Select, Textarea } from '@/shared/components/ui/input';
 import { DetailList, EmptyState } from '@/shared/components/ui/misc';
+import { requestQueries } from '@/features/requests/api/requests.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
+import { requestKeys } from '@/core/api/query-keys';
 
 export function RequestDetailSheet({
   id,
@@ -46,7 +45,7 @@ export function RequestDetailSheet({
     data: r,
     isLoading,
     error,
-  } = useApi<Detail>(['request', id], id ? `/requests/${id}` : null);
+  } = useQuery({ ...requestQueries.detail(id ?? ''), enabled: !!id });
   const { data: users } = useAssignableUsers();
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
@@ -54,7 +53,7 @@ export function RequestDetailSheet({
   const [comment, setComment] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
-  const invalidate = [['request', id], ['requests'], ['request-counts'], ['overview']] as const;
+  const invalidate = writes.request();
   const changeStatus = useApiMutation((body: unknown) => api.post(`/requests/${id}/status`, body), {
     invalidate,
     success: 'Status updated',
@@ -69,7 +68,7 @@ export function RequestDetailSheet({
   );
   const addComment = useApiMutation(
     (body: string) => api.post(`/requests/${id}/comments`, { body }),
-    { invalidate: [['request', id]], onSuccess: () => setComment('') },
+    { invalidate: [requestKeys.detail(id ?? '')], onSuccess: () => setComment('') },
   );
 
   const allowed = r ? REQUEST_STATUS_TRANSITIONS[r.status] : [];

@@ -7,8 +7,6 @@ import {
   CreateQualityLimitSchema,
   PUBLIC_PRODUCT_SLUGS,
   QUALITY_SEVERITIES,
-  type LabRegisterItem,
-  type QualityLimitItem,
 } from '@agahani/shared';
 import { Button } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
@@ -16,14 +14,17 @@ import { Input, Select } from '@/shared/components/ui/input';
 import { Panel } from '@/shared/components/ui/misc';
 import { api } from '@/core/api/client';
 import { zodFormResolver } from '@/core/utils/forms';
-import { useApi, useApiMutation } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { referenceQueries } from '@/features/settings/api/reference.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 type CreateLabValues = z.input<typeof CreateLabSchema>;
 type CreateLimitValues = z.input<typeof CreateQualityLimitSchema>;
 
 export function QualitySettingsTab({ admin }: { admin: boolean }) {
-  const { data: labs } = useApi<LabRegisterItem[]>(['labs'], '/labs');
-  const { data: limits } = useApi<QualityLimitItem[]>(['quality-limits'], '/quality-limits');
+  const { data: labs } = useQuery(referenceQueries.labs());
+  const { data: limits } = useQuery(referenceQueries.qualityLimits());
 
   const labForm = useForm<CreateLabValues>({
     resolver: zodFormResolver(CreateLabSchema),
@@ -45,7 +46,7 @@ export function QualitySettingsTab({ admin }: { admin: boolean }) {
   const addLab = useApiMutation(
     (values: CreateLabValues) => api.post('/labs', CreateLabSchema.parse(values)),
     {
-      invalidate: [['labs']],
+      invalidate: writes.quality(),
       success: 'NABL lab registered',
       onSuccess: () =>
         labForm.reset({ name: '', city: 'Ranchi', nablCertNo: '', validUntil: '2027-12-31' }),
@@ -56,7 +57,7 @@ export function QualitySettingsTab({ admin }: { admin: boolean }) {
     (values: CreateLimitValues) =>
       api.post('/quality-limits', CreateQualityLimitSchema.parse(values)),
     {
-      invalidate: [['quality-limits']],
+      invalidate: writes.quality(),
       success: 'FSSAI limit updated',
       onSuccess: () =>
         limitForm.reset({

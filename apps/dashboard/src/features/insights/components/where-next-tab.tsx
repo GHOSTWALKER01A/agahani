@@ -2,19 +2,17 @@
 
 import { useMemo, useState } from 'react';
 import { Sparkles, TrendingUp } from 'lucide-react';
-import {
-  formatNumber,
-  scoreWhereNextPlaces,
-  type WhereNextMode,
-  type WhereNextResponse,
-} from '@agahani/shared';
+import { formatNumber, scoreWhereNextPlaces, type WhereNextMode } from '@agahani/shared';
 import { Button } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
 import { Input, Textarea } from '@/shared/components/ui/input';
 import { Panel } from '@/shared/components/ui/misc';
 import { Segmented } from '@/shared/components/ui/segmented';
-import { api, qs } from '@/core/api/client';
-import { useApi, useApiMutation } from '@/core/api/queries';
+import { api } from '@/core/api/client';
+import { useApiMutation } from '@/core/api/queries';
+import { insightQueries } from '@/features/insights/api/insights.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 const INDICATOR_LABELS: Record<string, string> = {
   agahaniDemand: 'Agahani demand',
@@ -43,10 +41,7 @@ export function WhereNextTab({ writer }: { writer: boolean }) {
     aiDrafted: boolean;
   } | null>(null);
 
-  const { data: whereNext } = useApi<WhereNextResponse>(
-    ['where-next', mode, scenarioId],
-    `/insights/where-next${qs({ mode, scenarioId })}`,
-  );
+  const { data: whereNext } = useQuery(insightQueries.whereNext(mode, scenarioId));
 
   // Read the fields once so the memo dependencies are exactly what the callbacks use (the React
   // Compiler can then preserve these memos instead of skipping the component).
@@ -76,7 +71,7 @@ export function WhereNextTab({ writer }: { writer: boolean }) {
     () =>
       api.post('/insights/scenarios', { name: scenarioName.trim(), mode, weights: activeWeights }),
     {
-      invalidate: [['where-next', mode, scenarioId]],
+      invalidate: writes.whereNext(mode),
       success: 'Scenario weights saved',
       onSuccess: () => setScenarioName(''),
     },

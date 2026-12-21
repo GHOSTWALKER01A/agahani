@@ -15,7 +15,9 @@ import {
   type StockMovementType,
 } from '@agahani/shared';
 import { api } from '@/core/api/client';
-import { useApiMutation, useProducts, useResourceTypes, useStoresLookup } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { useProducts, useResourceTypes } from '@/features/resources/api/resources.queries';
+import { useStoresLookup } from '@/features/stores/api/stores.queries';
 import { applyServerErrors, toFormDefaults, zodFormResolver } from '@/core/utils/forms';
 import { todayInput } from '@/core/utils/format';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
@@ -30,14 +32,7 @@ import {
   TextareaField,
 } from '@/shared/components/forms/fields';
 import { FarmerPickerField, FpoPickerField } from '@/shared/components/forms/pickers';
-
-const RESOURCE_KEYS = [
-  ['resource-types'],
-  ['market-board'],
-  ['movements'],
-  ['overview'],
-  ['products'],
-] as const;
+import { writes } from '@/core/api/invalidation';
 
 function SheetForm({
   id,
@@ -96,7 +91,7 @@ export function ProductForm({ open, onClose }: { open: boolean; onClose: () => v
   });
   useEffect(() => void (open && form.reset({ isActive: true })), [open, form]);
   const save = useApiMutation((b: FieldValues) => api.post('/resources/products', b), {
-    invalidate: RESOURCE_KEYS,
+    invalidate: writes.resources(),
     success: 'Product added',
     onSuccess: onClose,
     onError: (e) => applyServerErrors(e, form.setError),
@@ -172,7 +167,7 @@ export function ResourceTypeForm({
     (b: FieldValues) =>
       editing ? api.patch(`/resources/types/${editing.id}`, b) : api.post('/resources/types', b),
     {
-      invalidate: RESOURCE_KEYS,
+      invalidate: writes.resources(),
       success: editing ? 'Resource type saved' : 'Resource type added',
       onSuccess: onClose,
       onError: (e) => applyServerErrors(e, form.setError),
@@ -341,7 +336,7 @@ export function MovementForm({
   const projected = rt ? rt.currentStock + (STOCK_DIRECTION[kind] ?? 1) * qty : null;
 
   const save = useApiMutation((b: FieldValues) => api.post('/resources/movements', b), {
-    invalidate: RESOURCE_KEYS,
+    invalidate: writes.resources(),
     success: 'Stock movement recorded',
     onSuccess: onClose,
     onError: (e) => applyServerErrors(e, form.setError),
@@ -462,7 +457,7 @@ export function PriceForm({
   });
   useEffect(() => void (open && form.reset(defaults)), [open, defaults, form]);
   const save = useApiMutation((b: FieldValues) => api.post('/resources/market-prices', b), {
-    invalidate: RESOURCE_KEYS,
+    invalidate: writes.prices(),
     success: 'Price added',
     onSuccess: onClose,
     onError: (e) => applyServerErrors(e, form.setError),

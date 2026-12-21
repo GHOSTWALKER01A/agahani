@@ -30,7 +30,11 @@ import { Panel } from '@/shared/components/ui/misc';
 import { api, describeError } from '@/core/api/client';
 import { formatDate } from '@/core/utils/format';
 import { zodFormResolver } from '@/core/utils/forms';
-import { useApi, useApiMutation } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { leadQueries } from '@/features/leads/api/leads.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
+import { dashboardKeys, leadKeys } from '@/core/api/query-keys';
 
 export type { LeadSyncStatusPayload, SpreadsheetProvider };
 
@@ -55,7 +59,7 @@ export function SpreadsheetConnector({
     isLoading,
     error: statusError,
     refetch,
-  } = useApi<LeadSyncStatusPayload>(['lead-sync-status'], '/leads/sync/status');
+  } = useQuery(leadQueries.syncStatus());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [rebuildConfirmOpen, setRebuildConfirmOpen] = useState(false);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
@@ -91,7 +95,7 @@ export function SpreadsheetConnector({
         ms365TableName: (values.ms365TableName ?? '').trim() || 'AgahaniLeads',
       }),
     {
-      invalidate: [['lead-sync-status'], ['workspace']],
+      invalidate: [leadKeys.syncStatus(), dashboardKeys.workspace()],
       success: 'Spreadsheet settings saved',
       onSuccess: () => setDrawerOpen(false),
     },
@@ -110,7 +114,7 @@ export function SpreadsheetConnector({
   const retrySync = useApiMutation(
     () => api.post<{ queued: number; message: string }>('/leads/sync/retry', {}),
     {
-      invalidate: [['lead-sync-status'], ['leads'], ['workspace']],
+      invalidate: writes.lead(),
       onSuccess: (res) => setFeedback({ ok: true, message: res.message }),
     },
   );
@@ -118,7 +122,7 @@ export function SpreadsheetConnector({
   const rebuildSheet = useApiMutation(
     () => api.post<{ rebuilt: boolean; message: string }>('/leads/sync/rebuild', {}),
     {
-      invalidate: [['lead-sync-status'], ['leads'], ['workspace']],
+      invalidate: writes.lead(),
       onSuccess: (res) => {
         setRebuildConfirmOpen(false);
         setFeedback({ ok: res.rebuilt, message: res.message });
@@ -129,7 +133,7 @@ export function SpreadsheetConnector({
   const formatSheet = useApiMutation(
     () => api.post<{ formatted: boolean; message: string }>('/leads/sync/format', {}),
     {
-      invalidate: [['lead-sync-status']],
+      invalidate: [leadKeys.syncStatus()],
       onSuccess: (res) => setFeedback({ ok: true, message: res.message }),
     },
   );

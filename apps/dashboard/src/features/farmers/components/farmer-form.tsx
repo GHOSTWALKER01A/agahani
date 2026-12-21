@@ -32,7 +32,8 @@ import {
   type UpdateFarmerData,
 } from '@agahani/shared';
 import { api } from '@/core/api/client';
-import { useApiMutation, useResourceTypes } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { useResourceTypes } from '@/features/resources/api/resources.queries';
 import {
   applyServerErrors,
   collectCleared,
@@ -57,6 +58,7 @@ import { FpoPickerField, type PickedEntity } from '@/shared/components/forms/pic
 import { FieldGroup } from '@/shared/components/ui/field';
 import { Button } from '@/shared/components/ui/button';
 import { DetailList } from '@/shared/components/ui/misc';
+import { writes } from '@/core/api/invalidation';
 
 const DRAFT_KEY = 'agahani:farmer-draft:v1';
 /** Identity, bank and payment fields: never written to the browser draft. */
@@ -245,7 +247,7 @@ export function FarmerForm({ mode, farmer }: FarmerFormProps) {
   const create = useApiMutation(
     (body: CreateFarmerData) => api.post<FarmerListItem>('/farmers', body),
     {
-      invalidate: [['farmers'], ['overview']],
+      invalidate: writes.farmer(),
       success: (f) => `${f.firstName} added as ${f.code}`,
       onSuccess: (f) => {
         clearDraft();
@@ -258,7 +260,7 @@ export function FarmerForm({ mode, farmer }: FarmerFormProps) {
     ({ id, body }: { id: string; body: UpdateFarmerData }) =>
       api.patch<FarmerListItem>(`/farmers/${id}`, body),
     {
-      invalidate: [['farmers'], ['farmer', farmer?.id], ['overview']],
+      invalidate: writes.farmer(),
       success: 'Farmer profile saved',
       onSuccess: (f) => router.push(`/farmers/${f.id}`),
       onError: onServerError,

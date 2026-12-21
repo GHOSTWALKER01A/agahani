@@ -1,20 +1,21 @@
 'use client';
 
 import { useState } from 'react';
-import type { DashboardSettingsData } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Segmented } from '@/shared/components/ui/segmented';
-import { isAdmin, useApi, useSession } from '@/core/api/queries';
+import { isAdmin, useSession } from '@/core/api/queries';
 import { GeoSettingsTab } from './geo-settings-tab';
 import { QualitySettingsTab } from './quality-settings-tab';
 import { ScoringSettingsTab } from './scoring-settings-tab';
+import { referenceQueries } from '@/features/settings/api/reference.queries';
+import { useQuery } from '@tanstack/react-query';
 
 /** LGD geography, mandis, NABL lab register, FSSAI limits, messaging costs and AI audit settings. */
 export function SettingsManager() {
   const { data: user } = useSession();
   const admin = isAdmin(user);
   const [tab, setTab] = useState<'geo' | 'quality' | 'scoring'>('geo');
-  const { data: settings } = useApi<DashboardSettingsData>(['settings'], '/settings');
+  const { data: settings } = useQuery(referenceQueries.settings());
 
   return (
     <>

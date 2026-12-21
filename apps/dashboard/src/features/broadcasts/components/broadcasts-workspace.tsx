@@ -2,15 +2,7 @@
 
 import { useState } from 'react';
 import { Send } from 'lucide-react';
-import {
-  formatInr,
-  formatNumber,
-  humanize,
-  type BroadcastItem,
-  type BroadcastRecipientItem,
-  type InboundMessageItem,
-  type Paginated,
-} from '@agahani/shared';
+import { formatInr, formatNumber, humanize, type BroadcastItem } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
@@ -20,9 +12,12 @@ import { Segmented } from '@/shared/components/ui/segmented';
 import { EmptyState, StatBand } from '@/shared/components/ui/misc';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
 import { PriceBroadcastSheet } from './price-broadcast-sheet';
-import { api, describeError, qs } from '@/core/api/client';
+import { api, describeError } from '@/core/api/client';
 import { formatDate } from '@/core/utils/format';
-import { canWrite, isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
+import { broadcastQueries } from '@/features/broadcasts/api/broadcasts.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 /** Farmer price broadcasts, two-person approval workflow, TRAI rules and inbound WhatsApp/SMS inbox. */
 export function BroadcastsWorkspace() {
@@ -33,28 +28,22 @@ export function BroadcastsWorkspace() {
   const [inspectId, setInspectId] = useState<string | null>(null);
   const [pendingApprove, setPendingApprove] = useState<BroadcastItem | null>(null);
 
-  const { data, isFetching, error } = useApi<Paginated<BroadcastItem>>(
-    ['broadcasts', page],
-    `/broadcasts${qs({ page, pageSize: 20 })}`,
-  );
+  const { data, isFetching, error } = useQuery(broadcastQueries.list(page));
   const {
     data: inbox,
     isLoading: inboxLoading,
     error: inboxError,
-  } = useApi<InboundMessageItem[]>(['inbound-messages'], '/inbound-messages');
+  } = useQuery(broadcastQueries.inbound());
   const {
     data: recipients,
     isLoading: recipientsLoading,
     error: recipientsError,
-  } = useApi<BroadcastRecipientItem[]>(
-    ['broadcast-recipients', inspectId],
-    inspectId ? `/broadcasts/${inspectId}/recipients` : null,
-  );
+  } = useQuery({ ...broadcastQueries.recipients(inspectId ?? ''), enabled: !!inspectId });
 
   const approve = useApiMutation(
     (id: string) => api.post<BroadcastItem>(`/broadcasts/${id}/approve`, { confirmSend: true }),
     {
-      invalidate: [['broadcasts'], ['overview']],
+      invalidate: writes.broadcast(),
       success: 'Broadcast approved',
       onSuccess: () => setPendingApprove(null),
     },

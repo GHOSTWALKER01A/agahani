@@ -1,14 +1,7 @@
 'use client';
 
 import { Suspense, useState } from 'react';
-import {
-  fullName,
-  humanize,
-  type Paginated,
-  type RequestCounts,
-  type RequestDetail,
-  type RequestListItem,
-} from '@agahani/shared';
+import { fullName, humanize, type RequestDetail, type RequestListItem } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button } from '@/shared/components/ui/button';
 import { StatusBadge } from '@/shared/components/ui/badge';
@@ -21,14 +14,15 @@ import {
   AssistanceForm,
   type AssistancePrefill,
 } from '@/features/assistance/components/assistance-form';
-import { canWrite, useApi, useSession } from '@/core/api/queries';
-import { qs } from '@/core/api/client';
+import { canWrite, useSession } from '@/core/api/queries';
 import { dueLabel } from '@/core/utils/format';
 import { cn } from '@/core/utils/cn';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
 import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
 import { RequestForm } from './request-form';
 import { RequestDetailSheet } from './request-detail';
+import { requestQueries } from '@/features/requests/api/requests.queries';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 const DEFAULTS = {
   bucket: 'open',
@@ -66,12 +60,11 @@ function RequestsContent() {
     overdue: f.bucket === 'overdue' ? 'true' : undefined,
     pageSize: 25,
   };
-  const { data, isFetching, error } = useApi<Paginated<RequestListItem>>(
-    ['requests', apiParams],
-    `/requests${qs(apiParams)}`,
-    { placeholderData: (p) => p },
-  );
-  const { data: counts } = useApi<RequestCounts>(['request-counts'], '/requests/counts');
+  const { data, isFetching, error } = useQuery({
+    ...requestQueries.list(apiParams),
+    placeholderData: keepPreviousData,
+  });
+  const { data: counts } = useQuery(requestQueries.counts());
   const filtered = [
     'search',
     'category',

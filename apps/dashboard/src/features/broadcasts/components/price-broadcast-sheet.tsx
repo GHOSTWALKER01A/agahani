@@ -11,7 +11,6 @@ import {
   humanize,
   type BroadcastChannel,
   type BroadcastItem,
-  type BroadcastPreviewResult,
 } from '@agahani/shared';
 import { Sheet } from '@/shared/components/ui/sheet';
 import { Button } from '@/shared/components/ui/button';
@@ -19,11 +18,13 @@ import { Badge } from '@/shared/components/ui/badge';
 import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { Input, Select } from '@/shared/components/ui/input';
 import { Field } from '@/shared/components/ui/field';
-import { api, type ApiError } from '@/core/api/client';
+import { api } from '@/core/api/client';
 import { isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { useDebouncedValue } from '@/core/hooks/use-debounced-value';
 import { localDateInput } from '@/core/utils/format';
 import { STATE_OPTIONS } from '@/core/utils/options';
+import { broadcastQueries } from '@/features/broadcasts/api/broadcasts.queries';
+import { writes } from '@/core/api/invalidation';
 
 interface PriceBroadcastSheetProps {
   open: boolean;
@@ -77,11 +78,9 @@ function PriceBroadcastWizard({ open, onClose, initialDistrict }: PriceBroadcast
   };
   // A read, so a query keyed on every input: it can never show the audience for old inputs,
   // and a slow earlier response can't overwrite a newer one.
-  const previewQuery = useQuery<BroadcastPreviewResult, ApiError>({
-    queryKey: ['broadcasts', 'preview', previewBody],
-    queryFn: () => api.post<BroadcastPreviewResult>('/broadcasts/preview', previewBody),
+  const previewQuery = useQuery({
+    ...broadcastQueries.preview(previewBody),
     placeholderData: keepPreviousData,
-    staleTime: 30_000,
   });
   const preview = previewQuery.data ?? null;
   const inputsSettled =
@@ -109,7 +108,7 @@ function PriceBroadcastWizard({ open, onClose, initialDistrict }: PriceBroadcast
         ...(scheduledFor && { scheduledFor: new Date(scheduledFor).toISOString() }),
       }),
     {
-      invalidate: [['broadcasts']],
+      invalidate: writes.broadcast(),
       success: (res) => `Broadcast ${res.code} created`,
       onSuccess: (res) => setCreatedBroadcast(res),
     },
@@ -118,7 +117,7 @@ function PriceBroadcastWizard({ open, onClose, initialDistrict }: PriceBroadcast
   const approveAndSend = useApiMutation(
     (id: string) => api.post<BroadcastItem>(`/broadcasts/${id}/approve`, { confirmSend: true }),
     {
-      invalidate: [['broadcasts'], ['overview']],
+      invalidate: writes.broadcast(),
       success: (res) =>
         res.status === 'PENDING_SECOND_APPROVAL'
           ? `${res.code}: 1st admin approved. Needs 2nd admin (>500 farmers).`

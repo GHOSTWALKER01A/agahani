@@ -11,7 +11,6 @@ import {
   fullName,
   humanize,
   type MarketBoardRow,
-  type Paginated,
   type ResourceTypeItem,
   type StockMovementItem,
 } from '@agahani/shared';
@@ -26,20 +25,19 @@ import { DataTable, Pagination, type Column } from '@/shared/components/ui/table
 import { MovementForm, PriceForm, ProductForm, ResourceTypeForm } from './resource-forms';
 import { PriceHistorySheet } from './price-history';
 import { BatchGenealogyTab, StoreBalancesTab } from './supply-chain-tabs';
-import { api, describeError, qs } from '@/core/api/client';
+import { api, describeError } from '@/core/api/client';
+import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import {
-  canWrite,
-  isAdmin,
-  useApi,
-  useApiMutation,
   useProducts,
   useResourceTypes,
-  useSession,
-} from '@/core/api/queries';
+  resourceQueries,
+} from '@/features/resources/api/resources.queries';
 import { formatDate, timeAgo } from '@/core/utils/format';
 import { cn } from '@/core/utils/cn';
 import { OPT } from '@/core/utils/options';
 import { useUrlFilters } from '@/core/router/url-state';
+import { writes } from '@/core/api/invalidation';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 const DEFAULTS = {
   tab: 'stock',
@@ -498,17 +496,14 @@ function PricesTab({
   onAdd: () => void;
   onOpen: (r: MarketBoardRow) => void;
 }) {
-  const { data, isLoading, error } = useApi<MarketBoardRow[]>(
-    ['market-board'],
-    '/resources/market-board',
-  );
+  const { data, isLoading, error } = useQuery(resourceQueries.marketBoard());
   const sync = useApiMutation(
     () =>
       api.post<{ saved: number; recordsFetched: number; errors: string[] }>(
         '/resources/market-prices/sync',
       ),
     {
-      invalidate: [['market-board'], ['resource-types']],
+      invalidate: writes.prices(),
       success: (r) =>
         `${r.saved} new mandi price${r.saved === 1 ? '' : 's'} saved from ${r.recordsFetched} Agmarknet records${r.errors.length ? `, ${r.errors.length} lookups failed` : ''}`,
     },
@@ -640,11 +635,10 @@ function LedgerTab({
     page: f.page,
     pageSize: 30,
   };
-  const { data, isFetching, error } = useApi<Paginated<StockMovementItem>>(
-    ['movements', params],
-    `/resources/movements${qs(params)}`,
-    { placeholderData: (p) => p },
-  );
+  const { data, isFetching, error } = useQuery({
+    ...resourceQueries.movements(params),
+    placeholderData: keepPreviousData,
+  });
   const columns: Column<StockMovementItem>[] = [
     {
       key: 'date',

@@ -18,7 +18,9 @@ import {
   type UpdateFpoData,
 } from '@agahani/shared';
 import { api } from '@/core/api/client';
-import { useApiMutation, useAssignableUsers, useResourceTypes } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { useAssignableUsers } from '@/features/team/api/users.queries';
+import { useResourceTypes } from '@/features/resources/api/resources.queries';
 import {
   applyServerErrors,
   collectCleared,
@@ -40,6 +42,7 @@ import {
 } from '@/shared/components/forms/fields';
 import { LocateButton } from '@/shared/components/forms/locate-button';
 import { FieldGroup } from '@/shared/components/ui/field';
+import { writes } from '@/core/api/invalidation';
 
 const DEFAULTS = {
   legalForm: 'PRODUCER_COMPANY',
@@ -115,7 +118,7 @@ export function FpoForm({ mode, fpo }: FpoFormProps) {
   };
 
   const create = useApiMutation((body: CreateFpoData) => api.post<FpoListItem>('/fpos', body), {
-    invalidate: [['fpos'], ['overview']],
+    invalidate: writes.fpo(),
     success: (f) => `${f.name} registered as ${f.code}`,
     onSuccess: (f) => router.push(`/fpos/${f.id}`),
     onError: onServerError,
@@ -124,7 +127,7 @@ export function FpoForm({ mode, fpo }: FpoFormProps) {
     ({ id, body }: { id: string; body: UpdateFpoData }) =>
       api.patch<FpoListItem>(`/fpos/${id}`, body),
     {
-      invalidate: [['fpos'], ['fpo', fpo?.id], ['overview']],
+      invalidate: writes.fpo(),
       success: 'FPO saved',
       onSuccess: (f) => router.push(`/fpos/${f.id}`),
       onError: onServerError,

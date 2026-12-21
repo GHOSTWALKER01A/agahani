@@ -18,7 +18,10 @@ import { EmptyState } from '@/shared/components/ui/misc';
 import { DataTable, type Column } from '@/shared/components/ui/table';
 import { api } from '@/core/api/client';
 import { zodFormResolver } from '@/core/utils/forms';
-import { useApi, useApiMutation } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { siteContentQueries } from '@/features/leads/api/leads.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 const DeliveryZoneFormSchema = z.object({
   pincode: z
@@ -50,10 +53,7 @@ const ZONE_DEFAULTS: DeliveryZoneFormValues = {
 };
 
 export function DeliveryZonesTab({ writer }: { writer: boolean }) {
-  const { data, isLoading, error } = useApi<DeliveryZoneItem[]>(
-    ['delivery-zones'],
-    '/public/delivery-zones',
-  );
+  const { data, isLoading, error } = useQuery(siteContentQueries.deliveryZones());
   const [open, setOpen] = useState(false);
 
   const form = useForm<DeliveryZoneFormValues>({
@@ -64,7 +64,7 @@ export function DeliveryZonesTab({ writer }: { writer: boolean }) {
   const saveZone = useApiMutation(
     (payload: z.output<typeof DeliveryZoneSchema>) => api.post('/leads/delivery-zones', payload),
     {
-      invalidate: [['delivery-zones']],
+      invalidate: writes.deliveryZones(),
       success: 'Delivery zone saved',
       onSuccess: () => {
         form.reset(ZONE_DEFAULTS);

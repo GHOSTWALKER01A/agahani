@@ -11,7 +11,6 @@ import {
   fullName,
   humanize,
   type FarmerListItem,
-  type Paginated,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button, ButtonLink } from '@/shared/components/ui/button';
@@ -21,11 +20,12 @@ import { EmptyState, SearchInput } from '@/shared/components/ui/misc';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
 import { CsvImportSheet } from '@/features/import/components/csv-import-sheet';
 import { PriceBroadcastSheet } from '@/features/broadcasts/components/price-broadcast-sheet';
-import { canWrite, useApi, useSession } from '@/core/api/queries';
-import { qs } from '@/core/api/client';
+import { canWrite, useSession } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
 import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
+import { farmerQueries } from '@/features/farmers/api/farmers.queries';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 const DEFAULTS = {
   search: '',
@@ -50,11 +50,10 @@ export function FarmersBoard() {
   const [broadcastOpen, setBroadcastOpen] = useState(sp.get('broadcast') === '1');
   const [f, set] = useUrlFilters(DEFAULTS);
   const onSort = useSortToggle(f, set);
-  const { data, isFetching, error } = useApi<Paginated<FarmerListItem>>(
-    ['farmers', f],
-    `/farmers${qs({ ...f, pageSize: 25 })}`,
-    { placeholderData: (prev) => prev },
-  );
+  const { data, isFetching, error } = useQuery({
+    ...farmerQueries.list({ ...f, pageSize: 25 }),
+    placeholderData: keepPreviousData,
+  });
   const filtered = Object.entries(f).some(
     ([k, v]) => !['page', 'sortBy', 'sortOrder'].includes(k) && v,
   );

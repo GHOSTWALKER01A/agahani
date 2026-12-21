@@ -20,8 +20,6 @@ import {
   fullName,
   humanize,
   type AssistanceListItem,
-  type AssistanceSummary,
-  type Paginated,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button } from '@/shared/components/ui/button';
@@ -31,13 +29,15 @@ import { Segmented } from '@/shared/components/ui/segmented';
 import { EmptyState, Panel, SearchInput, StatBand } from '@/shared/components/ui/misc';
 import { PageSkeleton } from '@/shared/components/ui/skeletons';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
-import { canWrite, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { canWrite, useApiMutation, useSession } from '@/core/api/queries';
 import { api, describeError, qs } from '@/core/api/client';
 import { formatDate, monthLabel } from '@/core/utils/format';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
 import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
 import { AssistanceForm } from './assistance-form';
 import { AssistanceDetailSheet } from './assistance-detail';
+import { assistanceQueries } from '@/features/assistance/api/assistance.queries';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 const DEFAULTS = {
   nature: '',
@@ -86,15 +86,11 @@ function AssistanceContent() {
     open: undefined,
     pageSize: 25,
   };
-  const { data, isFetching, error } = useApi<Paginated<AssistanceListItem>>(
-    ['assistance', listParams],
-    `/assistance${qs(listParams)}`,
-    { placeholderData: (p) => p },
-  );
-  const { data: summary, error: summaryError } = useApi<AssistanceSummary>(
-    ['assistance-summary', filters],
-    `/assistance/summary${qs(filters)}`,
-  );
+  const { data, isFetching, error } = useQuery({
+    ...assistanceQueries.list(listParams),
+    placeholderData: keepPreviousData,
+  });
+  const { data: summary, error: summaryError } = useQuery(assistanceQueries.summary(filters));
   const exportCsv = useApiMutation(
     () => api.download(`/assistance/export.csv${qs(filters)}`, 'agahani-assistance-audit.csv'),
     { success: 'Downloaded assistance CSV audit' },

@@ -2,15 +2,17 @@
 
 import { useState } from 'react';
 import { Download, ExternalLink, HardDriveDownload, LoaderCircle } from 'lucide-react';
-import { formatInr, formatNumber, type WorkspaceData } from '@agahani/shared';
+import { formatInr, formatNumber } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { SpreadsheetConnector } from '@/features/leads/components/spreadsheet-connector';
 import { Button } from '@/shared/components/ui/button';
 import { EmptyState, StatBand } from '@/shared/components/ui/misc';
 import { api } from '@/core/api/client';
-import { canWrite, isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { WorkspaceCharts } from './workspace-charts';
 import { WorkbookPreview } from './workbook-preview';
+import { dashboardQueries } from '@/features/overview/api/dashboard.queries';
+import { useQuery } from '@tanstack/react-query';
 
 /** Unified telemetry workspace across customer leads, procurement, farmers, broadcasts and live workbooks. */
 export function WorkspaceBoard() {
@@ -18,7 +20,7 @@ export function WorkspaceBoard() {
   const writer = canWrite(user);
   const admin = isAdmin(user);
 
-  const { data, isLoading, error } = useApi<WorkspaceData>(['workspace'], '/dashboard/workspace');
+  const { data, isLoading, error } = useQuery(dashboardQueries.workspace());
   const [snapshotNote, setSnapshotNote] = useState<string | null>(null);
 
   const saveSnapshot = useApiMutation(

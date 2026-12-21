@@ -2,15 +2,16 @@
 
 import { useParams } from 'next/navigation';
 import { LoaderCircle } from 'lucide-react';
-import { fullName, type FarmerDetail } from '@agahani/shared';
+import { fullName } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { EmptyState } from '@/shared/components/ui/misc';
-import { useApi } from '@/core/api/queries';
 import { FarmerForm } from './farmer-form';
+import { farmerQueries } from '@/features/farmers/api/farmers.queries';
+import { useQuery } from '@tanstack/react-query';
 
 export function EditFarmerView() {
   const { id } = useParams<{ id: string }>();
-  const { data, isLoading, error } = useApi<FarmerDetail>(['farmer', id], `/farmers/${id}`);
+  const { data, isLoading, error } = useQuery(farmerQueries.detail(id));
   if (isLoading)
     return (
       <LoaderCircle

@@ -3,16 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { LoaderCircle, ShieldCheck } from 'lucide-react';
-import {
-  RecordRepaymentSchema,
-  formatInr,
-  formatQty,
-  fullName,
-  humanize,
-  type AssistanceDetail,
-} from '@agahani/shared';
+import { RecordRepaymentSchema, formatInr, formatQty, fullName, humanize } from '@agahani/shared';
 import { api, describeError } from '@/core/api/client';
-import { canWrite, isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { formatDate, formatDateTime, todayInput } from '@/core/utils/format';
 import { OPT } from '@/core/utils/options';
 import { Sheet } from '@/shared/components/ui/sheet';
@@ -21,6 +14,9 @@ import { StatusBadge } from '@/shared/components/ui/badge';
 import { Field } from '@/shared/components/ui/field';
 import { Input, Select } from '@/shared/components/ui/input';
 import { DetailList, EmptyState } from '@/shared/components/ui/misc';
+import { assistanceQueries } from '@/features/assistance/api/assistance.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 export function AssistanceDetailSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data: user } = useSession();
@@ -28,7 +24,7 @@ export function AssistanceDetailSheet({ id, onClose }: { id: string | null; onCl
     data: a,
     isLoading,
     error: loadError,
-  } = useApi<AssistanceDetail>(['assistance-record', id], id ? `/assistance/${id}` : null);
+  } = useQuery({ ...assistanceQueries.detail(id ?? ''), enabled: !!id });
   const [repay, setRepay] = useState({
     amountInr: '',
     paidOn: todayInput(),
@@ -36,12 +32,7 @@ export function AssistanceDetailSheet({ id, onClose }: { id: string | null; onCl
     reference: '',
   });
   const [error, setError] = useState<string | null>(null);
-  const invalidate = [
-    ['assistance-record', id],
-    ['assistance'],
-    ['assistance-summary'],
-    ['overview'],
-  ] as const;
+  const invalidate = writes.assistance();
 
   const verify = useApiMutation(() => api.post(`/assistance/${id}/verify`), {
     invalidate,

@@ -23,6 +23,7 @@ import {
   TextareaField,
 } from '@/shared/components/forms/fields';
 import { LocateButton } from '@/shared/components/forms/locate-button';
+import { writes } from '@/core/api/invalidation';
 
 export function StoreForm({
   open,
@@ -57,7 +58,7 @@ export function StoreForm({
   const save = useApiMutation(
     (b: FieldValues) => (editing ? api.patch(`/stores/${editing.id}`, b) : api.post('/stores', b)),
     {
-      invalidate: [['stores'], ['overview']],
+      invalidate: writes.store(),
       success: editing ? 'Store saved' : 'Store added',
       onSuccess: onClose,
       onError: (e) => applyServerErrors(e, form.setError),

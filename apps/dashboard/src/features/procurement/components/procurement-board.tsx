@@ -7,7 +7,6 @@ import {
   formatNumber,
   formatQty,
   fullName,
-  type Paginated,
   type ProcurementLotItem,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
@@ -17,19 +16,16 @@ import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { Select } from '@/shared/components/ui/input';
 import { EmptyState, StatBand } from '@/shared/components/ui/misc';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
-import { api, qs } from '@/core/api/client';
+import { api } from '@/core/api/client';
 import { formatDate } from '@/core/utils/format';
-import {
-  canWrite,
-  isAdmin,
-  useApi,
-  useApiMutation,
-  useResourceTypes,
-  useSession,
-  useStoresLookup,
-} from '@/core/api/queries';
+import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
+import { useResourceTypes } from '@/features/resources/api/resources.queries';
+import { useStoresLookup } from '@/features/stores/api/stores.queries';
 import { useUrlFilters } from '@/core/router/url-state';
 import { CreateLotSheet } from './create-lot-sheet';
+import { procurementQueries } from '@/features/procurement/api/procurement.queries';
+import { dashboardKeys, procurementKeys } from '@/core/api/query-keys';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 const DEFAULTS = { storeId: '', page: '1' };
 
@@ -49,11 +45,10 @@ export function ProcurementBoard() {
     nextStatus: 'APPROVED' | 'PAID';
   } | null>(null);
 
-  const { data, isFetching, error } = useApi<Paginated<ProcurementLotItem>>(
-    ['procurement-lots', f],
-    `/procurement/lots${qs({ storeId: f.storeId, page: f.page, pageSize: 25 })}`,
-    { placeholderData: (p) => p },
-  );
+  const { data, isFetching, error } = useQuery({
+    ...procurementQueries.lots({ storeId: f.storeId, page: f.page, pageSize: 25 }),
+    placeholderData: keepPreviousData,
+  });
   const { data: stores } = useStoresLookup();
   const { data: types } = useResourceTypes();
 
@@ -61,7 +56,7 @@ export function ProcurementBoard() {
     ({ id, payoutStatus }: { id: string; payoutStatus: 'APPROVED' | 'PAID' }) =>
       api.patch(`/procurement/lots/${id}/payout`, { payoutStatus }),
     {
-      invalidate: [['procurement-lots'], ['overview'], ['workspace']],
+      invalidate: [procurementKeys.all, dashboardKeys.all],
       success: 'Payout status updated',
       onSuccess: () => setPendingPayout(null),
     },

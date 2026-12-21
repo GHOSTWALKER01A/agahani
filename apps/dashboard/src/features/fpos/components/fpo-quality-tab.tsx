@@ -15,7 +15,6 @@ import {
   type FpoQualityBand,
   type FpoQualitySummary,
   type LabDocumentItem,
-  type LabRegisterItem,
 } from '@agahani/shared';
 import { Panel } from '@/shared/components/ui/misc';
 import { Badge } from '@/shared/components/ui/badge';
@@ -24,10 +23,14 @@ import { Input, Select, Textarea } from '@/shared/components/ui/input';
 import { Field } from '@/shared/components/ui/field';
 import { Sheet } from '@/shared/components/ui/sheet';
 import { api, describeError } from '@/core/api/client';
-import { isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { toast } from 'sonner';
 import { formatDate, localDateInput } from '@/core/utils/format';
 import { parseOptionalNumber } from '@/core/utils/forms';
+import { fpoQueries } from '@/features/fpos/api/fpos.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
+import { referenceQueries } from '@/features/settings/api/reference.queries';
 
 export function QualityBandBadge({
   band,
@@ -86,11 +89,8 @@ export function FpoQualityPanel({
   const { data: user } = useSession();
   const admin = isAdmin(user);
 
-  const { data, isLoading, error } = useApi<FpoQualitySummary>(
-    ['fpo-quality', fpoId],
-    `/fpos/${fpoId}/quality`,
-  );
-  const { data: labs } = useApi<LabRegisterItem[]>(['labs'], '/labs');
+  const { data, isLoading, error } = useQuery(fpoQueries.quality(fpoId));
+  const { data: labs } = useQuery(referenceQueries.labs());
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [reviewDoc, setReviewDoc] = useState<LabDocumentItem | null>(null);
@@ -148,7 +148,7 @@ export function FpoQualityPanel({
         pdfBase64OrText: rawText,
       }),
     {
-      invalidate: [['fpo-quality', fpoId], ['fpo', fpoId], ['fpos']],
+      invalidate: writes.fpoQuality(fpoId),
       success: 'Lab document extracted & integrity-checked',
       onSuccess: (doc) => {
         setUploadOpen(false);
@@ -184,7 +184,7 @@ export function FpoQualityPanel({
       });
     },
     {
-      invalidate: [['fpo-quality', fpoId], ['fpo', fpoId], ['fpos']],
+      invalidate: writes.fpoQuality(fpoId),
       success: 'FPO quality evaluation updated',
       onSuccess: () => {
         setReviewDoc(null);

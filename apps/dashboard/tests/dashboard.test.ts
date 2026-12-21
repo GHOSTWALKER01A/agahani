@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { qs, ApiError, describeError } from '../src/core/api/client';
-import { queryKeys } from '../src/core/api/query-keys';
+import type { QueryKey } from '@tanstack/react-query';
+import * as keyFactories from '../src/core/api/query-keys';
+import { ALL_ROOTS, farmerKeys, fpoKeys, insightKeys } from '../src/core/api/query-keys';
+import { writes } from '../src/core/api/invalidation';
 import { applyUrlFilterPatch, asSortOrder, readUrlFilters } from '../src/core/router/url-state';
 import { safeNextPath } from '../src/core/router/safe-next';
 import { dueLabel, formatDate, localDateInput, monthLabel } from '../src/core/utils/format';
@@ -81,9 +84,57 @@ test('format utilities produce expected labels and SLA due states', () => {
   assert.match(closed.text, /Closed in/);
 });
 
-test('queryKeys factory produces stable hierarchical keys and clampZoom bounds zoom levels', () => {
-  assert.deepEqual(queryKeys.farmers({ page: 1 }), ['farmers', { page: 1 }]);
-  assert.deepEqual(queryKeys.farmer('f1'), ['farmer', 'f1']);
+/** One sample key from every factory function (called with placeholder arguments). */
+function sampleKeys(): { domain: string; root: QueryKey; key: QueryKey }[] {
+  const out: { domain: string; root: QueryKey; key: QueryKey }[] = [];
+  for (const [domain, factory] of Object.entries(keyFactories)) {
+    if (domain === 'ALL_ROOTS') continue;
+    const { all, ...rest } = factory as { all: QueryKey } & Record<string, unknown>;
+    out.push({ domain, root: all, key: all });
+    for (const make of Object.values(rest)) {
+      if (typeof make === 'function') out.push({ domain, root: all, key: make('id-1', 'id-2') });
+    }
+  }
+  return out;
+}
+
+const isPrefix = (prefix: QueryKey, key: QueryKey) =>
+  prefix.length <= key.length &&
+  prefix.every((part, i) => JSON.stringify(part) === JSON.stringify(key[i]));
+
+test('query keys are hierarchical: every key starts with its domain root', () => {
+  const samples = sampleKeys();
+  for (const { domain, root, key } of samples) {
+    assert.ok(isPrefix(root, key), `${domain}: ${JSON.stringify(key)} must start with its root`);
+  }
+  // Roots are unique, so one domain's invalidation can never hit another's data.
+  const roots = ALL_ROOTS.map((r) => JSON.stringify(r));
+  assert.equal(new Set(roots).size, roots.length);
+  assert.equal(roots.length, new Set(samples.map((s) => s.domain)).size);
+  // Per-record keys nest under the record, so invalidating the detail refreshes its panels.
+  assert.ok(isPrefix(farmerKeys.detail('f1'), farmerKeys.insights('f1')));
+  assert.ok(isPrefix(farmerKeys.detail('f1'), farmerKeys.parcels('f1')));
+  assert.ok(isPrefix(fpoKeys.detail('p1'), fpoKeys.quality('p1')));
+  // Saving a where-next scenario refreshes that mode for every scenario, not just the active one.
+  assert.ok(isPrefix(insightKeys.whereNextMode('DEMAND'), insightKeys.whereNext('DEMAND', 's1')));
+  assert.ok(!isPrefix(insightKeys.whereNextMode('DEMAND'), insightKeys.whereNext('SUPPLY', '')));
+});
+
+test('every invalidation set targets real keys (guards against key drift)', () => {
+  const samples = sampleKeys().map((s) => s.key);
+  for (const [name, set] of Object.entries(writes)) {
+    const keys = (set as (arg: string) => QueryKey[])('id-1');
+    assert.ok(keys.length > 0, `writes.${name} is empty`);
+    for (const key of keys) {
+      assert.ok(
+        samples.some((s) => isPrefix(key, s)),
+        `writes.${name}: ${JSON.stringify(key)} is not a prefix of any factory key`,
+      );
+    }
+  }
+});
+
+test('clampZoom bounds zoom levels', () => {
   assert.equal(clampZoom(0.2, 1, 24), 1);
   assert.equal(clampZoom(99, 1, 24), 24);
   assert.equal(clampZoom(8, 1, 24), 8);

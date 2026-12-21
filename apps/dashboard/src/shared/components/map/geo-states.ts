@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import type {
   ExtendedFeature,
   ExtendedFeatureCollection,
@@ -8,29 +8,29 @@ import type {
   GeoPath,
 } from 'd3-geo';
 import type { StateCode } from '@agahani/shared';
+// Relative, not '@/': the unit tests load this file with plain Node, which has no path aliases.
+import { referenceKeys } from '../../../core/api/query-keys';
 
 export type StateFeature = ExtendedFeature<GeoGeometryObjects, { code: StateCode; name: string }>;
 export type StatesFC = ExtendedFeatureCollection<StateFeature>;
 
-let geoCache: StatesFC | null = null;
+/** The state outlines are a static file shipped with the dashboard, so they never go stale. */
+export const indiaStatesQuery = () =>
+  queryOptions({
+    queryKey: referenceKeys.geoIndiaStates(),
+    queryFn: async ({ signal }) => {
+      const res = await fetch('/geo/india-states.json', { signal });
+      if (!res.ok) throw new Error(`Could not load the map outlines (${res.status})`);
+      return (await res.json()) as StatesFC;
+    },
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
 
-/** Fetches and caches `/geo/india-states.json` across both IndiaMap and NetworkMap views. */
+/** Shares one fetch of `/geo/india-states.json` across the IndiaMap and NetworkMap views. */
 export function useIndiaStatesGeo() {
-  const [fc, setFc] = useState<StatesFC | null>(geoCache);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    if (geoCache) return;
-    fetch('/geo/india-states.json')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d: StatesFC) => {
-        geoCache = d;
-        setFc(d);
-      })
-      .catch(() => setError(true));
-  }, []);
-
-  return { fc, error };
+  const { data, isError } = useQuery(indiaStatesQuery());
+  return { fc: data ?? null, error: isError };
 }
 
 export const clampZoom = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));

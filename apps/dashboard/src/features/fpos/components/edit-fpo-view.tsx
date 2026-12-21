@@ -2,15 +2,15 @@
 
 import { useParams } from 'next/navigation';
 import { LoaderCircle } from 'lucide-react';
-import type { FpoDetail } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { EmptyState } from '@/shared/components/ui/misc';
-import { useApi } from '@/core/api/queries';
 import { FpoForm } from './fpo-form';
+import { fpoQueries } from '@/features/fpos/api/fpos.queries';
+import { useQuery } from '@tanstack/react-query';
 
 export function EditFpoView() {
   const { id } = useParams<{ id: string }>();
-  const { data, isLoading, error } = useApi<FpoDetail>(['fpo', id], `/fpos/${id}`);
+  const { data, isLoading, error } = useQuery(fpoQueries.detail(id));
   if (isLoading)
     return (
       <LoaderCircle
