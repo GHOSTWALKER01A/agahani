@@ -1,14 +1,26 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { LoaderCircle, Menu } from 'lucide-react';
-import { useSession } from '@/core/api/queries';
-import { DashboardErrorBoundary } from '@/shared/components/ui/error-boundary';
+import { Menu } from 'lucide-react';
+import { useSession, useSessionUser } from '@/core/api/queries';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { PageSkeleton } from '@/shared/components/ui/skeletons';
 import { Sidebar } from './sidebar';
 import { Wordmark } from './wordmark';
 
+/**
+ * Renders the screen only once the session has loaded, so every screen can rely on the signed-in
+ * user (role checks never flash the wrong state). If /auth/me fails, the boundary shows why instead
+ * of the dashboard rendering as if the person were a read-only viewer.
+ */
+function SessionGate({ children }: { children: ReactNode }) {
+  useSessionUser();
+  return children;
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
-  const { data: user, isLoading } = useSession();
+  // The chrome renders straight away; the sidebar fills in its user block when the session loads.
+  const { data: user } = useSession();
   const [open, setOpen] = useState(false);
 
   return (
@@ -35,13 +47,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Wordmark subtitle={null} className="[&>span]:text-2xl" />
         </div>
         <main id="main" className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {isLoading ? (
-            <div className="grid h-[60vh] place-items-center text-ink-500">
-              <LoaderCircle className="size-6 animate-spin" aria-label="Loading your workspace" />
-            </div>
-          ) : (
-            <DashboardErrorBoundary>{children}</DashboardErrorBoundary>
-          )}
+          <QueryBoundary fallback={<PageSkeleton />}>
+            <SessionGate>{children}</SessionGate>
+          </QueryBoundary>
         </main>
       </div>
     </div>
