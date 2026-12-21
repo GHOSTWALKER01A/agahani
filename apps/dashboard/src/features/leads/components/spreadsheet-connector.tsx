@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import {
   CheckCircle2,
@@ -69,7 +69,8 @@ export function SpreadsheetConnector({
       ms365TableName: 'AgahaniLeads',
     },
   });
-  const provider = form.watch('provider') ?? status?.provider ?? 'GOOGLE_SHEETS';
+  const provider =
+    useWatch({ control: form.control, name: 'provider' }) ?? status?.provider ?? 'GOOGLE_SHEETS';
 
   function openConfigDrawer() {
     form.reset({

@@ -17,6 +17,10 @@ export function useApi<T>(
   path: string | null,
   options?: Omit<UseQueryOptions<T, ApiError>, 'queryKey' | 'queryFn'>,
 ) {
+  // The caller's key names the resource and the path is built from the same inputs; adding the
+  // path to the key would break exact setQueryData/getQueryData lookups (e.g. ['me']). This shim
+  // is replaced by typed queryOptions factories, which keep key and fetch together.
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps
   return useQuery<T, ApiError>({
     ...options,
     queryKey: key,
