@@ -185,11 +185,7 @@ export function NetworkMapControls({ m }: { m: NetworkMapState }) {
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => {
-                          m.flyToLatLng(match.latitude!, match.longitude!, 11);
-                          const hit = m.features?.farmers.find((f) => f.id === match.id);
-                          if (hit) m.setSelectedFarmer(hit);
-                        }}
+                        onClick={() => m.jumpToFarmer(match.id, match.latitude!, match.longitude!)}
                       >
                         Jump
                       </Button>

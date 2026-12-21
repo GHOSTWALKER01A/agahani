@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Clock, Send, Sparkles } from 'lucide-react';
 import {
   BROADCAST_CHANNELS,
@@ -18,8 +19,10 @@ import { Badge } from '@/shared/components/ui/badge';
 import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { Input, Select } from '@/shared/components/ui/input';
 import { Field } from '@/shared/components/ui/field';
-import { api } from '@/core/api/client';
+import { api, type ApiError } from '@/core/api/client';
 import { isAdmin, useApiMutation, useSession } from '@/core/api/queries';
+import { useDebouncedValue } from '@/core/hooks/use-debounced-value';
+import { localDateInput } from '@/core/utils/format';
 import { STATE_OPTIONS } from '@/core/utils/options';
 
 interface PriceBroadcastSheetProps {
@@ -28,14 +31,21 @@ interface PriceBroadcastSheetProps {
   initialDistrict?: string;
 }
 
-export function PriceBroadcastSheet({ open, onClose, initialDistrict }: PriceBroadcastSheetProps) {
+/**
+ * The wizard is only mounted while open, so every opening starts from fresh state
+ * (step 1, today's title, the caller's district, no notes left over from a previous session).
+ */
+export function PriceBroadcastSheet(props: PriceBroadcastSheetProps) {
+  if (!props.open) return null;
+  return <PriceBroadcastWizard {...props} />;
+}
+
+function PriceBroadcastWizard({ open, onClose, initialDistrict }: PriceBroadcastSheetProps) {
   const { data: user } = useSession();
   const admin = isAdmin(user);
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [title, setTitle] = useState(
-    `Mandi price update · ${new Date().toISOString().slice(0, 10)}`,
-  );
+  const [title, setTitle] = useState(() => `Mandi price update · ${localDateInput()}`);
   const [stateCode, setStateCode] = useState('');
   const [district, setDistrict] = useState(initialDistrict ?? '');
   const [segment, setSegment] = useState('');
@@ -43,61 +53,59 @@ export function PriceBroadcastSheet({ open, onClose, initialDistrict }: PriceBro
   const [channel, setChannel] = useState<BroadcastChannel>('WHATSAPP');
   const [includeAiContext, setIncludeAiContext] = useState(true);
   const [customOfferLine, setCustomOfferLine] = useState('');
-  const [customAiNotes, setCustomAiNotes] = useState<Record<string, string>>({});
+  /** Only the notes the person edited; AI drafts come from the current preview. */
+  const [noteEdits, setNoteEdits] = useState<Record<string, string>>({});
   const [scheduledFor, setScheduledFor] = useState('');
-  const [preview, setPreview] = useState<BroadcastPreviewResult | null>(null);
   const [createdBroadcast, setCreatedBroadcast] = useState<BroadcastItem | null>(null);
   const [confirmSendOpen, setConfirmSendOpen] = useState(false);
 
-  const runPreview = useApiMutation(
-    () =>
-      api.post<BroadcastPreviewResult>('/broadcasts/preview', {
-        filters: {
-          ...(stateCode && { stateCode }),
-          ...(district.trim() && { district: district.trim() }),
-          ...(segment && { segment }),
-          ...(crop.trim() && { crop: crop.trim() }),
-        },
-        channel,
-        includeAiContext,
-        ...(customOfferLine.trim() && { customOfferLine: customOfferLine.trim() }),
-      }),
-    {
-      onSuccess: (res) => {
-        setPreview(res);
-        const notes: Record<string, string> = {};
-        for (const r of res.regions) {
-          if (r.aiContextDraft) notes[r.regionKey] = r.aiContextDraft;
-        }
-        setCustomAiNotes((prev) => ({ ...notes, ...prev }));
-      },
-    },
-  );
+  // Free-text filters are debounced; selects and toggles apply at once.
+  const districtQ = useDebouncedValue(district.trim());
+  const cropQ = useDebouncedValue(crop.trim());
+  const offerQ = useDebouncedValue(customOfferLine.trim());
+  const filters = {
+    ...(stateCode && { stateCode }),
+    ...(districtQ && { district: districtQ }),
+    ...(segment && { segment }),
+    ...(cropQ && { crop: cropQ }),
+  };
+  const previewBody = {
+    filters,
+    channel,
+    includeAiContext,
+    ...(offerQ && { customOfferLine: offerQ }),
+  };
+  // A read, so a query keyed on every input: it can never show the audience for old inputs,
+  // and a slow earlier response can't overwrite a newer one.
+  const previewQuery = useQuery<BroadcastPreviewResult, ApiError>({
+    queryKey: ['broadcasts', 'preview', previewBody],
+    queryFn: () => api.post<BroadcastPreviewResult>('/broadcasts/preview', previewBody),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+  const preview = previewQuery.data ?? null;
+  const inputsSettled =
+    districtQ === district.trim() && cropQ === crop.trim() && offerQ === customOfferLine.trim();
+  const previewCurrent = !!preview && !previewQuery.isPlaceholderData && inputsSettled;
 
-  useEffect(() => {
-    if (!open) return;
-    if (initialDistrict) setDistrict(initialDistrict);
-    setCreatedBroadcast(null);
-    setConfirmSendOpen(false);
-    setStep(1);
-    runPreview.mutate(undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialDistrict]);
+  const aiNoteFor = (regionKey: string, draft?: string | null) =>
+    noteEdits[regionKey] ?? draft ?? '';
+  // Only regions in the current audience, so notes for removed regions are never sent.
+  const customAiNotes = Object.fromEntries(
+    (preview?.regions ?? [])
+      .map((r) => [r.regionKey, aiNoteFor(r.regionKey, r.aiContextDraft).trim()] as const)
+      .filter(([, note]) => note),
+  );
 
   const createDraft = useApiMutation(
     () =>
       api.post<BroadcastItem>('/broadcasts', {
         title: title.trim(),
-        filters: {
-          ...(stateCode && { stateCode }),
-          ...(district.trim() && { district: district.trim() }),
-          ...(segment && { segment }),
-          ...(crop.trim() && { crop: crop.trim() }),
-        },
+        filters,
         channel,
         includeAiContext,
-        ...(customOfferLine.trim() && { customOfferLine: customOfferLine.trim() }),
-        customAiNotes,
+        ...(offerQ && { customOfferLine: offerQ }),
+        ...(includeAiContext && { customAiNotes }),
         ...(scheduledFor && { scheduledFor: new Date(scheduledFor).toISOString() }),
       }),
     {
@@ -147,18 +155,20 @@ export function PriceBroadcastSheet({ open, onClose, initialDistrict }: PriceBro
               )}
               {step < 4 && (
                 <Button
-                  onClick={() => {
-                    if (step === 1) runPreview.mutate(undefined);
-                    setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
-                  }}
-                  disabled={!titleValid || !preview || preview.totalEligible === 0}
+                  onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
+                  disabled={
+                    !titleValid ||
+                    !previewCurrent ||
+                    previewQuery.isFetching ||
+                    (preview?.totalEligible ?? 0) === 0
+                  }
                 >
                   Next step
                 </Button>
               )}
               {step === 4 && !createdBroadcast && (
                 <Button
-                  disabled={!titleValid}
+                  disabled={!titleValid || !previewCurrent || previewQuery.isFetching}
                   loading={createDraft.isPending}
                   onClick={() => createDraft.mutate(undefined)}
                 >
@@ -246,11 +256,16 @@ export function PriceBroadcastSheet({ open, onClose, initialDistrict }: PriceBro
               <Button
                 size="sm"
                 variant="secondary"
-                loading={runPreview.isPending}
-                onClick={() => runPreview.mutate(undefined)}
+                loading={previewQuery.isFetching}
+                onClick={() => void previewQuery.refetch()}
               >
                 Recalculate live audience
               </Button>
+              {previewQuery.error && (
+                <p role="alert" className="text-sm text-sindoor-700">
+                  Could not calculate the audience: {previewQuery.error.message}
+                </p>
+              )}
 
               {preview && (
                 <div className="rounded-lg border border-neel-200 bg-neel-50/70 p-4 text-sm">
@@ -322,10 +337,12 @@ export function PriceBroadcastSheet({ open, onClose, initialDistrict }: PriceBro
                           <Sparkles className="mr-1 inline size-3" aria-hidden /> AI-drafted line
                         </Badge>
                         <Input
-                          value={customAiNotes[r.regionKey] ?? ''}
+                          value={aiNoteFor(r.regionKey, r.aiContextDraft)}
                           onChange={(e) =>
-                            setCustomAiNotes((prev) => ({ ...prev, [r.regionKey]: e.target.value }))
+                            setNoteEdits((prev) => ({ ...prev, [r.regionKey]: e.target.value }))
                           }
+                          maxLength={180}
+                          aria-label={`AI note for ${r.regionKey}`}
                           className="h-8 text-xs"
                           placeholder="Optional editable 1-line note..."
                         />

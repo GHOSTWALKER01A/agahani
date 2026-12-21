@@ -10,7 +10,7 @@ import type {
   SessionUser,
   StoreItem,
 } from '@agahani/shared';
-import { api, ApiError, qs } from './client';
+import { api, ApiError, describeError, qs } from './client';
 
 export function useApi<T>(
   key: readonly unknown[],
@@ -18,10 +18,11 @@ export function useApi<T>(
   options?: Omit<UseQueryOptions<T, ApiError>, 'queryKey' | 'queryFn'>,
 ) {
   return useQuery<T, ApiError>({
-    queryKey: key,
-    queryFn: () => api.get<T>(path!),
-    enabled: path !== null,
     ...options,
+    queryKey: key,
+    queryFn: ({ signal }) => api.get<T>(path!, { signal }),
+    // A null path always disables the query; a caller's `enabled` can only narrow that further.
+    enabled: path !== null && options?.enabled !== false,
   });
 }
 
@@ -50,7 +51,7 @@ export function useApiMutation<TBody, TRes = unknown>(
     },
     onError: (err) => {
       const handled = opts.onError?.(err);
-      if (!handled) toast.error(err.message);
+      if (!handled) toast.error(describeError(err));
     },
   });
 }

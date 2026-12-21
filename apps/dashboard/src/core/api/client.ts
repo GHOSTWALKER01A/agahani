@@ -15,6 +15,20 @@ export class ApiError extends Error {
   }
 }
 
+/** A message safe to show a person for any error a request or form step can throw. */
+export function describeError(err: unknown): string {
+  if (err instanceof ApiError) return err.message;
+  if (err instanceof Error) {
+    // Validation libraries throw JSON-ish messages; never show those raw.
+    if (err.name === 'ZodError')
+      return 'Some details need attention. Check the form and try again.';
+    if (err.name === 'TypeError' && /fetch|network/i.test(err.message))
+      return 'Could not reach the server. Check your connection and try again.';
+    return err.message || 'Something went wrong. Please try again.';
+  }
+  return 'Something went wrong. Please try again.';
+}
+
 let refreshing: Promise<boolean> | null = null;
 
 /** One refresh at a time, shared by every request that hit a 401 concurrently. */
@@ -115,7 +129,14 @@ export async function downloadFile(
   const cd = res.headers.get('content-disposition') ?? '';
   const nameMatch = cd.match(/filename="?([^";]+)"?/i);
   const filename = nameMatch?.[1]?.trim() || fallbackFilename;
-  const blob = await blobFromResponse(res);
+  saveBlob(await res.blob(), filename);
+}
+
+/**
+ * Saves a Blob as a file download. The link must be in the document for some browsers, and
+ * the object URL must outlive the click, so it is revoked a little later rather than at once.
+ */
+export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -126,12 +147,9 @@ export async function downloadFile(
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function blobFromResponse(res: Response): Promise<Blob> {
-  return res.blob();
-}
-
 export const api = {
-  get: <T>(path: string) => apiFetch<T>(path),
+  /** Pass the query's `signal` so superseded requests (typeahead, map panning) are aborted. */
+  get: <T>(path: string, init: Pick<RequestInit, 'signal'> = {}) => apiFetch<T>(path, init),
   post: <T>(path: string, json?: unknown) =>
     apiFetch<T>(path, { method: 'POST', json: json ?? {} }),
   patch: <T>(path: string, json: unknown) => apiFetch<T>(path, { method: 'PATCH', json }),

@@ -23,7 +23,7 @@ import { QualityBandBadge } from './fpo-quality-tab';
 import { canWrite, useApi, useSession } from '@/core/api/queries';
 import { qs } from '@/core/api/client';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
-import { useSortToggle, useUrlFilters } from '@/core/router/url-state';
+import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
 
 const DEFAULTS = {
   search: '',
@@ -93,7 +93,7 @@ export function FposBoard() {
       cell: (r) => (
         <span>
           {formatNumber(r.totalMembers)}
-          {r.womenMembers != null && (
+          {r.womenMembers != null && r.totalMembers > 0 && (
             <span className="block text-[13px] text-ink-500">
               {Math.round((r.womenMembers / r.totalMembers) * 100)}% women
             </span>
@@ -250,7 +250,7 @@ export function FposBoard() {
         loading={isFetching}
         error={error?.message}
         onRowClick={(r) => router.push(`/fpos/${r.id}`)}
-        sort={{ sortBy: f.sortBy, sortOrder: f.sortOrder as 'asc' | 'desc' }}
+        sort={{ sortBy: f.sortBy, sortOrder: asSortOrder(f.sortOrder) }}
         onSort={onSort}
         empty={
           filtered ? (

@@ -25,7 +25,7 @@ import { canWrite, useApi, useSession } from '@/core/api/queries';
 import { qs } from '@/core/api/client';
 import { formatDate } from '@/core/utils/format';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
-import { useSortToggle, useUrlFilters } from '@/core/router/url-state';
+import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
 
 const DEFAULTS = {
   search: '',
@@ -307,7 +307,7 @@ export function FarmersBoard() {
         loading={isFetching}
         error={error?.message}
         onRowClick={(r) => router.push(`/farmers/${r.id}`)}
-        sort={{ sortBy: f.sortBy, sortOrder: f.sortOrder as 'asc' | 'desc' }}
+        sort={{ sortBy: f.sortBy, sortOrder: asSortOrder(f.sortOrder) }}
         onSort={onSort}
         empty={
           filtered ? (

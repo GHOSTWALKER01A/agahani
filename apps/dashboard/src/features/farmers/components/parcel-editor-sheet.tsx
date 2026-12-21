@@ -138,16 +138,25 @@ export function ParcelEditorSheet({
       const ring = parseParcelGeometryText(text);
       setVertices(ring);
     } catch (err) {
+      // Never keep the previous file's polygon on screen (or saveable) after a failed parse.
+      setVertices([]);
       setImportErr(err instanceof Error ? err.message : 'Invalid geometry');
     }
   }
 
   function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => handleParseImport(String(reader.result ?? ''));
+    reader.onerror = () => {
+      setVertices([]);
+      setImportErr('Could not read that file. Try again or paste its contents.');
+    };
     reader.readAsText(file, 'utf-8');
+    // Allow re-selecting the same file after editing it on disk.
+    input.value = '';
   }
 
   // Convert current polygon vertices to SVG preview points
@@ -179,7 +188,14 @@ export function ParcelEditorSheet({
       description="Agahani working map, not a legal land record. Self-crossing shapes and parcels under 0.01 acre are blocked automatically."
       footer={
         <>
-          <Button variant="ghost" onClick={() => setVertices([])} disabled={!vertices.length}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setVertices([]);
+              setGpsAccuracy(null);
+            }}
+            disabled={!vertices.length}
+          >
             <RotateCcw className="size-4" aria-hidden /> Reset points
           </Button>
           <Button variant="secondary" onClick={onClose}>
@@ -206,7 +222,14 @@ export function ParcelEditorSheet({
           label="Capture method"
           value={mode}
           onChange={(v) => {
+            if (v === mode) return;
+            // Points from one capture method must not leak into another (e.g. GPS accuracy on a
+            // drawn boundary, or drawn corners appended to an imported ring).
             setMode(v);
+            setVertices([]);
+            setGpsAccuracy(null);
+            setGpsErr(null);
+            setRawImport('');
             setImportErr(null);
           }}
           options={[

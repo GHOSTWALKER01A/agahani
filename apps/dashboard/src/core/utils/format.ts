@@ -71,4 +71,5 @@ export function localDateInput(date: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export const todayInput = () => new Date().toISOString().slice(0, 10);
+/** Today's local date for `<input type="date">` defaults and `max=` limits. */
+export const todayInput = () => localDateInput();

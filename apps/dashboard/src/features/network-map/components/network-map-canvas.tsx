@@ -188,10 +188,16 @@ export function NetworkMapCanvas({ m }: { m: NetworkMapState }) {
         viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
         className="h-[520px] w-full touch-none select-none cursor-grab active:cursor-grabbing"
         onPointerDown={(e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
           drag.current = { px: e.clientX, py: e.clientY, moved: 0 };
         }}
         onPointerMove={(e) => {
           if (!drag.current || !svgRef.current) return;
+          // Released outside the map (no pointerup reached us): stop panning on plain hover.
+          if ((e.buttons & 1) === 0) {
+            drag.current = null;
+            return;
+          }
           const r = svgRef.current.getBoundingClientRect();
           const dx = ((e.clientX - drag.current.px) / r.width) * MAP_WIDTH;
           const dy = ((e.clientY - drag.current.py) / r.height) * MAP_HEIGHT;
@@ -202,7 +208,11 @@ export function NetworkMapCanvas({ m }: { m: NetworkMapState }) {
           m.setTransform((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
         }}
         onPointerUp={() => {
+          // Cleared after the click handlers run, so they can tell a drag from a tap.
           setTimeout(() => (drag.current = null), 0);
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
         }}
         onPointerLeave={() => setHoverTip(null)}
       >

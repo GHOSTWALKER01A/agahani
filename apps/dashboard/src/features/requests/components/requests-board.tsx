@@ -26,7 +26,7 @@ import { qs } from '@/core/api/client';
 import { dueLabel } from '@/core/utils/format';
 import { cn } from '@/core/utils/cn';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
-import { useSortToggle, useUrlFilters } from '@/core/router/url-state';
+import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
 import { RequestForm } from './request-form';
 import { RequestDetailSheet } from './request-detail';
 
@@ -43,6 +43,10 @@ const DEFAULTS = {
   sortBy: 'slaDueAt',
   sortOrder: 'asc',
   new: '',
+  // Who a new request is for. Kept apart from the farmerId/fpoId list filters so opening or
+  // closing the form never changes which requests the list shows.
+  forFarmer: '',
+  forFpo: '',
   open: '',
 };
 
@@ -55,6 +59,8 @@ function RequestsContent() {
   const apiParams = {
     ...f,
     new: undefined,
+    forFarmer: undefined,
+    forFpo: undefined,
     open: undefined,
     bucket: f.bucket === 'overdue' ? 'open' : f.bucket,
     overdue: f.bucket === 'overdue' ? 'true' : undefined,
@@ -160,7 +166,13 @@ function RequestsContent() {
       <PageHeader
         title="Requests"
         description="Issues farmers face and things they need: logged in the field, tracked to an outcome."
-        actions={canWrite(user) && <Button onClick={() => set({ new: '1' })}>Log a request</Button>}
+        actions={
+          canWrite(user) && (
+            <Button onClick={() => set({ new: '1', forFarmer: f.farmerId, forFpo: f.fpoId })}>
+              Log a request
+            </Button>
+          )
+        }
       />
       <div className="mb-4 flex flex-col gap-3">
         <Segmented
@@ -258,7 +270,7 @@ function RequestsContent() {
         loading={isFetching}
         error={error?.message}
         onRowClick={(r) => set({ open: r.id, page: f.page })}
-        sort={{ sortBy: f.sortBy, sortOrder: f.sortOrder as 'asc' | 'desc' }}
+        sort={{ sortBy: f.sortBy, sortOrder: asSortOrder(f.sortOrder) }}
         onSort={onSort}
         empty={
           f.bucket === 'overdue' ? (
@@ -289,16 +301,16 @@ function RequestsContent() {
       )}
 
       <RequestForm
-        key={`${f.farmerId}:${f.fpoId}`}
+        key={`${f.forFarmer}:${f.forFpo}`}
         open={f.new === '1'}
-        onClose={() =>
-          set({ new: '', farmerId: f.new ? '' : f.farmerId, fpoId: f.new ? '' : f.fpoId })
-        }
-        farmerId={f.new ? f.farmerId || undefined : undefined}
-        fpoId={f.new ? f.fpoId || undefined : undefined}
-        onCreated={(r) => set({ open: r.id, new: '', farmerId: '', fpoId: '' })}
+        onClose={() => set({ new: '', forFarmer: '', forFpo: '', page: f.page })}
+        farmerId={f.forFarmer || undefined}
+        fpoId={f.forFpo || undefined}
+        onCreated={(r) => set({ open: r.id, new: '', forFarmer: '', forFpo: '' })}
       />
+      {/* Keyed per record so a half-typed note or comment never carries over to another ticket. */}
       <RequestDetailSheet
+        key={f.open || 'closed'}
         id={f.open || null}
         onClose={() => set({ open: '', page: f.page })}
         onRecordAssistance={(r: RequestDetail) =>

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { qs, ApiError } from '../src/core/api/client';
+import { qs, ApiError, describeError } from '../src/core/api/client';
 import { queryKeys } from '../src/core/api/query-keys';
-import { applyUrlFilterPatch } from '../src/core/router/url-state';
+import { applyUrlFilterPatch, asSortOrder, readUrlFilters } from '../src/core/router/url-state';
 import { safeNextPath } from '../src/core/router/safe-next';
 import { dueLabel, formatDate, localDateInput, monthLabel } from '../src/core/utils/format';
 import {
   collectCleared,
   parseOptionalNumber,
+  reconcileSearchDraft,
   toDateInput,
   toFormDefaults,
 } from '../src/core/utils/forms';
@@ -124,4 +125,34 @@ test('parseOptionalNumber treats empty and non-numeric input as missing, never 0
   assert.equal(parseOptionalNumber('abc'), null);
   assert.equal(parseOptionalNumber('0'), 0);
   assert.equal(parseOptionalNumber(' 11.4 '), 11.4);
+});
+
+test('reconcileSearchDraft keeps typing when the URL echoes an earlier value', () => {
+  // Sent "ram", kept typing "rame", then the URL update for "ram" arrives: keep "rame".
+  assert.equal(reconcileSearchDraft('rame', 'ram', 'ram'), 'rame');
+  // A value this input never sent (clear filters / back button) replaces the draft.
+  assert.equal(reconcileSearchDraft('rame', 'rame', ''), '');
+  assert.equal(reconcileSearchDraft('', null, 'katarni'), 'katarni');
+});
+
+test('describeError never shows raw validation or network internals', () => {
+  assert.equal(describeError(new ApiError(400, 'Pincode is invalid')), 'Pincode is invalid');
+  const zod = Object.assign(new Error('[{"code":"too_small"}]'), { name: 'ZodError' });
+  assert.match(describeError(zod), /need attention/);
+  assert.match(describeError(new TypeError('Failed to fetch')), /reach the server/);
+  assert.match(describeError('weird'), /Something went wrong/);
+});
+
+test('readUrlFilters falls back to the default for an unknown sortOrder', () => {
+  const defaults = { search: '', sortBy: 'createdAt', sortOrder: 'desc' };
+  assert.deepEqual(readUrlFilters(new URLSearchParams('sortOrder=up&search=ram'), defaults), {
+    search: 'ram',
+    sortBy: 'createdAt',
+    sortOrder: 'desc',
+  });
+  assert.equal(readUrlFilters(new URLSearchParams('sortOrder=asc'), defaults).sortOrder, 'asc');
+  // Keys the screen doesn't know about are ignored.
+  assert.equal('evil' in readUrlFilters(new URLSearchParams('evil=1'), defaults), false);
+  assert.equal(asSortOrder('asc'), 'asc');
+  assert.equal(asSortOrder('anything'), 'desc');
 });

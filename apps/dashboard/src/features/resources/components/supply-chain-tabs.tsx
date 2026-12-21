@@ -146,8 +146,8 @@ function StoreTransferSheet({
   });
 
   const transfer = useApiMutation(
-    (values: StoreTransferValues) =>
-      api.post('/resources/transfers', StoreTransferSchema.parse(values)),
+    // The resolver has already validated (and coerced) these values with StoreTransferSchema.
+    (values: StoreTransferValues) => api.post('/resources/transfers', values),
     {
       invalidate: [['stock-balances'], ['resource-types'], ['movements'], ['overview']],
       success: 'Store transfer recorded',

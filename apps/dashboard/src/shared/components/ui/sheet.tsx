@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/core/utils/cn';
+import { useNativeDialog } from './use-native-dialog';
 
 interface SheetProps {
   open: boolean;
@@ -16,29 +17,14 @@ interface SheetProps {
 
 /** Side panel on the native <dialog>: focus trapping, Esc to close and the backdrop come for free. */
 export function Sheet({ open, onClose, title, description, children, footer, wide }: SheetProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const { requestClose, ...dialog } = useNativeDialog(open, onClose);
   const titleId = useId();
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (open && !el.open) el.showModal();
-    if (!open && el.open) el.close();
-  }, [open]);
 
   return (
     <dialog
-      ref={ref}
+      {...dialog}
       className={cn('sheet', wide && 'sheet-wide')}
       style={wide ? { width: 'min(100vw, 56rem)' } : undefined}
-      onClose={onClose}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
       aria-labelledby={titleId}
     >
       {open && (
@@ -52,7 +38,7 @@ export function Sheet({ open, onClose, title, description, children, footer, wid
             </div>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="rounded-md p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink-900"
               aria-label="Close panel"
             >

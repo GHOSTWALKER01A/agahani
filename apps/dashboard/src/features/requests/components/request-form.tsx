@@ -100,7 +100,7 @@ export function RequestForm({ open, onClose, onCreated, farmerId, fpoId }: Props
         onClose();
         onCreated?.(r);
       },
-      onError: (err) => applyServerErrors(err, form.setError) && false,
+      onError: (err) => applyServerErrors(err, form.setError),
     },
   );
 

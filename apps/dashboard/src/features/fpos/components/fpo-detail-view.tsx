@@ -76,10 +76,10 @@ export function FpoDetailView() {
         actions={
           canWrite(user) && (
             <>
-              <Link href={`/requests?new=1&fpoId=${f.id}`}>
+              <Link href={`/requests?new=1&forFpo=${f.id}`}>
                 <Button variant="secondary">Log request</Button>
               </Link>
-              <Link href={`/assistance?new=1&fpoId=${f.id}`}>
+              <Link href={`/assistance?new=1&forFpo=${f.id}`}>
                 <Button variant="secondary">Record assistance</Button>
               </Link>
               <Link href={`/fpos/${f.id}/edit`}>
@@ -97,7 +97,7 @@ export function FpoDetailView() {
             label: 'Members',
             value: formatNumber(f.totalMembers),
             sub:
-              f.womenMembers != null
+              f.womenMembers != null && f.totalMembers > 0
                 ? `${Math.round((f.womenMembers / f.totalMembers) * 100)}% women`
                 : undefined,
           },

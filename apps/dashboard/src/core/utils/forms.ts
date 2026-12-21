@@ -79,3 +79,13 @@ export function firstErrorPath(errors: Record<string, unknown>, prefix = ''): st
   }
   return null;
 }
+
+/**
+ * Debounced search inputs keep a local draft and push it to the URL after a pause. When the
+ * URL value comes back it may be an *echo* of what this input sent earlier, while the person
+ * has kept typing: overwriting the draft then loses keystrokes. Only a value we did not send
+ * (clear filters, back button, a link) replaces the draft.
+ */
+export function reconcileSearchDraft(draft: string, lastEmitted: string | null, incoming: string) {
+  return incoming === lastEmitted ? draft : incoming;
+}

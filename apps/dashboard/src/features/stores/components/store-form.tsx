@@ -60,7 +60,7 @@ export function StoreForm({
       invalidate: [['stores'], ['overview']],
       success: editing ? 'Store saved' : 'Store added',
       onSuccess: onClose,
-      onError: (e) => applyServerErrors(e, form.setError) && false,
+      onError: (e) => applyServerErrors(e, form.setError),
     },
   );
 

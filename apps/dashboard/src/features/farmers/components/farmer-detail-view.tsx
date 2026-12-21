@@ -115,10 +115,10 @@ export function FarmerDetailView() {
         actions={
           writer && (
             <>
-              <Link href={`/requests?new=1&farmerId=${f.id}`}>
+              <Link href={`/requests?new=1&forFarmer=${f.id}`}>
                 <Button variant="secondary">Log request</Button>
               </Link>
-              <Link href={`/assistance?new=1&farmerId=${f.id}`}>
+              <Link href={`/assistance?new=1&forFarmer=${f.id}`}>
                 <Button variant="secondary">Record assistance</Button>
               </Link>
               <Link href={`/farmers/${f.id}/edit`}>

@@ -23,7 +23,7 @@ import { Button } from '@/shared/components/ui/button';
 import { Input, Select, Textarea } from '@/shared/components/ui/input';
 import { Field } from '@/shared/components/ui/field';
 import { Sheet } from '@/shared/components/ui/sheet';
-import { api } from '@/core/api/client';
+import { api, describeError } from '@/core/api/client';
 import { isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
 import { toast } from 'sonner';
 import { formatDate, localDateInput } from '@/core/utils/format';
@@ -86,7 +86,7 @@ export function FpoQualityPanel({
   const { data: user } = useSession();
   const admin = isAdmin(user);
 
-  const { data, isLoading } = useApi<FpoQualitySummary>(
+  const { data, isLoading, error } = useApi<FpoQualitySummary>(
     ['fpo-quality', fpoId],
     `/fpos/${fpoId}/quality`,
   );
@@ -217,7 +217,11 @@ export function FpoQualityPanel({
           )
         }
       >
-        {isLoading || !data ? (
+        {error && !data ? (
+          <p role="alert" className="text-sm text-sindoor-700">
+            Quality history could not be loaded. {describeError(error)}
+          </p>
+        ) : isLoading || !data ? (
           <p className="text-sm text-ink-500">Loading quality history...</p>
         ) : (
           <div className="space-y-4">

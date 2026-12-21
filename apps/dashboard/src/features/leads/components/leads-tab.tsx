@@ -20,8 +20,8 @@ import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { Select } from '@/shared/components/ui/input';
 import { EmptyState, Panel } from '@/shared/components/ui/misc';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
-import { api, qs } from '@/core/api/client';
-import { formatDate } from '@/core/utils/format';
+import { api, describeError, qs, saveBlob } from '@/core/api/client';
+import { formatDate, localDateInput } from '@/core/utils/format';
 import { useApi, useApiMutation } from '@/core/api/queries';
 
 export const LEAD_OPS_DEFAULTS = {
@@ -52,7 +52,10 @@ export function LeadsTab({
     `/leads${qs({ status: f.status, source: f.source, serviceable: f.serviceable, page: f.page, pageSize: 25 })}`,
     { placeholderData: (p) => p },
   );
-  const { data: analytics } = useApi<LeadAnalytics>(['lead-analytics'], '/leads/analytics');
+  const { data: analytics, error: analyticsError } = useApi<LeadAnalytics>(
+    ['lead-analytics'],
+    '/leads/analytics',
+  );
 
   const updateStatus = useApiMutation(
     ({ id, status }: { id: string; status: string }) => api.patch(`/leads/${id}`, { status }),
@@ -88,7 +91,7 @@ export function LeadsTab({
       ...data.items.map((r) =>
         [
           r.code,
-          r.createdAt.slice(0, 10),
+          localDateInput(new Date(r.createdAt)),
           r.name,
           r.mobile,
           r.pincode,
@@ -104,12 +107,7 @@ export function LeadsTab({
       ),
     ];
     const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `agahani-leads-page-${data.page}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `agahani-leads-page-${data.page}.csv`);
   }
 
   const columns: Column<LeadItem>[] = [
@@ -219,6 +217,11 @@ export function LeadsTab({
     <div className="space-y-5">
       <SpreadsheetConnector writer={writer} admin={admin} showMasterDownload />
 
+      {analyticsError && !analytics && (
+        <p role="alert" className="text-sm text-sindoor-700">
+          Lead funnel charts could not be loaded. {describeError(analyticsError)}
+        </p>
+      )}
       {analytics && analytics.summary.total > 0 && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Panel

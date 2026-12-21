@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { cn } from '@/core/utils/cn';
+import { reconcileSearchDraft } from '@/core/utils/forms';
 
 export function SearchInput({
   value,
@@ -16,9 +17,19 @@ export function SearchInput({
   label: string;
 }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [lastValue, setLastValue] = useState(value);
+  const [lastEmitted, setLastEmitted] = useState<string | null>(null);
+  // Adjust state while rendering when the prop changes (no effect needed, no extra paint).
+  if (value !== lastValue) {
+    setLastValue(value);
+    setDraft(reconcileSearchDraft(draft, lastEmitted, value));
+  }
   useEffect(() => {
-    const t = setTimeout(() => draft !== value && onChange(draft), 300);
+    if (draft === value) return;
+    const t = setTimeout(() => {
+      setLastEmitted(draft);
+      onChange(draft);
+    }, 300);
     return () => clearTimeout(t);
   }, [draft, value, onChange]);
   return (

@@ -31,6 +31,8 @@ export function TeamManager() {
   const { data, isLoading, error } = useApi<UserSummary[]>(['users'], admin ? '/users' : null);
   const [adding, setAdding] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<UserSummary | null>(null);
+  // Access changes take effect immediately (including granting admin), so confirm them first.
+  const [roleChange, setRoleChange] = useState<{ user: UserSummary; role: string } | null>(null);
 
   const update = useApiMutation(
     ({ id, ...body }: { id: string; role?: string; isActive?: boolean }) =>
@@ -38,7 +40,10 @@ export function TeamManager() {
     {
       invalidate: [['users'], ['users', 'assignable']],
       success: 'Team member updated',
-      onSuccess: () => setConfirmTarget(null),
+      onSuccess: () => {
+        setConfirmTarget(null);
+        setRoleChange(null);
+      },
     },
   );
 
@@ -85,7 +90,9 @@ export function TeamManager() {
                   : [...roleOptions, { value: u.role, label: humanize(u.role) }]
               }
               value={u.role}
-              onChange={(e) => update.mutate({ id: u.id, role: e.target.value })}
+              onChange={(e) =>
+                e.target.value !== u.role && setRoleChange({ user: u, role: e.target.value })
+              }
             />
           </div>
         ),
@@ -165,6 +172,26 @@ export function TeamManager() {
           update.mutate({ id: confirmTarget.id, isActive: !confirmTarget.isActive })
         }
       />
+      <ConfirmDialog
+        open={Boolean(roleChange)}
+        onClose={() => setRoleChange(null)}
+        tone="primary"
+        title={
+          roleChange
+            ? `Change ${roleChange.user.name} to ${humanize(roleChange.role).toLowerCase()}?`
+            : ''
+        }
+        description={
+          roleChange
+            ? `${ROLE_HELP[roleChange.role] ?? humanize(roleChange.role)}. This replaces their current ${humanize(roleChange.user.role).toLowerCase()} access and applies right away.`
+            : ''
+        }
+        confirmLabel="Change access"
+        loading={update.isPending}
+        onConfirm={() =>
+          roleChange && update.mutate({ id: roleChange.user.id, role: roleChange.role })
+        }
+      />
     </>
   );
 }
@@ -187,7 +214,7 @@ function AddMemberSheet({
     invalidate: [['users'], ['users', 'assignable']],
     success: 'Team member added. They can sign in now.',
     onSuccess: onClose,
-    onError: (e) => applyServerErrors(e, form.setError) && false,
+    onError: (e) => applyServerErrors(e, form.setError),
   });
 
   return (

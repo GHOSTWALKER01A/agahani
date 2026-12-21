@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -24,21 +26,24 @@ import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { ConfirmDialog, PromptDialog } from '@/shared/components/ui/confirm-dialog';
 import { ParcelEditorSheet } from './parcel-editor-sheet';
-import { api } from '@/core/api/client';
+import { api, describeError } from '@/core/api/client';
 import { useApi, useApiMutation } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
 
 export function FarmerInsightsCard({ farmerId }: { farmerId: string }) {
-  const { data, isLoading, refetch } = useApi<FarmerInsightsResult>(
+  const qc = useQueryClient();
+  const { data, isLoading, error } = useApi<FarmerInsightsResult>(
     ['farmer-insights', farmerId],
     `/farmers/${farmerId}/insights`,
   );
+  // The recompute response is the fresh result, so store it directly instead of invalidating and
+  // then refetching the same insights a second (and third) time.
   const recompute = useApiMutation(
     () => api.get<FarmerInsightsResult>(`/farmers/${farmerId}/insights?recompute=true`),
     {
-      invalidate: [['farmer-insights', farmerId], ['farmers']],
+      invalidate: [['farmers']],
       success: 'Farmer score & estimates refreshed',
-      onSuccess: () => void refetch(),
+      onSuccess: (res) => qc.setQueryData(['farmer-insights', farmerId], res),
     },
   );
 
@@ -56,7 +61,11 @@ export function FarmerInsightsCard({ farmerId }: { farmerId: string }) {
         </Button>
       }
     >
-      {isLoading || !data ? (
+      {error && !data ? (
+        <p role="alert" className="text-sm text-sindoor-700">
+          Scores could not be loaded. {describeError(error)}
+        </p>
+      ) : isLoading || !data ? (
         <p className="text-sm text-ink-500">Computing transparent rules...</p>
       ) : (
         <div className="space-y-4">
@@ -175,14 +184,19 @@ export function FarmerLocationsAndParcels({
   cropNames: string[];
   writer: boolean;
 }) {
-  const { data: locations } = useApi<FarmerLocationItem[]>(
+  const {
+    data: locations,
+    isLoading: locationsLoading,
+    error: locationsError,
+  } = useApi<FarmerLocationItem[]>(
     ['farmer-locations', farmerId],
     `/farmers/${farmerId}/locations`,
   );
-  const { data: parcels } = useApi<FarmParcelItem[]>(
-    ['farmer-parcels', farmerId],
-    `/farmers/${farmerId}/parcels`,
-  );
+  const {
+    data: parcels,
+    isLoading: parcelsLoading,
+    error: parcelsError,
+  } = useApi<FarmParcelItem[]>(['farmer-parcels', farmerId], `/farmers/${farmerId}/parcels`);
   const [mapSheetOpen, setMapSheetOpen] = useState(false);
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
@@ -234,7 +248,10 @@ export function FarmerLocationsAndParcels({
   );
 
   function captureHere() {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) {
+      toast.error('This browser cannot read GPS. Ask the farmer to share their location instead.');
+      return;
+    }
     setCapturing(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -251,8 +268,13 @@ export function FarmerLocationsAndParcels({
         }
         capture.mutate(coords);
       },
-      () => {
+      (err) => {
         setCapturing(false);
+        toast.error(
+          err.code === err.PERMISSION_DENIED
+            ? 'Location permission was denied. Allow location access for this site and try again.'
+            : 'Could not get a GPS fix. Move to an open area and try again.',
+        );
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );
@@ -290,7 +312,13 @@ export function FarmerLocationsAndParcels({
           </div>
         )}
 
-        {parcels?.length ? (
+        {parcelsError && !parcels ? (
+          <p role="alert" className="text-sm text-sindoor-700">
+            Mapped parcels could not be loaded. {describeError(parcelsError)}
+          </p>
+        ) : parcelsLoading ? (
+          <p className="text-sm text-ink-500">Loading mapped parcels…</p>
+        ) : parcels?.length ? (
           <ul className="divide-y divide-ink-100 text-sm">
             {parcels.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
@@ -364,14 +392,29 @@ export function FarmerLocationsAndParcels({
             <span className="truncate font-mono">{shareLink}</span>
             <button
               type="button"
-              onClick={() => void navigator.clipboard?.writeText(shareLink)}
+              onClick={() => {
+                if (!navigator.clipboard) {
+                  toast.error('Copying is blocked here. Select the link and copy it manually.');
+                  return;
+                }
+                navigator.clipboard.writeText(shareLink).then(
+                  () => toast.success('Link copied'),
+                  () => toast.error('Could not copy. Select the link and copy it manually.'),
+                );
+              }}
               className="inline-flex items-center gap-1 font-medium hover:underline"
             >
               <Copy className="size-3" /> Copy 72h link
             </button>
           </div>
         )}
-        {locations?.length ? (
+        {locationsError && !locations ? (
+          <p role="alert" className="text-xs text-sindoor-700">
+            Locations could not be loaded. {describeError(locationsError)}
+          </p>
+        ) : locationsLoading ? (
+          <p className="text-xs text-ink-500">Loading locations…</p>
+        ) : locations?.length ? (
           <ul className="divide-y divide-ink-100 text-xs">
             {locations.map((l) => (
               <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">

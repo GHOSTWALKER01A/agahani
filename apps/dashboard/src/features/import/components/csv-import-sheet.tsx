@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import type { BulkImportCommitResult, BulkImportPreviewResult } from '@agahani/shared';
 import { Sheet } from '@/shared/components/ui/sheet';
@@ -17,18 +17,40 @@ interface CsvImportSheetProps {
   title: string;
 }
 
-export function CsvImportSheet({ open, onClose, entity, title }: CsvImportSheetProps) {
+/** Matches BulkCsvImportSchema.csvText's max, so oversized files fail here with a clear message. */
+const MAX_CSV_CHARS = 2_000_000;
+
+export function CsvImportSheet(props: CsvImportSheetProps) {
+  // Mount the body only while open, so every opening starts from a clean slate.
+  return props.open ? <CsvImportBody {...props} /> : null;
+}
+
+type Previewed = BulkImportPreviewResult & { text: string };
+
+function CsvImportBody({ onClose, entity, title }: CsvImportSheetProps) {
   const [fileName, setFileName] = useState(`${entity}-import.csv`);
   const [csvText, setCsvText] = useState('');
-  const [preview, setPreview] = useState<BulkImportPreviewResult | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Previewed | null>(null);
   const [committed, setCommitted] = useState<BulkImportCommitResult | null>(null);
+  // Bumped on every new file pick, so a slow read of an earlier file can't overwrite a later one.
+  const readSeq = useRef(0);
 
+  const resetResults = () => {
+    setPreview(null);
+    setCommitted(null);
+  };
+
+  // The preview remembers the exact text it validated. If the text changes while validation is in
+  // flight (or after), the result no longer applies and Commit stays disabled until re-validated.
   const runPreview = useApiMutation(
-    () =>
-      api.post<BulkImportPreviewResult>(`/${entity}/import/preview`, {
+    async (text: string): Promise<Previewed> => {
+      const res = await api.post<BulkImportPreviewResult>(`/${entity}/import/preview`, {
         fileName: fileName.trim() || `${entity}.csv`,
-        csvText,
-      }),
+        csvText: text,
+      });
+      return { ...res, text };
+    },
     {
       onSuccess: (res) => {
         setPreview(res);
@@ -36,12 +58,13 @@ export function CsvImportSheet({ open, onClose, entity, title }: CsvImportSheetP
       },
     },
   );
+  const previewCurrent = preview !== null && preview.text === csvText;
 
   const runCommit = useApiMutation(
-    () =>
+    (text: string) =>
       api.post<BulkImportCommitResult>(`/${entity}/import/commit`, {
         fileName: fileName.trim() || `${entity}.csv`,
-        csvText,
+        csvText: text,
       }),
     {
       invalidate: [[entity], ['overview'], ['fpos', 'lookup']],
@@ -50,28 +73,56 @@ export function CsvImportSheet({ open, onClose, entity, title }: CsvImportSheetP
     },
   );
 
+  const downloadTemplate = useApiMutation(
+    () => api.download(`/${entity}/import/template`, `${entity}-template.csv`),
+    {},
+  );
+
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    // Clear the input so picking the same file again (after fixing it) still fires onChange.
+    input.value = '';
     if (!file) return;
-    setFileName(file.name);
+    const seq = ++readSeq.current;
+    setFileError(null);
+    // UTF-8 uses at most four bytes per character, so a file past this size is certainly too long
+    // (checked before reading it into memory); the exact character count is checked after.
+    if (file.size > MAX_CSV_CHARS * 4) {
+      setFileError('That file is larger than the 2 MB import limit. Split it into smaller files.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
-      setCsvText(String(reader.result ?? ''));
-      setPreview(null);
-      setCommitted(null);
+      if (seq !== readSeq.current) return;
+      const text = String(reader.result ?? '');
+      if (text.length > MAX_CSV_CHARS) {
+        setFileError(
+          'That file is larger than the 2 MB import limit. Split it into smaller files.',
+        );
+        return;
+      }
+      setFileName(file.name);
+      setCsvText(text);
+      resetResults();
+    };
+    reader.onerror = () => {
+      if (seq !== readSeq.current) return;
+      setFileError('Could not read that file. Check it is a saved .csv file and try again.');
     };
     reader.readAsText(file, 'utf-8');
   }
 
   function handleReset() {
+    readSeq.current++;
     setCsvText('');
-    setPreview(null);
-    setCommitted(null);
+    setFileError(null);
+    resetResults();
   }
 
   return (
     <Sheet
-      open={open}
+      open
       onClose={onClose}
       wide
       title={title}
@@ -87,17 +138,22 @@ export function CsvImportSheet({ open, onClose, entity, title }: CsvImportSheetP
           <Button
             variant="secondary"
             loading={runPreview.isPending}
-            disabled={csvText.trim().length < 5}
-            onClick={() => runPreview.mutate(undefined)}
+            disabled={csvText.trim().length < 5 || csvText.length > MAX_CSV_CHARS}
+            onClick={() => runPreview.mutate(csvText)}
           >
             Validate rows
           </Button>
           <Button
             loading={runCommit.isPending}
-            disabled={!preview || preview.readyCount === 0 || Boolean(committed)}
-            onClick={() => runCommit.mutate(undefined)}
+            disabled={
+              !previewCurrent ||
+              preview.readyCount === 0 ||
+              Boolean(committed) ||
+              runPreview.isPending
+            }
+            onClick={() => preview && runCommit.mutate(preview.text)}
           >
-            Commit {preview ? `${preview.readyCount} ready` : 'rows'}
+            Commit {previewCurrent ? `${preview.readyCount} ready` : 'rows'}
           </Button>
         </>
       }
@@ -111,9 +167,8 @@ export function CsvImportSheet({ open, onClose, entity, title }: CsvImportSheetP
           <Button
             variant="secondary"
             size="sm"
-            onClick={() =>
-              void api.download(`/${entity}/import/template`, `${entity}-template.csv`)
-            }
+            loading={downloadTemplate.isPending}
+            onClick={() => downloadTemplate.mutate(undefined)}
           >
             <Download className="size-4" aria-hidden />
             Template CSV
@@ -137,12 +192,17 @@ export function CsvImportSheet({ open, onClose, entity, title }: CsvImportSheetP
               />
             </label>
           </div>
+          {fileError && (
+            <p role="alert" className="text-sm text-sindoor-700">
+              {fileError}
+            </p>
+          )}
           <Textarea
             rows={7}
             value={csvText}
             onChange={(e) => {
               setCsvText(e.target.value);
-              setPreview(null);
+              setFileError(null);
               setCommitted(null);
             }}
             placeholder="Paste CSV rows including the English header row..."
@@ -150,7 +210,12 @@ export function CsvImportSheet({ open, onClose, entity, title }: CsvImportSheetP
           />
         </div>
 
-        {preview && (
+        {preview && !previewCurrent && (
+          <p className="text-sm text-ink-600">
+            The CSV changed after it was checked. Validate the rows again before committing.
+          </p>
+        )}
+        {preview && previewCurrent && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <Badge tone="neutral">Total: {preview.totalRows}</Badge>

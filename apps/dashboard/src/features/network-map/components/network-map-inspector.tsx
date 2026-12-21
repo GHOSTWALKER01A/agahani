@@ -109,7 +109,7 @@ export function NetworkFeatureInspector({ m }: { m: NetworkMapState }) {
               <Send className="size-3.5" aria-hidden /> Send price
             </Button>
           </Link>
-          <Link href={`/requests?new=1&farmerId=${selectedFarmer.id}`}>
+          <Link href={`/requests?new=1&forFarmer=${selectedFarmer.id}`}>
             <Button size="sm" variant="secondary" className="w-full">
               <MessageSquare className="size-3.5" aria-hidden /> Log request
             </Button>
