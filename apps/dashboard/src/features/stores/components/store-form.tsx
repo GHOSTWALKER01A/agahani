@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { FormProvider, useForm, useWatch, type FieldValues } from 'react-hook-form';
 import {
   CreateStoreSchema,
@@ -25,7 +25,12 @@ import {
 import { LocateButton } from '@/shared/components/forms/locate-button';
 import { writes } from '@/core/api/invalidation';
 
-export function StoreForm({
+/** Mounted only while open, so every opening starts from fresh defaults without a reset effect. */
+export function StoreForm(props: Parameters<typeof StoreFormBody>[0]) {
+  return props.open ? <StoreFormBody {...props} /> : null;
+}
+
+function StoreFormBody({
   open,
   onClose,
   editing,
@@ -51,7 +56,6 @@ export function StoreForm({
     resolver: zodFormResolver<FieldValues>(editing ? UpdateStoreSchema : CreateStoreSchema),
     defaultValues: defaults,
   });
-  useEffect(() => void (open && form.reset(defaults)), [open, defaults, form]);
   const stateCode = useWatch({ control: form.control, name: 'stateCode' }) as StateCode | undefined;
   const status = useWatch({ control: form.control, name: 'status' });
 

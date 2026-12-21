@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useForm, useFormState, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import {
   CheckCircle2,
@@ -73,6 +73,7 @@ export function SpreadsheetConnector({
       ms365TableName: 'AgahaniLeads',
     },
   });
+  const { errors } = useFormState({ control: form.control });
   const provider =
     useWatch({ control: form.control, name: 'provider' }) ?? status?.provider ?? 'GOOGLE_SHEETS';
 
@@ -392,7 +393,7 @@ export function SpreadsheetConnector({
           onSubmit={form.handleSubmit((values) => saveConfig.mutate(values))}
           className="space-y-4"
         >
-          <Field label="Spreadsheet provider" error={form.formState.errors.provider?.message}>
+          <Field label="Spreadsheet provider" error={errors.provider?.message}>
             <Select
               {...form.register('provider')}
               options={[
@@ -417,7 +418,7 @@ export function SpreadsheetConnector({
                 ? 'Paste the full https://docs.google.com/spreadsheets/d/.../edit URL or bare ID. Share Editor access with your service account email.'
                 : 'Paste the Excel Online share URL so "Open Live Sheet" links straight to it.'
             }
-            error={form.formState.errors.sheetUrl?.message}
+            error={errors.sheetUrl?.message}
           >
             <Input
               {...form.register('sheetUrl')}
@@ -433,7 +434,7 @@ export function SpreadsheetConnector({
             <Field
               label="Worksheet tab name"
               hint="Tab name inside your Google Sheet (default: Leads)"
-              error={form.formState.errors.sheetTab?.message}
+              error={errors.sheetTab?.message}
             >
               <Input {...form.register('sheetTab')} placeholder="Leads" />
             </Field>
@@ -443,7 +444,7 @@ export function SpreadsheetConnector({
             <Field
               label="Excel Table name"
               hint="Named table inside your Excel workbook (default: AgahaniLeads)"
-              error={form.formState.errors.ms365TableName?.message}
+              error={errors.ms365TableName?.message}
             >
               <Input {...form.register('ms365TableName')} placeholder="AgahaniLeads" />
             </Field>

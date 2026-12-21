@@ -1,11 +1,6 @@
 'use client';
 
-import {
-  forwardRef,
-  type InputHTMLAttributes,
-  type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
-} from 'react';
+import type { ComponentProps } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/core/utils/cn';
 import { useFieldControlProps } from './field-context';
@@ -13,17 +8,14 @@ import { useFieldControlProps } from './field-context';
 const base =
   'w-full rounded-md border border-ink-300 bg-white px-3 text-[15px] text-ink-900 placeholder:text-ink-400 transition-colors hover:border-ink-400 focus:border-neel-600 focus:outline-none focus-visible:outline-2 focus-visible:outline-haldi-500 disabled:bg-ink-50 disabled:text-ink-500 aria-[invalid=true]:border-sindoor-500';
 
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
-  function Input({ className, ...props }, ref) {
-    const field = useFieldControlProps(props);
-    return <input ref={ref} className={cn(base, 'h-10', className)} {...props} {...field} />;
-  },
-);
+// `ref` is a regular prop in React 19 (react-hook-form's register() passes one), so these are
+// plain function components rather than forwardRef wrappers.
+export function Input({ className, ref, ...props }: ComponentProps<'input'>) {
+  const field = useFieldControlProps(props);
+  return <input ref={ref} className={cn(base, 'h-10', className)} {...props} {...field} />;
+}
 
-export const Textarea = forwardRef<
-  HTMLTextAreaElement,
-  TextareaHTMLAttributes<HTMLTextAreaElement>
->(function Textarea({ className, rows = 3, ...props }, ref) {
+export function Textarea({ className, rows = 3, ref, ...props }: ComponentProps<'textarea'>) {
   const field = useFieldControlProps(props);
   return (
     <textarea
@@ -34,22 +26,19 @@ export const Textarea = forwardRef<
       {...field}
     />
   );
-});
+}
 
 export interface SelectOption {
   value: string;
   label: string;
 }
 
-interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+interface SelectProps extends ComponentProps<'select'> {
   options: readonly SelectOption[];
   placeholder?: string;
 }
 
-export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, options, placeholder, ...props },
-  ref,
-) {
+export function Select({ className, options, placeholder, ref, ...props }: SelectProps) {
   const field = useFieldControlProps(props);
   return (
     <div className="relative">
@@ -72,4 +61,4 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       />
     </div>
   );
-});
+}

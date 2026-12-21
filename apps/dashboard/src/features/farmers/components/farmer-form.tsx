@@ -555,7 +555,8 @@ function LandStep() {
 }
 
 function CropsStep() {
-  const { control, formState } = useFormContext();
+  const { control } = useFormContext();
+  const { errors } = useFormState({ control, name: 'crops' });
   const { fields, append, remove } = useFieldArray({ control, name: 'crops' });
   const crops =
     (useWatch({ control, name: 'crops' }) as { season?: string; areaAcres?: unknown }[]) ?? [];
@@ -570,7 +571,7 @@ function CropsStep() {
       c.season ? { ...acc, [c.season]: (acc[c.season] ?? 0) + (Number(c.areaAcres) || 0) } : acc,
     {},
   );
-  const cropsError = errorAt(formState.errors, 'crops');
+  const cropsError = errorAt(errors, 'crops');
 
   return (
     <>
@@ -750,9 +751,10 @@ function RelationshipStep({
   mode: 'create' | 'edit';
   fpoInitial: PickedEntity | null;
 }) {
-  const { register, formState, control } = useFormContext();
+  const { register, control } = useFormContext();
+  const { errors } = useFormState({ control, name: 'consentGiven' });
   const v = useWatch({ control }) as FieldValues;
-  const consentError = errorAt(formState.errors, 'consentGiven');
+  const consentError = errorAt(errors, 'consentGiven');
   return (
     <>
       <FieldGroup title="FPO membership">
