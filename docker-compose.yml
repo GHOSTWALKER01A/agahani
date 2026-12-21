@@ -1,16 +1,129 @@
-# Optional: a local Postgres for offline development. Production uses Supabase.
-# DATABASE_URL=postgresql://agahani:agahani@localhost:5432/agahani
-# DIRECT_URL=postgresql://agahani:agahani@localhost:5432/agahani
+# Full-stack local Docker setup for Agahani (Postgres + API + Dashboard + Public Web)
+# Start everything:  docker compose up -d --build
+# Postgres only:     docker compose up -d postgres
 services:
   postgres:
     image: postgres:16-alpine
+    container_name: agahani_postgres
     environment:
-      POSTGRES_USER: agahani
-      POSTGRES_PASSWORD: agahani
-      POSTGRES_DB: agahani
+      POSTGRES_USER: ${POSTGRES_USER:-agahani}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agahani}
+      POSTGRES_DB: ${POSTGRES_DB:-agahani}
     ports:
       - "5432:5432"
     volumes:
       - agahani-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agahani} -d ${POSTGRES_DB:-agahani}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db-init:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: agahani_db_init
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ./apps/api/.env
+    environment:
+      NODE_ENV: ${API_NODE_ENV:-development}
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql://agahani:agahani@postgres:5432/agahani}
+      DIRECT_URL: ${DOCKER_DIRECT_URL:-postgresql://agahani:agahani@postgres:5432/agahani}
+    command: >
+      sh -c "./node_modules/.bin/prisma db push --skip-generate
+      && ./node_modules/.bin/tsx prisma/seed.ts"
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: agahani_api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    env_file:
+      - ./apps/api/.env
+    environment:
+      NODE_ENV: ${API_NODE_ENV:-development}
+      PORT: 4000
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql://agahani:agahani@postgres:5432/agahani}
+      DIRECT_URL: ${DOCKER_DIRECT_URL:-postgresql://agahani:agahani@postgres:5432/agahani}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:4000}
+    ports:
+      - "4000:4000"
+    volumes:
+      - agahani-exports:/app/apps/api/exports
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/v1/health/ready"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+      args:
+        API_URL: http://api:4000
+    container_name: agahani_dashboard
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_URL: http://api:4000
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/login"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_URL: http://api:4000
+        NEXT_PUBLIC_GI_AUTHORISED: ${NEXT_PUBLIC_GI_AUTHORISED:-false}
+        NEXT_PUBLIC_LEGAL_NAME: ${NEXT_PUBLIC_LEGAL_NAME:-Agahani}
+        NEXT_PUBLIC_FSSAI_LICENCE: ${NEXT_PUBLIC_FSSAI_LICENCE:-}
+        NEXT_PUBLIC_CONTACT_PHONE: ${NEXT_PUBLIC_CONTACT_PHONE:-}
+        NEXT_PUBLIC_WHATSAPP_NUMBER: ${NEXT_PUBLIC_WHATSAPP_NUMBER:-919000000000}
+        NEXT_PUBLIC_CONTACT_EMAIL: ${NEXT_PUBLIC_CONTACT_EMAIL:-hello@agahani.in}
+        NEXT_PUBLIC_EPR_REGISTRATION: ${NEXT_PUBLIC_EPR_REGISTRATION:-}
+        NEXT_PUBLIC_GOOGLE_REVIEWS_URL: ${NEXT_PUBLIC_GOOGLE_REVIEWS_URL:-}
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+        NEXT_PUBLIC_POUCH_TAKEBACK: ${NEXT_PUBLIC_POUCH_TAKEBACK:-false}
+    container_name: agahani_web
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_URL: http://api:4000
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    restart: unless-stopped
+
 volumes:
   agahani-pg:
+  agahani-exports:

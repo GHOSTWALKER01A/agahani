@@ -2,14 +2,15 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { Public } from '../../common/decorators/public.decorator';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../core/security/decorators/public.decorator';
+import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { AuthService } from './auth.service';
 import { RequestOtpDto, VerifyOtpDto } from './auth.dto';
 import { REFRESH_COOKIE } from './token.service';
 
 const client = (req: Request) => ({ ip: req.ip, userAgent: req.headers['user-agent'] });
-const refreshCookie = (req: Request) => (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
+const refreshCookie = (req: Request) =>
+  (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
 
 @ApiTags('auth')
 @Controller('auth')
@@ -30,7 +31,11 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('otp/verify')
   @HttpCode(200)
-  verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  verifyOtp(
+    @Body() dto: VerifyOtpDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     return this.auth.verifyOtp(dto, res, client(req));
   }
 

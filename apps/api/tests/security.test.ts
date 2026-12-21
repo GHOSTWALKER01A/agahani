@@ -6,13 +6,17 @@ import { inflateRawSync } from 'node:zlib';
 import { ForbiddenException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { ExecutionContext } from '@nestjs/common';
-import { CryptoService } from '../src/common/utils/crypto.service';
-import { parseCsvRows } from '../src/common/utils/csv';
-import { buildXlsxWorkbook, sanitizeExcelString } from '../src/common/utils/xlsx';
-import { buildGoogleSheetFormatRequests, extractGoogleSheetId, sanitizeSheetCell } from '../src/modules/public/lead-sync.service';
-import { buildResilientDatabaseUrl, isTransientDbError } from '../src/prisma/prisma.service';
-import { OriginGuard } from '../src/common/guards/origin.guard';
-import type { Env } from '../src/config/env';
+import { CryptoService } from '../src/core/security/crypto.service';
+import { parseCsvRows } from '../src/core/utils/csv';
+import { buildXlsxWorkbook, sanitizeExcelString } from '../src/core/utils/xlsx';
+import {
+  extractGoogleSheetId,
+  sanitizeSheetCell,
+} from '../src/integrations/spreadsheets/leads-workbook.builder';
+import { buildGoogleSheetFormatRequests } from '../src/integrations/spreadsheets/google-sheets.client';
+import { buildResilientDatabaseUrl, isTransientDbError } from '../src/core/database/prisma.service';
+import { OriginGuard } from '../src/core/security/guards/origin.guard';
+import type { Env } from '../src/core/config/env';
 
 function mockConfig(values: Partial<Env>): ConfigService<Env, true> {
   return {
@@ -25,13 +29,19 @@ describe('@agahani/api security & CSV hardening', () => {
     const keyV1 = Buffer.alloc(32, 1).toString('base64');
     const keyV2 = Buffer.alloc(32, 2).toString('base64');
 
-    const svcV1Only = new CryptoService(mockConfig({ FIELD_ENCRYPTION_KEY: keyV1, OTP_PEPPER: 'test-pepper-123456' }));
+    const svcV1Only = new CryptoService(
+      mockConfig({ FIELD_ENCRYPTION_KEY: keyV1, OTP_PEPPER: 'test-pepper-123456' }),
+    );
     const oldCipher = svcV1Only.encrypt('30941020001234');
     assert.ok(oldCipher.startsWith('v1.'));
     assert.equal(svcV1Only.needsReencryption(oldCipher), false);
 
     const svcRotated = new CryptoService(
-      mockConfig({ FIELD_ENCRYPTION_KEY: keyV1, FIELD_ENCRYPTION_KEY_V2: keyV2, OTP_PEPPER: 'test-pepper-123456' }),
+      mockConfig({
+        FIELD_ENCRYPTION_KEY: keyV1,
+        FIELD_ENCRYPTION_KEY_V2: keyV2,
+        OTP_PEPPER: 'test-pepper-123456',
+      }),
     );
     assert.equal(svcRotated.decrypt(oldCipher), '30941020001234');
     assert.equal(svcRotated.needsReencryption(oldCipher), true);
@@ -43,7 +53,7 @@ describe('@agahani/api security & CSV hardening', () => {
   });
 
   it('sanitizes formula-like Google Sheet cells against formula injection', () => {
-    assert.equal(sanitizeSheetCell('=IMPORTXML("http://evil")'), "'=IMPORTXML(\"http://evil\")");
+    assert.equal(sanitizeSheetCell('=IMPORTXML("http://evil")'), '\'=IMPORTXML("http://evil")');
     assert.equal(sanitizeSheetCell('+919876543210'), "'+919876543210");
     assert.equal(sanitizeSheetCell('-50'), "'-50");
     assert.equal(sanitizeSheetCell('@SUM(A1)'), "'@SUM(A1)");
@@ -63,7 +73,9 @@ describe('@agahani/api security & CSV hardening', () => {
   });
 
   it('enforces CORS_ORIGINS Origin header validation on state-changing requests', () => {
-    const guard = new OriginGuard(mockConfig({ CORS_ORIGINS: 'https://app.agahani.in,https://agahani.in' }));
+    const guard = new OriginGuard(
+      mockConfig({ CORS_ORIGINS: 'https://app.agahani.in,https://agahani.in' }),
+    );
 
     const makeCtx = (method: string, origin?: string) =>
       ({
@@ -75,15 +87,37 @@ describe('@agahani/api security & CSV hardening', () => {
     assert.equal(guard.canActivate(makeCtx('GET', 'https://evil.example')), true);
     assert.equal(guard.canActivate(makeCtx('POST')), true);
     assert.equal(guard.canActivate(makeCtx('POST', 'https://app.agahani.in')), true);
-    assert.throws(() => guard.canActivate(makeCtx('POST', 'https://evil.example')), ForbiddenException);
+    assert.throws(
+      () => guard.canActivate(makeCtx('POST', 'https://evil.example')),
+      ForbiddenException,
+    );
   });
 
   it('fairness guardrail: farmer loyalty & support scoring code never reads gender, socialCategory, or religion', () => {
-    const scoringSrc = readFileSync(join(__dirname, '../../../packages/shared/src/constants/scoring.ts'), 'utf8');
-    const insightsSrc = readFileSync(join(__dirname, '../src/modules/insights/insights.service.ts'), 'utf8');
-    for (const protectedAttr of ['farmer.gender', 'farmer.socialCategory', 'socialCategory', 'religion']) {
-      assert.equal(scoringSrc.includes(protectedAttr) && !scoringSrc.includes('ABSENT'), false, `scoring.ts must not read ${protectedAttr}`);
-      assert.equal(insightsSrc.includes(protectedAttr), false, `insights.service.ts must not read ${protectedAttr}`);
+    const scoringSrc = readFileSync(
+      join(__dirname, '../../../packages/shared/src/constants/scoring.ts'),
+      'utf8',
+    );
+    const insightsSrc = readFileSync(
+      join(__dirname, '../src/modules/insights/insights.service.ts'),
+      'utf8',
+    );
+    for (const protectedAttr of [
+      'farmer.gender',
+      'farmer.socialCategory',
+      'socialCategory',
+      'religion',
+    ]) {
+      assert.equal(
+        scoringSrc.includes(protectedAttr) && !scoringSrc.includes('ABSENT'),
+        false,
+        `scoring.ts must not read ${protectedAttr}`,
+      );
+      assert.equal(
+        insightsSrc.includes(protectedAttr),
+        false,
+        `insights.service.ts must not read ${protectedAttr}`,
+      );
     }
   });
 
@@ -147,21 +181,30 @@ describe('@agahani/api security & CSV hardening', () => {
     assert.equal(JSON.stringify(reqs).includes('2000'), false);
 
     assert.equal(
-      extractGoogleSheetId('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit#gid=0'),
+      extractGoogleSheetId(
+        'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit#gid=0',
+      ),
       '1AbCdEfGhIjKlMnOpQrStUvWxYz',
     );
-    assert.equal(extractGoogleSheetId('1AbCdEfGhIjKlMnOpQrStUvWxYz'), '1AbCdEfGhIjKlMnOpQrStUvWxYz');
+    assert.equal(
+      extractGoogleSheetId('1AbCdEfGhIjKlMnOpQrStUvWxYz'),
+      '1AbCdEfGhIjKlMnOpQrStUvWxYz',
+    );
     assert.equal(extractGoogleSheetId('https://onedrive.live.com/edit.aspx?resid=123'), undefined);
   });
 
   it('normalizes Supabase DB connection strings with TLS and bounded pool parameters', () => {
-    const direct = buildResilientDatabaseUrl('postgresql://postgres:secret@db.example.supabase.co:5432/postgres');
+    const direct = buildResilientDatabaseUrl(
+      'postgresql://postgres:secret@db.example.supabase.co:5432/postgres',
+    );
     assert.ok(direct?.includes('sslmode=require'));
     assert.ok(direct?.includes('connection_limit=5'));
     assert.ok(direct?.includes('pool_timeout=30'));
     assert.ok(direct?.includes('connect_timeout=15'));
 
-    const pooler = buildResilientDatabaseUrl('postgresql://postgres.ref:secret@aws-0-ap-south-1.pooler.supabase.com:6543/postgres');
+    const pooler = buildResilientDatabaseUrl(
+      'postgresql://postgres.ref:secret@aws-0-ap-south-1.pooler.supabase.com:6543/postgres',
+    );
     assert.ok(pooler?.includes('pgbouncer=true'));
     assert.ok(pooler?.includes('statement_cache_size=0'));
 

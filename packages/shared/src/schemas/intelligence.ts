@@ -89,13 +89,12 @@ export const SubmitPublicLocationSchema = z.object({
   longitude: requiredNumber({ min: 68, max: 98 }),
   accuracyMeters: requiredNumber({ min: 0, max: 10_000 }).default(25),
   source: z.enum(['FARMER_LINK', 'SATELLITE_PIN']).default('FARMER_LINK'),
-  consentConfirmed: z.literal(true, { message: 'Please confirm permission to share this location' }),
+  consentConfirmed: z.literal(true, {
+    message: 'Please confirm permission to share this location',
+  }),
 });
 
-export const LatLngVertexSchema = z.tuple([
-  z.number().min(6).max(38),
-  z.number().min(68).max(98),
-]);
+export const LatLngVertexSchema = z.tuple([z.number().min(6).max(38), z.number().min(68).max(98)]);
 
 export const CreateFarmParcelSchema = z.object({
   name: requiredText(120, 2),
@@ -104,7 +103,10 @@ export const CreateFarmParcelSchema = z.object({
   cropNames: z.array(z.string().trim().min(1).max(60)).max(15).default([]),
   method: z.enum(PARCEL_METHODS).default('WALKED'),
   accuracyMeters: optionalNumber({ min: 0, max: 1000 }),
-  vertices: z.array(LatLngVertexSchema).min(3, 'A field polygon requires at least 3 points').max(500),
+  vertices: z
+    .array(LatLngVertexSchema)
+    .min(3, 'A field polygon requires at least 3 points')
+    .max(500),
   changeReason: optionalText(200),
 });
 

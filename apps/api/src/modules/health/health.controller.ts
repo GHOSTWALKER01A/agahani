@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Public } from '../../common/decorators/public.decorator';
-import { PrismaService } from '../../prisma/prisma.service';
+import { Public } from '../../core/security/decorators/public.decorator';
+import { PrismaService } from '../../core/database/prisma.service';
 
 @ApiTags('health')
 @Public()
@@ -20,6 +20,11 @@ export class HealthController {
   async readiness() {
     const started = Date.now();
     await this.prisma.$queryRaw`SELECT 1`;
-    return { status: 'ok', db: 'ok', latencyMs: Date.now() - started, time: new Date().toISOString() };
+    return {
+      status: 'ok',
+      db: 'ok',
+      latencyMs: Date.now() - started,
+      time: new Date().toISOString(),
+    };
   }
 }

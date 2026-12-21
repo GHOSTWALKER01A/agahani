@@ -1,8 +1,15 @@
 import { createZodDto } from 'nestjs-zod';
 import {
-  CreateMarketPriceSchema, CreateProductSchema, CreateResourceTypeSchema, CreateStockMovementSchema,
-  MarketPriceQuerySchema, ResourceTypeQuerySchema, StockMovementQuerySchema, StoreTransferSchema,
-  UpdateProductSchema, UpdateResourceTypeSchema,
+  CreateMarketPriceSchema,
+  CreateProductSchema,
+  CreateResourceTypeSchema,
+  CreateStockMovementSchema,
+  MarketPriceQuerySchema,
+  ResourceTypeQuerySchema,
+  StockMovementQuerySchema,
+  StoreTransferSchema,
+  UpdateProductSchema,
+  UpdateResourceTypeSchema,
 } from '@agahani/shared';
 
 export class CreateProductDto extends createZodDto(CreateProductSchema) {}

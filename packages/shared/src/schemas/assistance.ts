@@ -1,11 +1,25 @@
 import { z } from 'zod';
 import {
-  ASSISTANCE_NATURES, ASSISTANCE_STATUSES, ASSISTANCE_TYPES, PAYMENT_MODES, REPAYMENT_STATUSES,
-  SEASONS, UNITS,
+  ASSISTANCE_NATURES,
+  ASSISTANCE_STATUSES,
+  ASSISTANCE_TYPES,
+  PAYMENT_MODES,
+  REPAYMENT_STATUSES,
+  SEASONS,
+  UNITS,
 } from '../enums';
 import {
-  PaginationQuerySchema, optionalDate, optionalEnum, optionalId, optionalNumber, optionalStateCode,
-  optionalText, requiredDate, requiredNumber, requiredText, urlList,
+  PaginationQuerySchema,
+  optionalDate,
+  optionalEnum,
+  optionalId,
+  optionalNumber,
+  optionalStateCode,
+  optionalText,
+  requiredDate,
+  requiredNumber,
+  requiredText,
+  urlList,
 } from './common';
 
 export const AssistanceBaseSchema = z.object({
@@ -39,7 +53,11 @@ type AssistanceShape = Partial<z.output<typeof AssistanceBaseSchema>>;
 
 function assistanceRules(d: AssistanceShape, ctx: z.RefinementCtx, isCreate: boolean) {
   if (isCreate && !d.farmerId && !d.fpoId) {
-    ctx.addIssue({ code: 'custom', path: ['farmerId'], message: 'Choose the farmer or FPO who received this help' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['farmerId'],
+      message: 'Choose the farmer or FPO who received this help',
+    });
   }
   if (d.nature === 'ECONOMIC' && d.amountInr === undefined) {
     ctx.addIssue({ code: 'custom', path: ['amountInr'], message: 'Economic help needs an amount' });
@@ -51,16 +69,33 @@ function assistanceRules(d: AssistanceShape, ctx: z.RefinementCtx, isCreate: boo
     ctx.addIssue({ code: 'custom', path: ['unit'], message: 'Choose a unit' });
   }
   if (d.isRepayable) {
-    if (!d.amountInr) ctx.addIssue({ code: 'custom', path: ['amountInr'], message: 'Repayable help needs an amount' });
-    if (!d.repaymentDueDate) ctx.addIssue({ code: 'custom', path: ['repaymentDueDate'], message: 'Add a repayment due date' });
-    if (d.nature === 'SERVICE') ctx.addIssue({ code: 'custom', path: ['isRepayable'], message: 'Services cannot be repayable' });
+    if (!d.amountInr)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['amountInr'],
+        message: 'Repayable help needs an amount',
+      });
+    if (!d.repaymentDueDate)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['repaymentDueDate'],
+        message: 'Add a repayment due date',
+      });
+    if (d.nature === 'SERVICE')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['isRepayable'],
+        message: 'Services cannot be repayable',
+      });
   }
   if ((d.status === 'DELIVERED' || d.status === 'VERIFIED') && !d.deliveredOn) {
     ctx.addIssue({ code: 'custom', path: ['deliveredOn'], message: 'Add the delivery date' });
   }
 }
 
-export const CreateAssistanceSchema = AssistanceBaseSchema.superRefine((d, ctx) => assistanceRules(d, ctx, true));
+export const CreateAssistanceSchema = AssistanceBaseSchema.superRefine((d, ctx) =>
+  assistanceRules(d, ctx, true),
+);
 export type CreateAssistanceInput = z.input<typeof CreateAssistanceSchema>;
 export type CreateAssistanceData = z.output<typeof CreateAssistanceSchema>;
 

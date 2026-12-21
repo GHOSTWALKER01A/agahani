@@ -5,7 +5,6 @@ import {
   CreateFarmParcelSchema,
   CreateMandiSchema,
   ImportParcelGeometrySchema,
-  LookupPhoneQuerySchema,
   MapFeaturesQuerySchema,
   RegionQuerySchema,
   RequestShareLocationSchema,
@@ -22,5 +21,4 @@ export class RequestShareLocationDto extends createZodDto(RequestShareLocationSc
 export class SubmitPublicLocationDto extends createZodDto(SubmitPublicLocationSchema) {}
 export class CreateFarmParcelDto extends createZodDto(CreateFarmParcelSchema) {}
 export class ImportParcelGeometryDto extends createZodDto(ImportParcelGeometrySchema) {}
-export class LookupPhoneQueryDto extends createZodDto(LookupPhoneQuerySchema) {}
 export class UpdateDashboardSettingsDto extends createZodDto(UpdateDashboardSettingsSchema) {}

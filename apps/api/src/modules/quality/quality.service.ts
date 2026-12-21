@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import {
-  DEFAULT_QUALITY_PENALTIES,
+  QualityPenaltiesConfigSchema,
   computeFpoQualityScore,
   normaliseQualityUnit,
   type FpoQualitySummary,
@@ -10,12 +10,11 @@ import {
   type LabRegisterItem,
   type QualityCheckObservation,
   type QualityLimitItem,
-  type QualityPenaltiesConfig,
 } from '@agahani/shared';
-import { PrismaService } from '../../prisma/prisma.service';
+import { PrismaService } from '../../core/database/prisma.service';
 import { ActivityService } from '../activity/activity.service';
-import { AiService } from '../ai/ai.service';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { AiService } from '../../integrations/anthropic/ai.service';
+import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
 import type {
   ConfirmLabDocumentDto,
   CreateLabDocumentDto,
@@ -64,12 +63,20 @@ export class QualityService {
         verifiedById: actor.id,
       },
     });
-    await this.activity.log({ actorId: actor.id, entity: 'FPO', entityId: lab.id, action: 'CREATED', summary: `Registered NABL lab ${lab.name} (${lab.nablCertNo})` });
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'FPO',
+      entityId: lab.id,
+      action: 'CREATED',
+      summary: `Registered NABL lab ${lab.name} (${lab.nablCertNo})`,
+    });
     return lab;
   }
 
   async listQualityLimits(): Promise<QualityLimitItem[]> {
-    const rows = await this.prisma.qualityLimit.findMany({ orderBy: [{ productSlug: 'asc' }, { parameter: 'asc' }] });
+    const rows = await this.prisma.qualityLimit.findMany({
+      orderBy: [{ productSlug: 'asc' }, { parameter: 'asc' }],
+    });
     return rows.map((r) => ({
       id: r.id,
       productSlug: r.productSlug,
@@ -92,9 +99,20 @@ export class QualityService {
         severity: dto.severity,
         source: dto.source,
       },
-      update: { maxLimit: dto.maxLimit, unit: dto.unit, severity: dto.severity, source: dto.source },
+      update: {
+        maxLimit: dto.maxLimit,
+        unit: dto.unit,
+        severity: dto.severity,
+        source: dto.source,
+      },
     });
-    await this.activity.log({ actorId: actor.id, entity: 'FPO', entityId: row.id, action: 'UPDATED', summary: `Set FSSAI limit ${dto.productSlug} · ${dto.parameter} <= ${dto.maxLimit} ${dto.unit}` });
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'FPO',
+      entityId: row.id,
+      action: 'UPDATED',
+      summary: `Set FSSAI limit ${dto.productSlug} · ${dto.parameter} <= ${dto.maxLimit} ${dto.unit}`,
+    });
     return row;
   }
 
@@ -107,17 +125,29 @@ export class QualityService {
     const integrityConcerns: string[] = [];
 
     const [dupHash, dupReport, lab] = await Promise.all([
-      this.prisma.labDocument.findFirst({ where: { fileHash }, select: { id: true, reportNumber: true } }),
-      this.prisma.labDocument.findFirst({ where: { reportNumber: dto.reportNumber }, select: { id: true, lotCode: true } }),
+      this.prisma.labDocument.findFirst({
+        where: { fileHash },
+        select: { id: true, reportNumber: true },
+      }),
+      this.prisma.labDocument.findFirst({
+        where: { reportNumber: dto.reportNumber },
+        select: { id: true, lotCode: true },
+      }),
       dto.labId ? this.prisma.lab.findUnique({ where: { id: dto.labId } }) : Promise.resolve(null),
     ]);
 
-    if (dupHash) integrityConcerns.push(`Same PDF file fingerprint already uploaded on report ${dupHash.reportNumber}`);
-    if (dupReport) integrityConcerns.push(`Report number ${dto.reportNumber} already exists on another lot`);
+    if (dupHash)
+      integrityConcerns.push(
+        `Same PDF file fingerprint already uploaded on report ${dupHash.reportNumber}`,
+      );
+    if (dupReport)
+      integrityConcerns.push(`Report number ${dto.reportNumber} already exists on another lot`);
     if (!lab) {
       integrityConcerns.push('Lab missing from Agahani verified NABL lab register');
     } else if (lab.validUntil < new Date()) {
-      integrityConcerns.push(`Lab NABL accreditation expired on ${lab.validUntil.toISOString().slice(0, 10)}`);
+      integrityConcerns.push(
+        `Lab NABL accreditation expired on ${lab.validUntil.toISOString().slice(0, 10)}`,
+      );
     }
 
     const received = new Date(dto.sampleReceivedOn);
@@ -126,12 +156,18 @@ export class QualityService {
       integrityConcerns.push('Report issue date is earlier than sample received date');
     }
     if (!dto.customerNameOnReport.toLowerCase().includes(fpo.name.slice(0, 6).toLowerCase())) {
-      integrityConcerns.push(`Report customer "${dto.customerNameOnReport}" may not match FPO "${fpo.name}"`);
+      integrityConcerns.push(
+        `Report customer "${dto.customerNameOnReport}" may not match FPO "${fpo.name}"`,
+      );
     }
 
-    const decodedText = dto.pdfBase64OrText.startsWith('data:') || /^[A-Za-z0-9+/=]{80,}$/.test(dto.pdfBase64OrText.slice(0, 120))
-      ? Buffer.from(dto.pdfBase64OrText.replace(/^data:[^;]+;base64,/, ''), 'base64').toString('utf8')
-      : dto.pdfBase64OrText;
+    const decodedText =
+      dto.pdfBase64OrText.startsWith('data:') ||
+      /^[A-Za-z0-9+/=]{80,}$/.test(dto.pdfBase64OrText.slice(0, 120))
+        ? Buffer.from(dto.pdfBase64OrText.replace(/^data:[^;]+;base64,/, ''), 'base64').toString(
+            'utf8',
+          )
+        : dto.pdfBase64OrText;
 
     const aiExtract = await this.ai.extractLabDocument({
       productSlug: dto.productSlug,
@@ -140,24 +176,13 @@ export class QualityService {
       rawContent: decodedText,
     });
 
-    const limits = await this.prisma.qualityLimit.findMany({ where: { productSlug: dto.productSlug } });
-    const scoredResults = aiExtract.data.results.map((r) => {
-      const limit = limits.find((l) => l.parameter.toLowerCase() === r.parameter.toLowerCase());
-      const normVal = limit ? normaliseQualityUnit(r.value, r.unit, limit.unit) : r.value;
-      const passed = limit ? normVal <= Number(limit.maxLimit) : true;
-      return {
-        parameter: r.parameter,
-        method: r.method,
-        value: r.value,
-        unit: r.unit,
-        normalisedValue: normVal,
-        limitValue: limit ? Number(limit.maxLimit) : null,
-        limitUnit: limit?.unit ?? null,
-        passed,
-        severity: passed ? null : (limit?.severity ?? 'MINOR'),
-        confidence: r.confidence,
-      };
+    const limits = await this.prisma.qualityLimit.findMany({
+      where: { productSlug: dto.productSlug },
     });
+    const scoredResults = this.scoreLabRows(
+      aiExtract.data.results.map((r) => ({ ...r, confidence: r.confidence })),
+      limits,
+    );
 
     const doc = await this.prisma.$transaction(async (tx) => {
       const created = await tx.labDocument.create({
@@ -175,20 +200,32 @@ export class QualityService {
           fileName: dto.fileName,
           fileHash,
           extractedJson: { results: aiExtract.data.results } as unknown as Prisma.InputJsonValue,
-          aiConfidence: scoredResults.reduce((s, x) => s + x.confidence, 0) / Math.max(1, scoredResults.length),
+          aiConfidence:
+            scoredResults.reduce((s, x) => s + x.confidence, 0) / Math.max(1, scoredResults.length),
           aiDrafted: aiExtract.aiDrafted,
           reviewStatus: integrityConcerns.length > 0 ? 'CONCERN_RAISED' : 'PENDING_REVIEW',
           integrityConcerns,
           results: { createMany: { data: scoredResults } },
         },
-        include: { fpo: { select: { name: true } }, lab: true, results: true, confirmedBy: { select: { id: true, name: true } } },
+        include: {
+          fpo: { select: { name: true } },
+          lab: true,
+          results: true,
+          confirmedBy: { select: { id: true, name: true } },
+        },
       });
 
       if (integrityConcerns.length > 0) {
         await tx.fpo.update({ where: { id: dto.fpoId }, data: { documentUnderReview: true } });
       }
       await this.activity.log(
-        { actorId: actor.id, entity: 'FPO', entityId: dto.fpoId, action: 'CREATED', summary: `Uploaded lab document ${dto.reportNumber} (${integrityConcerns.length} integrity flag(s))` },
+        {
+          actorId: actor.id,
+          entity: 'FPO',
+          entityId: dto.fpoId,
+          action: 'CREATED',
+          summary: `Uploaded lab document ${dto.reportNumber} (${integrityConcerns.length} integrity flag(s))`,
+        },
         tx,
       );
       return created;
@@ -198,32 +235,27 @@ export class QualityService {
   }
 
   /** Human review & sign-off step (red HIGH_RISK bands strictly require ADMIN confirmation). */
-  async confirmLabDocument(docId: string, dto: ConfirmLabDocumentDto, actor: AuthUser): Promise<FpoQualitySummary> {
+  async confirmLabDocument(
+    docId: string,
+    dto: ConfirmLabDocumentDto,
+    actor: AuthUser,
+  ): Promise<FpoQualitySummary> {
     const doc = await this.prisma.labDocument.findUnique({ where: { id: docId } });
     if (!doc) throw new NotFoundException('Lab document not found');
 
-    const limits = await this.prisma.qualityLimit.findMany({ where: { productSlug: doc.productSlug } });
-    const verifiedRows = dto.results.map((r) => {
-      const limit = limits.find((l) => l.parameter.toLowerCase() === r.parameter.toLowerCase());
-      const normVal = limit ? normaliseQualityUnit(r.value, r.unit, limit.unit) : r.value;
-      const passed = limit ? normVal <= Number(limit.maxLimit) : true;
-      return {
-        parameter: r.parameter,
-        method: r.method,
-        value: r.value,
-        unit: r.unit,
-        normalisedValue: normVal,
-        limitValue: limit ? Number(limit.maxLimit) : null,
-        limitUnit: limit?.unit ?? null,
-        passed,
-        severity: passed ? null : (limit?.severity ?? 'MINOR'),
-        confidence: 1,
-      };
+    const limits = await this.prisma.qualityLimit.findMany({
+      where: { productSlug: doc.productSlug },
     });
+    const verifiedRows = this.scoreLabRows(
+      dto.results.map((r) => ({ ...r, confidence: 1 })),
+      limits,
+    );
 
     await this.prisma.$transaction(async (tx) => {
       await tx.labResult.deleteMany({ where: { documentId: docId } });
-      await tx.labResult.createMany({ data: verifiedRows.map((r) => ({ ...r, documentId: docId })) });
+      await tx.labResult.createMany({
+        data: verifiedRows.map((r) => ({ ...r, documentId: docId })),
+      });
       await tx.labDocument.update({
         where: { id: docId },
         data: {
@@ -233,25 +265,74 @@ export class QualityService {
           confirmedAt: new Date(),
         },
       });
+      await this.recomputeFpoQualityInTx(tx, doc.fpoId, dto.confirmRedBand, dto.adminNote, actor);
     });
 
-    return this.recomputeFpoQuality(doc.fpoId, dto.confirmRedBand, dto.adminNote, actor);
+    return this.getFpoQuality(doc.fpoId);
   }
 
-  async recomputeFpoQuality(fpoId: string, confirmRedBand: boolean, adminNote: string | undefined, actor: AuthUser): Promise<FpoQualitySummary> {
+  private scoreLabRows(
+    rows: { parameter: string; method?: string; value: number; unit: string; confidence: number }[],
+    limits: {
+      parameter: string;
+      unit: string;
+      maxLimit: Prisma.Decimal | number;
+      severity: 'CRITICAL' | 'MAJOR' | 'MINOR';
+    }[],
+  ) {
+    return rows.map((r) => {
+      const limit = limits.find((l) => l.parameter.toLowerCase() === r.parameter.toLowerCase());
+      const normVal = limit ? normaliseQualityUnit(r.value, r.unit, limit.unit) : r.value;
+      const passed = limit ? normVal <= Number(limit.maxLimit) : true;
+      return {
+        parameter: r.parameter,
+        method: r.method ?? 'Manual / AOAC',
+        value: r.value,
+        unit: r.unit,
+        normalisedValue: normVal,
+        limitValue: limit ? Number(limit.maxLimit) : null,
+        limitUnit: limit?.unit ?? null,
+        passed,
+        severity: passed ? null : (limit?.severity ?? ('MINOR' as const)),
+        confidence: r.confidence,
+      };
+    });
+  }
+
+  async recomputeFpoQuality(
+    fpoId: string,
+    confirmRedBand: boolean,
+    adminNote: string | undefined,
+    actor: AuthUser,
+  ): Promise<FpoQualitySummary> {
+    await this.prisma.$transaction((tx) =>
+      this.recomputeFpoQualityInTx(tx, fpoId, confirmRedBand, adminNote, actor),
+    );
+    return this.getFpoQuality(fpoId);
+  }
+
+  private async recomputeFpoQualityInTx(
+    tx: Prisma.TransactionClient,
+    fpoId: string,
+    confirmRedBand: boolean,
+    adminNote: string | undefined,
+    actor: AuthUser,
+  ): Promise<void> {
     const now = new Date();
     const twelveMonthsAgo = new Date(now.getTime() - 365 * 86_400_000);
-    const settings = await this.prisma.dashboardSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
-    const penalties = (settings?.qualityPenalties ?? DEFAULT_QUALITY_PENALTIES) as unknown as QualityPenaltiesConfig;
+    const settings = await tx.dashboardSettings
+      .findUnique({ where: { id: 'default' } })
+      .catch(() => null);
+    const penalties = QualityPenaltiesConfigSchema.parse(settings?.qualityPenalties);
 
     const [docs, lots, fpo] = await Promise.all([
-      this.prisma.labDocument.findMany({
+      tx.labDocument.findMany({
         where: { fpoId, createdAt: { gte: twelveMonthsAgo } },
         include: { results: true },
         orderBy: { createdAt: 'desc' },
       }),
-      this.prisma.procurementLot.findMany({ where: { fpoId, createdAt: { gte: twelveMonthsAgo } } }),
-      this.prisma.fpo.findFirstOrThrow({ where: { id: fpoId } }),
+      tx.procurementLot.findMany({ where: { fpoId, createdAt: { gte: twelveMonthsAgo } } }),
+      tx.fpo.findFirstOrThrow({ where: { id: fpoId } }),
     ]);
 
     const observations: QualityCheckObservation[] = [];
@@ -262,7 +343,12 @@ export class QualityService {
         observations.push({ source: 'LAB', ageMonths, failed: false });
       } else {
         for (const f of failedRows) {
-          observations.push({ source: 'LAB', ageMonths, failed: true, severity: f.severity ?? 'MINOR' });
+          observations.push({
+            source: 'LAB',
+            ageMonths,
+            failed: true,
+            severity: f.severity ?? 'MINOR',
+          });
         }
       }
     }
@@ -282,39 +368,42 @@ export class QualityService {
     const isAdmin = actor.role === 'ADMIN' || actor.role === 'SUPER_ADMIN';
 
     let finalBand = evaluation.proposedBand;
-    if (evaluation.requiresAdminRedConfirm) {
-      if (!isAdmin || !confirmRedBand) {
-        // Hold band at WATCH until admin explicitly confirms High risk red band
-        finalBand = 'WATCH';
-      }
+    if (evaluation.requiresAdminRedConfirm && (!isAdmin || !confirmRedBand)) {
+      finalBand = 'WATCH';
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.fpo.update({
-        where: { id: fpoId },
-        data: {
-          qualityBand: finalBand,
-          qualityScore: evaluation.score,
-          documentUnderReview: docs.some((d) => d.reviewStatus !== 'CONFIRMED'),
-        },
-      });
-      await tx.fpoQualityScore.create({
-        data: {
-          fpoId,
-          score: evaluation.score,
-          band: finalBand,
-          parts: evaluation as unknown as Prisma.InputJsonValue,
-          note: adminNote ?? (evaluation.requiresAdminRedConfirm && !confirmRedBand ? 'Awaiting admin confirmation before setting High risk' : 'Evaluated from 12-month lab & intake evidence'),
-          confirmedById: actor.id,
-        },
-      });
-      await this.activity.log(
-        { actorId: actor.id, entity: 'FPO', entityId: fpoId, action: 'UPDATED', summary: `FPO ${fpo.code} quality score ${evaluation.score}/100 → ${finalBand}` },
-        tx,
-      );
+    await tx.fpo.update({
+      where: { id: fpoId },
+      data: {
+        qualityBand: finalBand,
+        qualityScore: evaluation.score,
+        documentUnderReview: docs.some((d) => d.reviewStatus !== 'CONFIRMED'),
+      },
     });
-
-    return this.getFpoQuality(fpoId);
+    await tx.fpoQualityScore.create({
+      data: {
+        fpoId,
+        score: evaluation.score,
+        band: finalBand,
+        parts: evaluation as unknown as Prisma.InputJsonValue,
+        note:
+          adminNote ??
+          (evaluation.requiresAdminRedConfirm && !confirmRedBand
+            ? 'Awaiting admin confirmation before setting High risk'
+            : 'Evaluated from 12-month lab & intake evidence'),
+        confirmedById: actor.id,
+      },
+    });
+    await this.activity.log(
+      {
+        actorId: actor.id,
+        entity: 'FPO',
+        entityId: fpoId,
+        action: 'UPDATED',
+        summary: `FPO ${fpo.code} quality score ${evaluation.score}/100 → ${finalBand}`,
+      },
+      tx,
+    );
   }
 
   async getFpoQuality(fpoId: string): Promise<FpoQualitySummary> {
@@ -324,7 +413,12 @@ export class QualityService {
     const [docs, history] = await Promise.all([
       this.prisma.labDocument.findMany({
         where: { fpoId },
-        include: { fpo: { select: { name: true } }, lab: true, results: true, confirmedBy: { select: { id: true, name: true } } },
+        include: {
+          fpo: { select: { name: true } },
+          lab: true,
+          results: true,
+          confirmedBy: { select: { id: true, name: true } },
+        },
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.fpoQualityScore.findMany({
@@ -335,7 +429,11 @@ export class QualityService {
       }),
     ]);
 
-    const latestParts = (history[0]?.parts ?? {}) as { testedLotsCount12m?: number; criticalCount12m?: number; majorCount3m?: number };
+    const latestParts = (history[0]?.parts ?? {}) as {
+      testedLotsCount12m?: number;
+      criticalCount12m?: number;
+      majorCount3m?: number;
+    };
     return {
       fpoId,
       qualityBand: fpo.qualityBand,

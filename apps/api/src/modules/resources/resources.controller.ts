@@ -1,13 +1,30 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query, DefaultValuePipe } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
-import { ADMINS, Roles, WRITERS } from '../../common/decorators/roles.decorator';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
-import { ResourcesService } from './resources.service';
-import { AgmarknetService } from './agmarknet.service';
 import {
-  CreateMarketPriceDto, CreateProductDto, CreateResourceTypeDto, CreateStockMovementDto,
-  MarketPriceQueryDto, ResourceTypeQueryDto, StockMovementQueryDto, StoreTransferDto,
-  UpdateProductDto, UpdateResourceTypeDto,
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  DefaultValuePipe,
+} from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { ADMINS, Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
+import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
+import { ResourcesService } from './resources.service';
+import { AgmarknetService } from '../../integrations/agmarknet/agmarknet.service';
+import {
+  CreateMarketPriceDto,
+  CreateProductDto,
+  CreateResourceTypeDto,
+  CreateStockMovementDto,
+  MarketPriceQueryDto,
+  ResourceTypeQueryDto,
+  StockMovementQueryDto,
+  StoreTransferDto,
+  UpdateProductDto,
+  UpdateResourceTypeDto,
 } from './resources.dto';
 
 @ApiTags('resources')
@@ -50,7 +67,11 @@ export class ResourcesController {
 
   @Roles(...ADMINS)
   @Patch('types/:id')
-  updateType(@Param('id') id: string, @Body() dto: UpdateResourceTypeDto, @CurrentUser() user: AuthUser) {
+  updateType(
+    @Param('id') id: string,
+    @Body() dto: UpdateResourceTypeDto,
+    @CurrentUser() user: AuthUser,
+  ) {
     return this.resources.updateType(id, dto, user);
   }
 
@@ -94,7 +115,10 @@ export class ResourcesController {
   }
 
   @Get('types/:id/price-history')
-  priceHistory(@Param('id') id: string, @Query('days', new DefaultValuePipe(90), ParseIntPipe) days: number) {
+  priceHistory(
+    @Param('id') id: string,
+    @Query('days', new DefaultValuePipe(90), ParseIntPipe) days: number,
+  ) {
     return this.resources.priceHistory(id, Math.min(days, 365));
   }
 

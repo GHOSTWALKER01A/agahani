@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getLabReportByBatch } from '@/lib/api';
-import { BatchReportView } from '@/components/batch-report-view';
+import { getLabReportByBatch } from '@/core/api/public-api';
+import { BatchReportView } from '@/features/lab-reports/BatchReportView';
 
 export const revalidate = 1800;
 
@@ -14,16 +14,11 @@ export async function generateMetadata({
   return {
     title: `Batch ${batch} lab report`,
     description: `NABL lab report and field-to-pack dates for Agahani batch ${batch}.`,
-    // Section 6: individual batch pages carry noindex so search results don't fill with near-identical pages.
     robots: { index: false, follow: true },
   };
 }
 
-export default async function BatchReportPage({
-  params,
-}: {
-  params: Promise<{ batch: string }>;
-}) {
+export default async function BatchReportPage({ params }: { params: Promise<{ batch: string }> }) {
   const { batch } = await params;
   const report = await getLabReportByBatch(batch);
   if (!report) notFound();

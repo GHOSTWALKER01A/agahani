@@ -36,8 +36,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @agahani/api exec prisma validate
       - run: pnpm db:generate
-      - run: pnpm --filter @agahani/shared build
-      - run: pnpm --filter @agahani/shared test
-      - run: pnpm --filter @agahani/api test
+      - run: pnpm format:check
       - run: pnpm typecheck
+      - run: pnpm test
       - run: pnpm build

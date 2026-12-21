@@ -2,12 +2,18 @@ import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import type { Response } from 'express';
 import type { SessionUser } from '@agahani/shared';
 import type { User } from '@prisma/client';
-import { PrismaService } from '../../prisma/prisma.service';
+import { PrismaService } from '../../core/database/prisma.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
 import type { RequestOtpDto, VerifyOtpDto } from './auth.dto';
 
-export const toSessionUser = (u: User): SessionUser => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role });
+export const toSessionUser = (u: User): SessionUser => ({
+  id: u.id,
+  name: u.name,
+  email: u.email,
+  phone: u.phone,
+  role: u.role,
+});
 
 @Injectable()
 export class AuthService {
@@ -21,7 +27,10 @@ export class AuthService {
 
   private findUser(channel: 'EMAIL' | 'SMS', identifier: string) {
     return this.prisma.user.findFirst({
-      where: { isActive: true, ...(channel === 'EMAIL' ? { email: identifier } : { phone: identifier }) },
+      where: {
+        isActive: true,
+        ...(channel === 'EMAIL' ? { email: identifier } : { phone: identifier }),
+      },
     });
   }
 
@@ -37,7 +46,10 @@ export class AuthService {
       this.logger.warn(`OTP requested for unknown ${dto.channel.toLowerCase()} identifier`);
     }
     return {
-      message: dto.channel === 'EMAIL' ? 'If this email belongs to a team member, a code is on its way.' : 'If this number belongs to a team member, a code is on its way.',
+      message:
+        dto.channel === 'EMAIL'
+          ? 'If this email belongs to a team member, a code is on its way.'
+          : 'If this number belongs to a team member, a code is on its way.',
     };
   }
 
@@ -45,12 +57,19 @@ export class AuthService {
     const user = await this.findUser(dto.channel, dto.identifier);
     if (!user) throw new UnauthorizedException('That code is not right');
     await this.otp.verify(dto.channel, dto.identifier, dto.code);
-    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
     await this.tokens.issue(updated, res, client);
     return { user: toSessionUser(updated) };
   }
 
-  async refresh(refresh: string | undefined, res: Response, client: { ip?: string; userAgent?: string }) {
+  async refresh(
+    refresh: string | undefined,
+    res: Response,
+    client: { ip?: string; userAgent?: string },
+  ) {
     const user = await this.tokens.rotate(refresh, res, client);
     return { user: toSessionUser(user) };
   }

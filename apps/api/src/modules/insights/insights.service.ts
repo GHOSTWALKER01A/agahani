@@ -2,23 +2,23 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
 import {
-  DEFAULT_EXPANSION_WEIGHTS,
-  DEFAULT_LOYALTY_WEIGHTS,
+  ExpansionWeightMapJsonSchema,
+  ExpansionWeightsConfigSchema,
+  LoyaltyScorePartsJsonSchema,
+  LoyaltyWeightsConfigSchema,
   computeFarmerInsights,
   scoreWhereNextPlaces,
   type ExpansionPlaceMetrics,
-  type ExpansionWeightsConfig,
   type FarmerInsightsResult,
-  type LoyaltyWeightsConfig,
   type SegmentSummaryResponse,
   type WhereNextResponse,
 } from '@agahani/shared';
-import { PrismaService } from '../../prisma/prisma.service';
-import { withAdvisoryLock } from '../../common/utils/advisory-lock';
-import { parseCsvRows } from '../../common/utils/csv';
+import { PrismaService } from '../../core/database/prisma.service';
+import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { parseCsvRows } from '../../core/utils/csv';
 import { ActivityService } from '../activity/activity.service';
-import { AiService } from '../ai/ai.service';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { AiService } from '../../integrations/anthropic/ai.service';
+import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
 import type {
   AskInsightsDto,
   ImportAreaIndicatorsDto,
@@ -36,7 +36,10 @@ export class InsightsService {
     private readonly ai: AiService,
   ) {}
 
-  async computeAndGetFarmerInsights(farmerId: string, forceRecompute = false): Promise<FarmerInsightsResult> {
+  async computeAndGetFarmerInsights(
+    farmerId: string,
+    forceRecompute = false,
+  ): Promise<FarmerInsightsResult> {
     const farmer = await this.prisma.farmer.findFirst({
       where: { id: farmerId, deletedAt: null },
       include: {
@@ -52,7 +55,11 @@ export class InsightsService {
     if (!farmer) throw new NotFoundException('Farmer not found');
 
     const latestScore = farmer.scores[0];
-    if (!forceRecompute && latestScore && Date.now() - latestScore.computedOn.getTime() < 12 * 3_600_000) {
+    if (
+      !forceRecompute &&
+      latestScore &&
+      Date.now() - latestScore.computedOn.getTime() < 12 * 3_600_000
+    ) {
       const est = await this.prisma.productionEstimate.findMany({ where: { farmerId } });
       return {
         farmerId,
@@ -62,7 +69,7 @@ export class InsightsService {
         loyaltyScore: latestScore.loyaltyScore,
         segment: latestScore.segment,
         lowConfidence: latestScore.lowConfidence,
-        parts: (Array.isArray(latestScore.parts) ? latestScore.parts : []) as unknown as FarmerInsightsResult['parts'],
+        parts: LoyaltyScorePartsJsonSchema.parse(latestScore.parts),
         explanation: latestScore.explanation,
         nextStep: latestScore.nextStep,
         aiDrafted: latestScore.aiDrafted,
@@ -80,15 +87,24 @@ export class InsightsService {
       };
     }
 
-    const settings = await this.prisma.dashboardSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
-    const weights = (settings?.loyaltyWeights ?? DEFAULT_LOYALTY_WEIGHTS) as unknown as LoyaltyWeightsConfig;
+    const settings = await this.prisma.dashboardSettings
+      .findUnique({ where: { id: 'default' } })
+      .catch(() => null);
+    const weights = LoyaltyWeightsConfigSchema.parse(settings?.loyaltyWeights);
 
     const mappedAreaTotal = farmer.parcels.reduce((s, p) => s + Number(p.areaAcres), 0);
     const totalFarmArea = mappedAreaTotal > 0 ? mappedAreaTotal : Number(farmer.totalLandAcres);
-    const estimatedSurplusQtl = farmer.crops.reduce((s, c) => s + Number(c.marketableSurplusQuintal ?? 0), 0);
+    const estimatedSurplusQtl = farmer.crops.reduce(
+      (s, c) => s + Number(c.marketableSurplusQuintal ?? 0),
+      0,
+    );
     const soldLastTwoKg = farmer.procurementLots.reduce((s, l) => s + Number(l.netWeightKg), 0);
-    const distinctSeasons = new Set(farmer.procurementLots.map((l) => l.createdAt.toISOString().slice(0, 7)));
-    const passedLots = farmer.procurementLots.filter((l) => Number(l.moisturePct) <= 14 && Number(l.foreignMatterPct) <= 2).length;
+    const distinctSeasons = new Set(
+      farmer.procurementLots.map((l) => l.createdAt.toISOString().slice(0, 7)),
+    );
+    const passedLots = farmer.procurementLots.filter(
+      (l) => Number(l.moisturePct) <= 14 && Number(l.foreignMatterPct) <= 2,
+    ).length;
     const repaidCount = farmer.assistance.filter((a) => a.repaymentStatus === 'REPAID').length;
     const overdueCredit = farmer.assistance.some((a) => a.repaymentStatus === 'OVERDUE');
 
@@ -99,26 +115,37 @@ export class InsightsService {
         totalLandAcres: Number(farmer.totalLandAcres),
         irrigatedLandAcres: farmer.irrigatedLandAcres ? Number(farmer.irrigatedLandAcres) : null,
         ownsTractor: farmer.ownsTractor,
-        hasOutstandingLoan: farmer.hasOutstandingLoan || farmer.assistance.some((a) => a.repaymentStatus !== 'REPAID'),
+        hasOutstandingLoan:
+          farmer.hasOutstandingLoan ||
+          farmer.assistance.some((a) => a.repaymentStatus !== 'REPAID'),
         schemesCount: farmer.schemes.length,
         incomeBand: farmer.annualFarmIncomeBand,
         soldLastTwoSeasonsKg: soldLastTwoKg,
         estimatedMarketableSurplusKg: estimatedSurplusQtl * 100,
         seasonsSuppliedCount: Math.min(4, distinctSeasons.size),
         seasonsGrownTargetCropCount: Math.max(1, farmer.crops.length),
-        inactiveSeasonsCount: farmer.procurementLots.length === 0 ? 0 : Math.floor((Date.now() - farmer.procurementLots[0]!.createdAt.getTime()) / (180 * 86_400_000)),
+        inactiveSeasonsCount:
+          farmer.procurementLots.length === 0
+            ? 0
+            : Math.floor(
+                (Date.now() - farmer.procurementLots[0]!.createdAt.getTime()) / (180 * 86_400_000),
+              ),
         committedKg: 0,
         deliveredAgainstCommitmentKg: 0,
         totalLotsCount: farmer.procurementLots.length,
         passedIntakeLotsCount: passedLots,
         tookCredit: farmer.assistance.length > 0,
-        repaymentsOnTimeRatio: farmer.assistance.length > 0 ? repaidCount / farmer.assistance.length : null,
+        repaymentsOnTimeRatio:
+          farmer.assistance.length > 0 ? repaidCount / farmer.assistance.length : null,
         engagementEventsCount: farmer.broadcastItems.length + farmer.inboundMessages.length,
       },
       weights,
     );
 
-    const supplyPct = estimatedSurplusQtl > 0 ? Math.min(100, Math.round((soldLastTwoKg / (estimatedSurplusQtl * 100)) * 100)) : null;
+    const supplyPct =
+      estimatedSurplusQtl > 0
+        ? Math.min(100, Math.round((soldLastTwoKg / (estimatedSurplusQtl * 100)) * 100))
+        : null;
     const aiText = await this.ai.explainFarmerScore({
       farmerCode: farmer.code,
       segment: computed.segment,
@@ -130,22 +157,32 @@ export class InsightsService {
     });
 
     const districtYields = await this.prisma.districtYield.findMany({
-      where: { stateCode: farmer.stateCode, district: { equals: farmer.district, mode: 'insensitive' } },
+      where: {
+        stateCode: farmer.stateCode,
+        district: { equals: farmer.district, mode: 'insensitive' },
+      },
     });
 
     const estimates: FarmerInsightsResult['estimates'] = farmer.crops.map((c) => {
-      const areaAcres = mappedAreaTotal > 0 ? Math.min(Number(c.areaAcres), mappedAreaTotal) : Number(c.areaAcres);
+      const areaAcres =
+        mappedAreaTotal > 0 ? Math.min(Number(c.areaAcres), mappedAreaTotal) : Number(c.areaAcres);
       const areaSource: 'MAPPED' | 'DECLARED' = mappedAreaTotal > 0 ? 'MAPPED' : 'DECLARED';
-      const distAvg = districtYields.find((dy) => dy.cropName.toLowerCase() === c.cropName.toLowerCase());
+      const distAvg = districtYields.find(
+        (dy) => dy.cropName.toLowerCase() === c.cropName.toLowerCase(),
+      );
       const fallbackYield = distAvg ? Number(distAvg.avgYieldQtlPerAcre) : 7.5;
       const recordedYieldQtl = c.lastSeasonYieldQuintal ? Number(c.lastSeasonYieldQuintal) : null;
-      const yieldPerAcre = recordedYieldQtl !== null && areaAcres > 0 ? recordedYieldQtl / areaAcres : fallbackYield;
+      const yieldPerAcre =
+        recordedYieldQtl !== null && areaAcres > 0 ? recordedYieldQtl / areaAcres : fallbackYield;
       const expectedProd = areaAcres * yieldPerAcre;
       const surplus = Number(c.marketableSurplusQuintal ?? expectedProd * 0.7);
       const flags: string[] = [];
-      if (yieldPerAcre > fallbackYield * 3) flags.push('Recorded yield exceeds 3x district benchmark');
-      if (surplus > expectedProd * 1.05) flags.push('Declared surplus exceeds expected total production');
-      if (Number(c.areaAcres) > totalFarmArea * 1.05) flags.push('Crop area exceeds total farm landholding');
+      if (yieldPerAcre > fallbackYield * 3)
+        flags.push('Recorded yield exceeds 3x district benchmark');
+      if (surplus > expectedProd * 1.05)
+        flags.push('Declared surplus exceeds expected total production');
+      if (Number(c.areaAcres) > totalFarmArea * 1.05)
+        flags.push('Crop area exceeds total farm landholding');
 
       return {
         cropName: c.cropName,
@@ -192,7 +229,11 @@ export class InsightsService {
       }
       await tx.farmer.update({
         where: { id: farmerId },
-        data: { loyaltySegment: computed.segment, loyaltyScore: computed.loyaltyScore, supportNeed: computed.supportNeed },
+        data: {
+          loyaltySegment: computed.segment,
+          loyaltyScore: computed.loyaltyScore,
+          supportNeed: computed.supportNeed,
+        },
       });
     });
 
@@ -216,21 +257,30 @@ export class InsightsService {
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async runNightlyScoringCron() {
     await withAdvisoryLock(this.prisma, 'insights:nightly_scores', this.logger, async () => {
-      const farmers = await this.prisma.farmer.findMany({
-        where: { deletedAt: null },
-        select: { id: true },
-        take: 250,
-      });
-      for (const f of farmers) {
-        await this.computeAndGetFarmerInsights(f.id, true).catch(() => undefined);
+      let cursor: string | undefined;
+      while (true) {
+        const batch = await this.prisma.farmer.findMany({
+          where: { deletedAt: null },
+          select: { id: true },
+          orderBy: { id: 'asc' },
+          take: 100,
+          ...(cursor && { skip: 1, cursor: { id: cursor } }),
+        });
+        if (!batch.length) break;
+        for (const f of batch) {
+          await this.computeAndGetFarmerInsights(f.id, true).catch(() => undefined);
+        }
+        cursor = batch[batch.length - 1]!.id;
+        if (batch.length < 100) break;
       }
     });
   }
 
   async getSegmentSummary(): Promise<SegmentSummaryResponse> {
-    const farmers = await this.prisma.farmer.findMany({
+    const grouped = await this.prisma.farmer.groupBy({
+      by: ['district', 'loyaltySegment'],
       where: { deletedAt: null },
-      select: { district: true, loyaltySegment: true },
+      _count: { _all: true },
     });
     const segCounts = new Map<SegmentSummaryResponse['bySegment'][number]['segment'], number>([
       ['CHAMPION', 0],
@@ -242,18 +292,27 @@ export class InsightsService {
     ]);
     const distMap = new Map<string, SegmentSummaryResponse['byDistrict'][number]>();
 
-    for (const f of farmers) {
-      segCounts.set(f.loyaltySegment, (segCounts.get(f.loyaltySegment) ?? 0) + 1);
-      if (!distMap.has(f.district)) {
-        distMap.set(f.district, { district: f.district, champion: 0, rising: 0, atRisk: 0, occasional: 0, newCount: 0, dormant: 0 });
+    for (const rowGroup of grouped) {
+      const count = rowGroup._count._all;
+      segCounts.set(rowGroup.loyaltySegment, (segCounts.get(rowGroup.loyaltySegment) ?? 0) + count);
+      if (!distMap.has(rowGroup.district)) {
+        distMap.set(rowGroup.district, {
+          district: rowGroup.district,
+          champion: 0,
+          rising: 0,
+          atRisk: 0,
+          occasional: 0,
+          newCount: 0,
+          dormant: 0,
+        });
       }
-      const row = distMap.get(f.district)!;
-      if (f.loyaltySegment === 'CHAMPION') row.champion++;
-      else if (f.loyaltySegment === 'RISING') row.rising++;
-      else if (f.loyaltySegment === 'AT_RISK') row.atRisk++;
-      else if (f.loyaltySegment === 'OCCASIONAL') row.occasional++;
-      else if (f.loyaltySegment === 'NEW') row.newCount++;
-      else row.dormant++;
+      const row = distMap.get(rowGroup.district)!;
+      if (rowGroup.loyaltySegment === 'CHAMPION') row.champion += count;
+      else if (rowGroup.loyaltySegment === 'RISING') row.rising += count;
+      else if (rowGroup.loyaltySegment === 'AT_RISK') row.atRisk += count;
+      else if (rowGroup.loyaltySegment === 'OCCASIONAL') row.occasional += count;
+      else if (rowGroup.loyaltySegment === 'NEW') row.newCount += count;
+      else row.dormant += count;
     }
 
     const atRiskTotal = segCounts.get('AT_RISK') ?? 0;
@@ -273,19 +332,25 @@ export class InsightsService {
     };
   }
 
-  async whereNext(q: WhereNextQueryDto, customWeights?: Record<string, number>): Promise<WhereNextResponse> {
+  async whereNext(
+    q: WhereNextQueryDto,
+    customWeights?: Record<string, number>,
+  ): Promise<WhereNextResponse> {
     const areaType = q.mode === 'SELL' ? 'PINCODE' : 'BLOCK';
     const [rows, settings, scenarios] = await Promise.all([
       this.prisma.areaIndicator.findMany({ where: { areaType } }),
       this.prisma.dashboardSettings.findUnique({ where: { id: 'default' } }).catch(() => null),
-      this.prisma.expansionScenario.findMany({ where: { mode: q.mode }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.expansionScenario.findMany({
+        where: { mode: q.mode },
+        orderBy: { createdAt: 'desc' },
+      }),
     ]);
 
-    const expWeights = (settings?.expansionWeights ?? DEFAULT_EXPANSION_WEIGHTS) as unknown as ExpansionWeightsConfig;
+    const expWeights = ExpansionWeightsConfigSchema.parse(settings?.expansionWeights);
     const scenario = q.scenarioId ? scenarios.find((s) => s.id === q.scenarioId) : undefined;
     const weights: Record<string, number> =
       customWeights ??
-      (scenario?.weights as Record<string, number> | undefined) ??
+      (scenario ? ExpansionWeightMapJsonSchema.parse(scenario.weights) : undefined) ??
       (q.mode === 'SELL' ? expWeights.sell : expWeights.source);
 
     const grouped = new Map<string, ExpansionPlaceMetrics>();
@@ -316,16 +381,27 @@ export class InsightsService {
         id: s.id,
         name: s.name,
         mode: s.mode,
-        weights: s.weights as Record<string, number>,
+        weights: ExpansionWeightMapJsonSchema.parse(s.weights),
       })),
     };
   }
 
   async saveScenario(dto: SaveExpansionScenarioDto, actor: AuthUser) {
     const created = await this.prisma.expansionScenario.create({
-      data: { name: dto.name, mode: dto.mode, weights: dto.weights as Prisma.InputJsonValue, createdById: actor.id },
+      data: {
+        name: dto.name,
+        mode: dto.mode,
+        weights: dto.weights as Prisma.InputJsonValue,
+        createdById: actor.id,
+      },
     });
-    await this.activity.log({ actorId: actor.id, entity: 'STORE', entityId: created.id, action: 'CREATED', summary: `Saved Where Next scenario "${dto.name}"` });
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'STORE',
+      entityId: created.id,
+      action: 'CREATED',
+      summary: `Saved Where Next scenario "${dto.name}"`,
+    });
     return created;
   }
 
@@ -347,7 +423,13 @@ export class InsightsService {
       const v = r.values;
       if (!v.areaCode || !v.areaName || !v.indicator || !Number.isFinite(Number(v.value))) continue;
       await this.prisma.areaIndicator.upsert({
-        where: { areaType_areaCode_indicator: { areaType: dto.areaType, areaCode: v.areaCode, indicator: v.indicator } },
+        where: {
+          areaType_areaCode_indicator: {
+            areaType: dto.areaType,
+            areaCode: v.areaCode,
+            indicator: v.indicator,
+          },
+        },
         create: {
           areaType: dto.areaType,
           areaCode: v.areaCode,
@@ -370,7 +452,13 @@ export class InsightsService {
       });
       saved++;
     }
-    await this.activity.log({ actorId: actor.id, entity: 'STORE', entityId: actor.id, action: 'UPDATED', summary: `Imported ${saved} ${dto.areaType} expansion indicator(s)` });
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'STORE',
+      entityId: actor.id,
+      action: 'UPDATED',
+      summary: `Imported ${saved} ${dto.areaType} expansion indicator(s)`,
+    });
     return { saved };
   }
 }

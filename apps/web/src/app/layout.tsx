@@ -1,8 +1,12 @@
 import type { Metadata, Viewport } from 'next';
+import { cookies } from 'next/headers';
 import { Mukta, Rozha_One } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { SiteProvider } from '@/components/site-provider';
-import { SiteFooter, SiteHeader } from '@/components/site-shell';
+import { SiteProvider } from '@/core/api/site-provider';
+import { LOCALE_COOKIE_KEY } from '@/core/config/site';
+import type { Locale } from '@/core/i18n/locale-provider';
+import { SiteFooter } from '@/shared/components/SiteFooter';
+import { SiteHeader } from '@/shared/components/SiteHeader';
 import './globals.css';
 
 const mukta = Mukta({
@@ -39,11 +43,17 @@ export const viewport: Viewport = {
   themeColor: '#1F2E5A',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const cookieStore = await cookies();
+  const initialLocale: Locale = cookieStore.get(LOCALE_COOKIE_KEY)?.value === 'hi' ? 'hi' : 'en';
+
   return (
-    <html lang="en-IN" className={`${mukta.variable} ${rozha.variable}`}>
+    <html
+      lang={initialLocale === 'hi' ? 'hi-IN' : 'en-IN'}
+      className={`${mukta.variable} ${rozha.variable}`}
+    >
       <body className="flex min-h-screen flex-col bg-paper-50 text-ink-900">
-        <SiteProvider>
+        <SiteProvider initialLocale={initialLocale}>
           <SiteHeader />
           <div id="main-content" className="flex-1">
             {children}

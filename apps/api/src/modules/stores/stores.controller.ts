@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ADMINS, Roles } from '../../common/decorators/roles.decorator';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { ADMINS, Roles } from '../../core/security/decorators/roles.decorator';
+import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { StoresService } from './stores.service';
 import { CreateStoreDto, StoreQueryDto, UpdateStoreDto } from './stores.dto';
 

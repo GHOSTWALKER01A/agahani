@@ -1,27 +1,19 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
-import { ApiError } from '@/lib/api';
+import { makeDashboardQueryClient } from '@/core/api/query-client';
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 30_000,
-            refetchOnWindowFocus: false,
-            retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
-          },
-        },
-      }),
-  );
+  const [client] = useState(() => makeDashboardQueryClient());
   return (
     <QueryClientProvider client={client}>
       {children}
-      <Toaster position="top-right" toastOptions={{ style: { fontFamily: 'var(--font-mukta)', fontSize: 15 } }} />
+      <Toaster
+        position="top-right"
+        toastOptions={{ style: { fontFamily: 'var(--font-mukta)', fontSize: 15 } }}
+      />
     </QueryClientProvider>
   );
 }

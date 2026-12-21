@@ -1,10 +1,35 @@
 import { z } from 'zod';
-import { FPO_LEGAL_FORMS, FPO_PROMOTION_SCHEMES, FPO_QUALITY_BANDS, PARTNERSHIP_STATUSES } from '../enums';
 import {
-  PaginationQuerySchema, booleanish, indianMobile, optionalBankAccount, optionalCin, optionalDate,
-  optionalEmail, optionalEnum, optionalFssai, optionalGstin, optionalId, optionalIfsc,
-  optionalIndianMobile, optionalLatitude, optionalLongitude, optionalNumber, optionalPan,
-  optionalPincode, optionalStateCode, optionalText, requiredNumber, requiredText, stateCode, stringList,
+  FPO_LEGAL_FORMS,
+  FPO_PROMOTION_SCHEMES,
+  FPO_QUALITY_BANDS,
+  PARTNERSHIP_STATUSES,
+} from '../enums';
+import {
+  PaginationQuerySchema,
+  booleanish,
+  indianMobile,
+  optionalBankAccount,
+  optionalCin,
+  optionalDate,
+  optionalEmail,
+  optionalEnum,
+  optionalFssai,
+  optionalGstin,
+  optionalId,
+  optionalIfsc,
+  optionalIndianMobile,
+  optionalLatitude,
+  optionalLongitude,
+  optionalNumber,
+  optionalPan,
+  optionalPincode,
+  optionalStateCode,
+  optionalText,
+  requiredNumber,
+  requiredText,
+  stateCode,
+  stringList,
 } from './common';
 
 export const FpoBaseSchema = z.object({
@@ -52,7 +77,10 @@ export const FpoBaseSchema = z.object({
   lastFyTurnoverInr: optionalNumber({ min: 0 }),
 
   // 5. Commodities & infrastructure
-  primaryCommodities: z.array(z.string().trim().min(1).max(60)).min(1, 'Add at least one commodity').max(20),
+  primaryCommodities: z
+    .array(z.string().trim().min(1).max(60))
+    .min(1, 'Add at least one commodity')
+    .max(20),
   resourceTypeIds: z.array(z.string().min(1).max(40)).max(50).default([]),
   annualSupplyCapacityQuintal: optionalNumber({ min: 0, max: 10_000_000 }),
   hasWarehouse: z.boolean().default(false),
@@ -84,32 +112,75 @@ function fpoRules(d: FpoShape, ctx: z.RefinementCtx) {
   const members = d.totalMembers;
   if (members !== undefined) {
     if (d.womenMembers !== undefined && d.womenMembers > members) {
-      ctx.addIssue({ code: 'custom', path: ['womenMembers'], message: 'Cannot exceed total members' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['womenMembers'],
+        message: 'Cannot exceed total members',
+      });
     }
     if (d.smallMarginalMembers !== undefined && d.smallMarginalMembers > members) {
-      ctx.addIssue({ code: 'custom', path: ['smallMarginalMembers'], message: 'Cannot exceed total members' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['smallMarginalMembers'],
+        message: 'Cannot exceed total members',
+      });
     }
   }
-  if (d.boardSize !== undefined && d.womenDirectors !== undefined && d.womenDirectors > d.boardSize) {
+  if (
+    d.boardSize !== undefined &&
+    d.womenDirectors !== undefined &&
+    d.womenDirectors > d.boardSize
+  ) {
     ctx.addIssue({ code: 'custom', path: ['womenDirectors'], message: 'Cannot exceed board size' });
   }
-  if (d.authorisedCapitalInr !== undefined && d.paidUpCapitalInr !== undefined && d.paidUpCapitalInr > d.authorisedCapitalInr) {
-    ctx.addIssue({ code: 'custom', path: ['paidUpCapitalInr'], message: 'Paid-up capital cannot exceed authorised capital' });
+  if (
+    d.authorisedCapitalInr !== undefined &&
+    d.paidUpCapitalInr !== undefined &&
+    d.paidUpCapitalInr > d.authorisedCapitalInr
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['paidUpCapitalInr'],
+      message: 'Paid-up capital cannot exceed authorised capital',
+    });
   }
-  if ((d.partnershipStatus === 'MOU_SIGNED' || d.partnershipStatus === 'ACTIVE') && !d.mouSignedOn) {
-    ctx.addIssue({ code: 'custom', path: ['mouSignedOn'], message: 'Add the MoU date for signed or active partners' });
+  if (
+    (d.partnershipStatus === 'MOU_SIGNED' || d.partnershipStatus === 'ACTIVE') &&
+    !d.mouSignedOn
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['mouSignedOn'],
+      message: 'Add the MoU date for signed or active partners',
+    });
   }
   if (d.mouSignedOn && d.mouValidTill && d.mouValidTill <= d.mouSignedOn) {
-    ctx.addIssue({ code: 'custom', path: ['mouValidTill'], message: 'Must be after the signing date' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['mouValidTill'],
+      message: 'Must be after the signing date',
+    });
   }
   if (d.giAuthorisedUser && !d.giRegistrationNo) {
-    ctx.addIssue({ code: 'custom', path: ['giRegistrationNo'], message: 'Required for GI authorised users' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['giRegistrationNo'],
+      message: 'Required for GI authorised users',
+    });
   }
   if (d.hasWarehouse === false && d.warehouseCapacityMt) {
-    ctx.addIssue({ code: 'custom', path: ['hasWarehouse'], message: 'Tick “has warehouse” or clear the capacity' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['hasWarehouse'],
+      message: 'Tick “has warehouse” or clear the capacity',
+    });
   }
   if ((d.latitude === undefined) !== (d.longitude === undefined)) {
-    ctx.addIssue({ code: 'custom', path: ['longitude'], message: 'Enter both latitude and longitude, or neither' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['longitude'],
+      message: 'Enter both latitude and longitude, or neither',
+    });
   }
 }
 
@@ -118,15 +189,48 @@ export type CreateFpoInput = z.input<typeof CreateFpoSchema>;
 export type CreateFpoData = z.output<typeof CreateFpoSchema>;
 
 export const FPO_CLEARABLE_FIELDS = [
-  'shortName', 'registrationNumber', 'cin', 'registrationDate', 'pan', 'gstin', 'fssaiLicenseNo', 'promotionScheme',
-  'promotingInstitution', 'addressLine', 'villageOrTown', 'pincode', 'latitude', 'longitude', 'villagesCovered', 'ceoName',
-  'ceoPhone', 'contactEmail', 'boardSize', 'womenDirectors', 'womenMembers', 'smallMarginalMembers', 'authorisedCapitalInr',
-  'paidUpCapitalInr', 'lastFyTurnoverInr', 'annualSupplyCapacityQuintal', 'warehouseCapacityMt', 'processingDetails',
-  'bankName', 'bankIfsc', 'giRegistrationNo', 'mouSignedOn', 'mouValidTill', 'relationshipManagerId', 'qualityRating', 'notes',
+  'shortName',
+  'registrationNumber',
+  'cin',
+  'registrationDate',
+  'pan',
+  'gstin',
+  'fssaiLicenseNo',
+  'promotionScheme',
+  'promotingInstitution',
+  'addressLine',
+  'villageOrTown',
+  'pincode',
+  'latitude',
+  'longitude',
+  'villagesCovered',
+  'ceoName',
+  'ceoPhone',
+  'contactEmail',
+  'boardSize',
+  'womenDirectors',
+  'womenMembers',
+  'smallMarginalMembers',
+  'authorisedCapitalInr',
+  'paidUpCapitalInr',
+  'lastFyTurnoverInr',
+  'annualSupplyCapacityQuintal',
+  'warehouseCapacityMt',
+  'processingDetails',
+  'bankName',
+  'bankIfsc',
+  'giRegistrationNo',
+  'mouSignedOn',
+  'mouValidTill',
+  'relationshipManagerId',
+  'qualityRating',
+  'notes',
 ] as const;
 
 export const UpdateFpoSchema = FpoBaseSchema.partial()
-  .extend({ clearFields: z.array(z.enum(FPO_CLEARABLE_FIELDS)).max(FPO_CLEARABLE_FIELDS.length).default([]) })
+  .extend({
+    clearFields: z.array(z.enum(FPO_CLEARABLE_FIELDS)).max(FPO_CLEARABLE_FIELDS.length).default([]),
+  })
   .superRefine(fpoRules);
 export type UpdateFpoInput = z.input<typeof UpdateFpoSchema>;
 export type UpdateFpoData = z.output<typeof UpdateFpoSchema>;
@@ -147,36 +251,99 @@ export const FPO_FORM_STEPS = [
     id: 'identity',
     title: 'Identity & registration',
     description: 'Legal form, registration numbers and promoting scheme.',
-    fields: ['name', 'shortName', 'legalForm', 'registrationNumber', 'cin', 'registrationDate', 'pan', 'gstin', 'fssaiLicenseNo', 'eNamRegistered', 'promotionScheme', 'promotingInstitution'],
+    fields: [
+      'name',
+      'shortName',
+      'legalForm',
+      'registrationNumber',
+      'cin',
+      'registrationDate',
+      'pan',
+      'gstin',
+      'fssaiLicenseNo',
+      'eNamRegistered',
+      'promotionScheme',
+      'promotingInstitution',
+    ],
   },
   {
     id: 'coverage',
     title: 'Office & coverage',
     description: 'Registered office, GPS point and catchment.',
-    fields: ['addressLine', 'villageOrTown', 'block', 'district', 'stateCode', 'pincode', 'latitude', 'longitude', 'villagesCovered', 'operationalDistricts'],
+    fields: [
+      'addressLine',
+      'villageOrTown',
+      'block',
+      'district',
+      'stateCode',
+      'pincode',
+      'latitude',
+      'longitude',
+      'villagesCovered',
+      'operationalDistricts',
+    ],
   },
   {
     id: 'leadership',
     title: 'Leadership & contacts',
     description: 'Chairperson, CEO and board composition.',
-    fields: ['chairpersonName', 'chairpersonPhone', 'ceoName', 'ceoPhone', 'contactEmail', 'boardSize', 'womenDirectors'],
+    fields: [
+      'chairpersonName',
+      'chairpersonPhone',
+      'ceoName',
+      'ceoPhone',
+      'contactEmail',
+      'boardSize',
+      'womenDirectors',
+    ],
   },
   {
     id: 'members',
     title: 'Members & capital',
     description: 'Shareholder base and financial size.',
-    fields: ['totalMembers', 'womenMembers', 'smallMarginalMembers', 'authorisedCapitalInr', 'paidUpCapitalInr', 'lastFyTurnoverInr'],
+    fields: [
+      'totalMembers',
+      'womenMembers',
+      'smallMarginalMembers',
+      'authorisedCapitalInr',
+      'paidUpCapitalInr',
+      'lastFyTurnoverInr',
+    ],
   },
   {
     id: 'supply',
     title: 'Commodities & infrastructure',
     description: 'What they can supply to Agahani and the assets they run.',
-    fields: ['primaryCommodities', 'resourceTypeIds', 'annualSupplyCapacityQuintal', 'hasWarehouse', 'warehouseCapacityMt', 'hasProcessingUnit', 'processingDetails', 'hasGradingSorting', 'hasColdStorage', 'hasCustomHiringCentre', 'hasTransport'],
+    fields: [
+      'primaryCommodities',
+      'resourceTypeIds',
+      'annualSupplyCapacityQuintal',
+      'hasWarehouse',
+      'warehouseCapacityMt',
+      'hasProcessingUnit',
+      'processingDetails',
+      'hasGradingSorting',
+      'hasColdStorage',
+      'hasCustomHiringCentre',
+      'hasTransport',
+    ],
   },
   {
     id: 'partnership',
     title: 'Bank, GI & partnership',
     description: 'Payments, GI authorisation and where the partnership stands.',
-    fields: ['bankName', 'bankIfsc', 'bankAccountNumber', 'giAuthorisedUser', 'giRegistrationNo', 'partnershipStatus', 'mouSignedOn', 'mouValidTill', 'relationshipManagerId', 'qualityRating', 'notes'],
+    fields: [
+      'bankName',
+      'bankIfsc',
+      'bankAccountNumber',
+      'giAuthorisedUser',
+      'giRegistrationNo',
+      'partnershipStatus',
+      'mouSignedOn',
+      'mouValidTill',
+      'relationshipManagerId',
+      'qualityRating',
+      'notes',
+    ],
   },
 ] as const;

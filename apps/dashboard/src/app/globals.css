@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /*
  * Agahani palette — drawn from Mithila (Madhubani) pigments:
@@ -32,9 +32,12 @@
   --color-sindoor-50: #fcefed;
   --color-sindoor-100: #f8dad5;
   --color-sindoor-200: #efb3a9;
+  --color-sindoor-300: #e5887a;
   --color-sindoor-500: #d9452f;
   --color-sindoor-600: #c2321e;
   --color-sindoor-700: #9c2716;
+  --color-sindoor-800: #7f1e10;
+  --color-sindoor-900: #63170c;
 
   --color-dhaan-50: #eef5ef;
   --color-dhaan-100: #d8e9da;
@@ -42,6 +45,12 @@
   --color-dhaan-500: #3c8048;
   --color-dhaan-600: #2f6b3a;
   --color-dhaan-700: #24542d;
+  --color-dhaan-800: #1b4222;
+  --color-dhaan-900: #14331a;
+  --color-dhaan-950: #0c2110;
+
+  --color-paper: #fbfbf8;
+  --color-paper-50: #f8f6f1;
 
   --color-ink-50: #f7f6f4;
   --color-ink-100: #efede9;

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ADMINS, Roles, WRITERS } from '../../common/decorators/roles.decorator';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { ADMINS, Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
+import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { FposService } from './fpos.service';
 import { BulkFpoImportDto, CreateFpoDto, FpoQueryDto, UpdateFpoDto } from './fpos.dto';
 

@@ -1,11 +1,24 @@
 import { z } from 'zod';
 import {
-  PRIORITIES, REQUEST_CATEGORIES, REQUEST_CHANNELS, REQUEST_KINDS, REQUEST_STATUSES, UNITS,
+  PRIORITIES,
+  REQUEST_CATEGORIES,
+  REQUEST_CHANNELS,
+  REQUEST_KINDS,
+  REQUEST_STATUSES,
+  UNITS,
 } from '../enums';
 import { STATUSES_REQUIRING_NOTE } from '../constants/rules';
 import {
-  PaginationQuerySchema, booleanish, optionalDate, optionalEnum, optionalId, optionalNumber,
-  optionalStateCode, optionalText, requiredText, urlList,
+  PaginationQuerySchema,
+  booleanish,
+  optionalDate,
+  optionalEnum,
+  optionalId,
+  optionalNumber,
+  optionalStateCode,
+  optionalText,
+  requiredText,
+  urlList,
 } from './common';
 
 export const RequestBaseSchema = z.object({
@@ -28,7 +41,11 @@ export const RequestBaseSchema = z.object({
 
 export const CreateRequestSchema = RequestBaseSchema.superRefine((d, ctx) => {
   if (!d.farmerId && !d.fpoId) {
-    ctx.addIssue({ code: 'custom', path: ['farmerId'], message: 'Choose the farmer or FPO raising this request' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['farmerId'],
+      message: 'Choose the farmer or FPO raising this request',
+    });
   }
   if (d.quantity !== undefined && !d.unit) {
     ctx.addIssue({ code: 'custom', path: ['unit'], message: 'Choose a unit for the quantity' });
@@ -37,7 +54,10 @@ export const CreateRequestSchema = RequestBaseSchema.superRefine((d, ctx) => {
 export type CreateRequestInput = z.input<typeof CreateRequestSchema>;
 export type CreateRequestData = z.output<typeof CreateRequestSchema>;
 
-export const UpdateRequestSchema = RequestBaseSchema.omit({ farmerId: true, fpoId: true }).partial();
+export const UpdateRequestSchema = RequestBaseSchema.omit({
+  farmerId: true,
+  fpoId: true,
+}).partial();
 export type UpdateRequestInput = z.input<typeof UpdateRequestSchema>;
 
 export const ChangeRequestStatusSchema = z
@@ -48,7 +68,11 @@ export const ChangeRequestStatusSchema = z
   })
   .superRefine((d, ctx) => {
     if (STATUSES_REQUIRING_NOTE.includes(d.status) && !d.note) {
-      ctx.addIssue({ code: 'custom', path: ['note'], message: 'Add a note explaining this status' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['note'],
+        message: 'Add a note explaining this status',
+      });
     }
   });
 export type ChangeRequestStatusInput = z.input<typeof ChangeRequestStatusSchema>;

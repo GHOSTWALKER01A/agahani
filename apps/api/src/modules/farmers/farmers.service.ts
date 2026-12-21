@@ -5,21 +5,26 @@ import {
   CreateFarmerSchema,
   OPEN_REQUEST_STATUSES,
   landholdingClassFromAcres,
+  normalizeIndianMobile,
   sanitizeCsvCell,
   type BulkImportCommitResult,
   type BulkImportPreviewResult,
   type BulkImportRowPreview,
+  type FarmerLookupResult,
+  type StateCode,
 } from '@agahani/shared';
-import { PrismaService } from '../../prisma/prisma.service';
-import { CryptoService } from '../../common/utils/crypto.service';
-import { CodeService } from '../../common/utils/code.service';
-import { parseCsvRows } from '../../common/utils/csv';
-import { withAdvisoryLock } from '../../common/utils/advisory-lock';
-import { orderBy, paginate, skipTake } from '../../common/utils/pagination';
+import { PrismaService } from '../../core/database/prisma.service';
+import { CryptoService } from '../../core/security/crypto.service';
+import { buildEncryptedBankFields } from '../../core/utils/bank-fields';
+import { CodeService } from '../../core/utils/code.service';
+import { parseCsvRows } from '../../core/utils/csv';
+import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { orderBy, paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { REQUEST_LIST_SELECT } from '../requests/requests.select';
 import { ASSISTANCE_LIST_SELECT } from '../assistance/assistance.select';
+import { anonymiseFarmerPii } from './farmers-dpdp.helper';
 import type {
   BulkCsvImportDto,
   CreateDataSubjectRequestDto,
@@ -55,6 +60,7 @@ export const FARMER_LIST_SELECT = {
 
 const SORTABLE = ['createdAt', 'firstName', 'totalLandAcres', 'district', 'code'] as const;
 const MAX_DAILY_BANK_REVEALS = 20;
+const MAX_DAILY_PHONE_LOOKUPS = 100;
 
 @Injectable()
 export class FarmersService {
@@ -67,15 +73,67 @@ export class FarmersService {
     private readonly activity: ActivityService,
   ) {}
 
-  private async assertFpo(fpoId?: string) {
-    if (!fpoId) return;
-    const fpo = await this.prisma.fpo.findFirst({ where: { id: fpoId, deletedAt: null }, select: { id: true } });
-    if (!fpo) throw new BadRequestException('The selected FPO does not exist');
+  /** Audited, rate-limited mobile lookup supporting shared family phones. */
+  async lookupByPhone(rawPhone: string, actor: AuthUser): Promise<FarmerLookupResult> {
+    const startOfDay = new Date();
+    startOfDay.setUTCHours(0, 0, 0, 0);
+    const usedToday = await this.prisma.activityLog.count({
+      where: { actorId: actor.id, action: 'PHONE_LOOKUP', createdAt: { gte: startOfDay } },
+    });
+    if (usedToday >= MAX_DAILY_PHONE_LOOKUPS) {
+      throw new BadRequestException(
+        `Daily find-by-mobile limit (${MAX_DAILY_PHONE_LOOKUPS}) reached for your account`,
+      );
+    }
+
+    const cleaned = normalizeIndianMobile(rawPhone);
+    if (!/^[6-9]\d{9}$/.test(cleaned)) {
+      throw new BadRequestException('Enter a valid 10-digit Indian mobile number');
+    }
+
+    const rows = await this.prisma.farmer.findMany({
+      where: { deletedAt: null, OR: [{ phone: cleaned }, { alternatePhone: cleaned }] },
+      include: { fpo: { select: { name: true } }, _count: { select: { parcels: true } } },
+      take: 15,
+    });
+
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'FARMER',
+      entityId: rows[0]?.id ?? actor.id,
+      action: 'PHONE_LOOKUP',
+      summary: `Looked up mobile •••• ${cleaned.slice(-4)} (${rows.length} match${rows.length === 1 ? '' : 'es'})`,
+    });
+
+    return {
+      lookupsRemainingToday: Math.max(0, MAX_DAILY_PHONE_LOOKUPS - usedToday - 1),
+      matches: rows.map((r) => ({
+        id: r.id,
+        code: r.code,
+        firstName: r.firstName,
+        lastName: r.lastName,
+        phone: r.phone,
+        phoneOwner: r.phoneOwner,
+        village: r.village,
+        block: r.block,
+        district: r.district,
+        stateCode: r.stateCode.trim() as StateCode,
+        fpoName: r.fpo?.name ?? null,
+        latitude: r.latitude ? Number(r.latitude) : null,
+        longitude: r.longitude ? Number(r.longitude) : null,
+        parcelsCount: r._count.parcels,
+        locationConsentPending: r.latitude == null || r.longitude == null,
+      })),
+    };
   }
 
-  private bankFields(accountNumber?: string) {
-    if (accountNumber === undefined) return {};
-    return { bankAccountEnc: this.crypto.encrypt(accountNumber), bankAccountLast4: accountNumber.slice(-4) };
+  private async assertFpo(fpoId?: string) {
+    if (!fpoId) return;
+    const fpo = await this.prisma.fpo.findFirst({
+      where: { id: fpoId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!fpo) throw new BadRequestException('The selected FPO does not exist');
   }
 
   async create(dto: CreateFarmerDto, actor: AuthUser) {
@@ -92,7 +150,7 @@ export class FarmersService {
           ...rest,
           code,
           landholdingClass: landholdingClassFromAcres(rest.totalLandAcres),
-          ...this.bankFields(bankAccountNumber),
+          ...buildEncryptedBankFields(this.crypto, bankAccountNumber),
           consentGiven: true,
           consentNoticeVersion: 'v1.0',
           consentLanguage: rest.preferredLanguage ?? 'HINDI',
@@ -119,7 +177,8 @@ export class FarmersService {
           entity: 'FARMER',
           entityId: farmer.id,
           action: 'CREATED',
-          summary: `Onboarded ${farmer.firstName} ${farmer.lastName ?? ''} (${farmer.village}, ${farmer.district})`.trim(),
+          summary:
+            `Onboarded ${farmer.firstName} ${farmer.lastName ?? ''} (${farmer.village}, ${farmer.district})`.trim(),
         },
         tx,
       );
@@ -152,7 +211,12 @@ export class FarmersService {
       }),
     };
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.farmer.findMany({ where, select: FARMER_LIST_SELECT, orderBy: orderBy(SORTABLE, q.sortBy, q.sortOrder), ...skipTake(q) }),
+      this.prisma.farmer.findMany({
+        where,
+        select: FARMER_LIST_SELECT,
+        orderBy: orderBy(SORTABLE, q.sortBy, q.sortOrder),
+        ...skipTake(q),
+      }),
       this.prisma.farmer.count({ where }),
     ]);
     return paginate(items, total, q);
@@ -162,7 +226,10 @@ export class FarmersService {
     const farmer = await this.prisma.farmer.findFirst({
       where: { id, deletedAt: null },
       include: {
-        crops: { include: { resourceType: { select: { id: true, code: true, name: true } } }, orderBy: { createdAt: 'asc' } },
+        crops: {
+          include: { resourceType: { select: { id: true, code: true, name: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
         fpo: { select: { id: true, name: true } },
         onboardedBy: { select: { id: true, name: true } },
         requests: { select: REQUEST_LIST_SELECT, orderBy: { createdAt: 'desc' }, take: 5 },
@@ -177,10 +244,17 @@ export class FarmersService {
         _sum: { amountInr: true, farmerBenefitInr: true },
       }),
       this.prisma.assistanceRecord.aggregate({
-        where: { farmerId: id, isRepayable: true, status: { not: 'CANCELLED' }, repaymentStatus: { notIn: ['REPAID', 'WRITTEN_OFF'] } },
+        where: {
+          farmerId: id,
+          isRepayable: true,
+          status: { not: 'CANCELLED' },
+          repaymentStatus: { notIn: ['REPAID', 'WRITTEN_OFF'] },
+        },
         _sum: { amountInr: true, amountRepaidInr: true },
       }),
-      this.prisma.farmerRequest.count({ where: { farmerId: id, status: { in: [...OPEN_REQUEST_STATUSES] } } }),
+      this.prisma.farmerRequest.count({
+        where: { farmerId: id, status: { in: [...OPEN_REQUEST_STATUSES] } },
+      }),
     ]);
 
     const { bankAccountEnc: _enc, requests, assistance, ...rest } = farmer;
@@ -191,7 +265,8 @@ export class FarmersService {
       totals: {
         assistanceValueInr: Number(agg._sum.amountInr ?? 0),
         farmerBenefitInr: Number(agg._sum.farmerBenefitInr ?? 0),
-        outstandingInr: Number(repayable._sum.amountInr ?? 0) - Number(repayable._sum.amountRepaidInr ?? 0),
+        outstandingInr:
+          Number(repayable._sum.amountInr ?? 0) - Number(repayable._sum.amountRepaidInr ?? 0),
         openRequests,
       },
     };
@@ -211,8 +286,10 @@ export class FarmersService {
     const total = rest.totalLandAcres ?? Number(existing.totalLandAcres);
     const cultivable = clearFields.includes('cultivableLandAcres')
       ? undefined
-      : rest.cultivableLandAcres ?? (existing.cultivableLandAcres ? Number(existing.cultivableLandAcres) : undefined);
-    if (cultivable !== undefined && cultivable > total) throw new BadRequestException('Cultivable land cannot exceed total land');
+      : (rest.cultivableLandAcres ??
+        (existing.cultivableLandAcres ? Number(existing.cultivableLandAcres) : undefined));
+    if (cultivable !== undefined && cultivable > total)
+      throw new BadRequestException('Cultivable land cannot exceed total land');
 
     // Compute field-level before/after audit diff (redacting sensitive fields)
     const diff: Record<string, { before: unknown; after: unknown }> = {};
@@ -224,7 +301,10 @@ export class FarmersService {
       }
     }
     if (bankAccountNumber !== undefined) {
-      diff.bankAccountLast4 = { before: existing.bankAccountLast4, after: bankAccountNumber.slice(-4) };
+      diff.bankAccountLast4 = {
+        before: existing.bankAccountLast4,
+        after: bankAccountNumber.slice(-4),
+      };
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -251,8 +331,10 @@ export class FarmersService {
         data: {
           ...rest,
           ...cleared,
-          ...(rest.totalLandAcres !== undefined && { landholdingClass: landholdingClassFromAcres(rest.totalLandAcres) }),
-          ...this.bankFields(bankAccountNumber),
+          ...(rest.totalLandAcres !== undefined && {
+            landholdingClass: landholdingClassFromAcres(rest.totalLandAcres),
+          }),
+          ...buildEncryptedBankFields(this.crypto, bankAccountNumber),
         } as Prisma.FarmerUncheckedUpdateInput,
         select: FARMER_LIST_SELECT,
       });
@@ -279,10 +361,15 @@ export class FarmersService {
       where: { actorId: actor.id, action: 'BANK_REVEALED', createdAt: { gte: startOfDay } },
     });
     if (revealsToday >= MAX_DAILY_BANK_REVEALS) {
-      throw new BadRequestException(`Daily bank reveal limit (${MAX_DAILY_BANK_REVEALS}) reached for your account`);
+      throw new BadRequestException(
+        `Daily bank reveal limit (${MAX_DAILY_BANK_REVEALS}) reached for your account`,
+      );
     }
 
-    const farmer = await this.prisma.farmer.findFirst({ where: { id, deletedAt: null }, select: { bankAccountEnc: true, firstName: true } });
+    const farmer = await this.prisma.farmer.findFirst({
+      where: { id, deletedAt: null },
+      select: { bankAccountEnc: true, firstName: true },
+    });
     if (!farmer?.bankAccountEnc) throw new NotFoundException('No bank account on file');
     await this.activity.log({
       actorId: actor.id,
@@ -316,7 +403,14 @@ export class FarmersService {
         },
       });
       await this.activity.log(
-        { actorId: actor.id, entity: 'FARMER', entityId: id, action: 'CONSENT_WITHDRAWN', summary: `Consent withdrawn for ${farmer.code}`, meta: { reason } },
+        {
+          actorId: actor.id,
+          entity: 'FARMER',
+          entityId: id,
+          action: 'CONSENT_WITHDRAWN',
+          summary: `Consent withdrawn for ${farmer.code}`,
+          meta: { reason },
+        },
         tx,
       );
     });
@@ -337,60 +431,17 @@ export class FarmersService {
     });
     if (!farmer) throw new NotFoundException('Farmer not found');
     if (farmer.assistance.length > 0) {
-      throw new BadRequestException('Cannot erase PII while active financial assistance repayments remain unpaid; record consent withdrawal instead.');
+      throw new BadRequestException(
+        'Cannot erase PII while active financial assistance repayments remain unpaid; record consent withdrawal instead.',
+      );
     }
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.farmer.update({
-        where: { id },
-        data: {
-          firstName: '[ERASED]',
-          lastName: null,
-          fatherOrSpouseName: null,
-          dateOfBirth: null,
-          phone: `ERASED-${id}`,
-          alternatePhone: null,
-          email: null,
-          photoUrl: null,
-          aadhaarLast4: null,
-          pmKisanId: null,
-          pan: null,
-          bankAccountHolder: null,
-          bankName: null,
-          bankIfsc: null,
-          bankAccountEnc: null,
-          bankAccountLast4: null,
-          upiId: null,
-          village: '[ERASED]',
-          gramPanchayat: null,
-          khasraNumbers: null,
-          latitude: null,
-          longitude: null,
-          notes: null,
-          consentGiven: false,
-          withdrawnAt: farmer.withdrawnAt ?? new Date(),
-          status: 'INACTIVE',
-          deletedAt: farmer.deletedAt ?? new Date(),
-        },
-      });
-      await tx.consentHistory.create({
-        data: {
-          farmerId: id,
-          noticeVersion: farmer.consentNoticeVersion,
-          language: farmer.consentLanguage,
-          method: farmer.consentMethod,
-          action: 'ERASURE_COMPLETED',
-          reason: 'DPDP data subject erasure',
-          recordedById: actor.id,
-        },
-      });
-      await this.activity.log({
+      await anonymiseFarmerPii(tx, farmer, {
+        reason: 'DPDP data subject erasure',
         actorId: actor.id,
-        entity: 'FARMER',
-        entityId: id,
-        action: 'ERASED',
-        summary: `Anonymised PII for ${farmer.code} under DPDP erasure`,
-      }, tx);
+        activity: this.activity,
+      });
     });
     return { ok: true };
   }
@@ -427,7 +478,9 @@ export class FarmersService {
         status: dto.status,
         outcome: dto.outcome,
         handledById: actor.id,
-        ...(dto.status === 'COMPLETED' || dto.status === 'REJECTED' ? { closedAt: new Date() } : {}),
+        ...(dto.status === 'COMPLETED' || dto.status === 'REJECTED'
+          ? { closedAt: new Date() }
+          : {}),
       },
     });
   }
@@ -435,21 +488,87 @@ export class FarmersService {
   async remove(id: string, actor: AuthUser) {
     const farmer = await this.prisma.farmer.findFirst({ where: { id, deletedAt: null } });
     if (!farmer) throw new NotFoundException('Farmer not found');
-    await this.prisma.farmer.update({ where: { id }, data: { deletedAt: new Date(), status: 'INACTIVE' } });
-    await this.activity.log({ actorId: actor.id, entity: 'FARMER', entityId: id, action: 'DELETED', summary: `Archived ${farmer.firstName} ${farmer.lastName ?? ''}`.trim() });
+    await this.prisma.farmer.update({
+      where: { id },
+      data: { deletedAt: new Date(), status: 'INACTIVE' },
+    });
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'FARMER',
+      entityId: id,
+      action: 'DELETED',
+      summary: `Archived ${farmer.firstName} ${farmer.lastName ?? ''}`.trim(),
+    });
     return { ok: true };
   }
 
   // ---------------- Bulk CSV Import (Section 6 launch tool) ----------------
   farmerImportTemplate(): string {
-    const cols = ['firstName', 'lastName', 'gender', 'phone', 'village', 'block', 'district', 'stateCode', 'pincode', 'totalLandAcres', 'landOwnership', 'cropName', 'cropSeason', 'cropAreaAcres', 'consentGiven'];
-    const hi = ['पहला नाम (अनिवार्य)', 'उपनाम', 'लिंग (MALE/FEMALE/OTHER)', 'मोबाइल 10 अंक (अनिवार्य)', 'गाँव (अनिवार्य)', 'प्रखंड (अनिवार्य)', 'जिला (अनिवार्य)', 'राज्य कोड जैसे JH या BR', 'पिनकोड', 'कुल ज़मीन एकड़', 'मालिकाना (OWNED/LEASED_IN/MIXED)', 'मुख्य फसल', 'मौसम (KHARIF/RABI)', 'फसल रकबा एकड़', 'सहमति (true/false)'];
-    const sample = ['Sunita', 'Devi', 'FEMALE', '9876543210', 'Kandi', 'Meral', 'Garhwa', 'JH', '822114', '2.5', 'OWNED', 'Chana', 'RABI', '1.5', 'true'];
-    return '\uFEFF' + [cols.join(','), hi.map(sanitizeCsvCell).join(','), sample.map(sanitizeCsvCell).join(',')].join('\n');
+    const cols = [
+      'firstName',
+      'lastName',
+      'gender',
+      'phone',
+      'village',
+      'block',
+      'district',
+      'stateCode',
+      'pincode',
+      'totalLandAcres',
+      'landOwnership',
+      'cropName',
+      'cropSeason',
+      'cropAreaAcres',
+      'consentGiven',
+    ];
+    const hi = [
+      'पहला नाम (अनिवार्य)',
+      'उपनाम',
+      'लिंग (MALE/FEMALE/OTHER)',
+      'मोबाइल 10 अंक (अनिवार्य)',
+      'गाँव (अनिवार्य)',
+      'प्रखंड (अनिवार्य)',
+      'जिला (अनिवार्य)',
+      'राज्य कोड जैसे JH या BR',
+      'पिनकोड',
+      'कुल ज़मीन एकड़',
+      'मालिकाना (OWNED/LEASED_IN/MIXED)',
+      'मुख्य फसल',
+      'मौसम (KHARIF/RABI)',
+      'फसल रकबा एकड़',
+      'सहमति (true/false)',
+    ];
+    const sample = [
+      'Sunita',
+      'Devi',
+      'FEMALE',
+      '9876543210',
+      'Kandi',
+      'Meral',
+      'Garhwa',
+      'JH',
+      '822114',
+      '2.5',
+      'OWNED',
+      'Chana',
+      'RABI',
+      '1.5',
+      'true',
+    ];
+    return (
+      '\uFEFF' +
+      [
+        cols.join(','),
+        hi.map(sanitizeCsvCell).join(','),
+        sample.map(sanitizeCsvCell).join(','),
+      ].join('\n')
+    );
   }
 
   private parseFarmerRow(raw: Record<string, string>) {
-    const hasConsent = ['true', 'yes', '1', 'haan', 'हाँ'].includes((raw.consentGiven ?? '').trim().toLowerCase());
+    const hasConsent = ['true', 'yes', '1', 'haan', 'हाँ'].includes(
+      (raw.consentGiven ?? '').trim().toLowerCase(),
+    );
     const candidate = {
       firstName: raw.firstName,
       lastName: raw.lastName,
@@ -477,21 +596,33 @@ export class FarmersService {
 
   async previewFarmerImport(dto: BulkCsvImportDto): Promise<BulkImportPreviewResult> {
     const { rows } = parseCsvRows(dto.csvText);
-    const phones = rows.map((r) => (r.values.phone ?? '').replace(/\D/g, '').slice(-10)).filter(Boolean);
+    const phones = rows
+      .map((r) => (r.values.phone ?? '').replace(/\D/g, '').slice(-10))
+      .filter(Boolean);
     const existing = phones.length
       ? await this.prisma.farmer.findMany({
           where: { phone: { in: phones }, deletedAt: null },
           select: { phone: true, firstName: true },
         })
       : [];
-    const existingPairs = new Set(existing.map((e) => `${e.phone}:${e.firstName.trim().toLowerCase()}`));
+    const existingPairs = new Set(
+      existing.map((e) => `${e.phone}:${e.firstName.trim().toLowerCase()}`),
+    );
     const seenPairs = new Set<string>();
 
     const previews: BulkImportRowPreview[] = rows.map((r) => {
       const { parsed, hasConsent } = this.parseFarmerRow(r.values);
       if (!parsed.success) {
-        const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).slice(0, 2).join('; ');
-        return { rowNumber: r.rowNumber, status: 'INVALID', summary: `${r.values.firstName || 'Row'} (${r.values.phone || 'no phone'})`, reason: msg };
+        const msg = parsed.error.issues
+          .map((i) => `${i.path.join('.')}: ${i.message}`)
+          .slice(0, 2)
+          .join('; ');
+        return {
+          rowNumber: r.rowNumber,
+          status: 'INVALID',
+          summary: `${r.values.firstName || 'Row'} (${r.values.phone || 'no phone'})`,
+          reason: msg,
+        };
       }
       const pairKey = `${parsed.data.phone}:${parsed.data.firstName.trim().toLowerCase()}`;
       if (existingPairs.has(pairKey) || seenPairs.has(pairKey)) {
@@ -506,7 +637,8 @@ export class FarmersService {
       return {
         rowNumber: r.rowNumber,
         status: 'READY',
-        summary: `${parsed.data.firstName} ${parsed.data.lastName ?? ''} · ${parsed.data.village}, ${parsed.data.district}`.trim(),
+        summary:
+          `${parsed.data.firstName} ${parsed.data.lastName ?? ''} · ${parsed.data.village}, ${parsed.data.district}`.trim(),
         consentPending: !hasConsent,
       };
     });
@@ -522,10 +654,15 @@ export class FarmersService {
     };
   }
 
-  async commitFarmerImport(dto: BulkCsvImportDto, actor: AuthUser): Promise<BulkImportCommitResult> {
+  async commitFarmerImport(
+    dto: BulkCsvImportDto,
+    actor: AuthUser,
+  ): Promise<BulkImportCommitResult> {
     const { rows } = parseCsvRows(dto.csvText);
     const preview = await this.previewFarmerImport(dto);
-    const readyNumbers = new Set(preview.rows.filter((r) => r.status === 'READY').map((r) => r.rowNumber));
+    const readyNumbers = new Set(
+      preview.rows.filter((r) => r.status === 'READY').map((r) => r.rowNumber),
+    );
 
     return this.prisma.$transaction(async (tx) => {
       let imported = 0;
@@ -533,24 +670,40 @@ export class FarmersService {
         if (!readyNumbers.has(r.rowNumber)) continue;
         const { parsed, hasConsent } = this.parseFarmerRow(r.values);
         if (!parsed.success) continue;
-        const { crops, bankAccountNumber: _b, consentGiven: _c, ...rest } = parsed.data;
+        const { crops, bankAccountNumber, consentGiven: _c, ...rest } = parsed.data;
         const code = await this.codes.farmer(tx);
         const retainUntil = new Date();
         retainUntil.setFullYear(retainUntil.getFullYear() + 8);
-        await tx.farmer.create({
+        const created = await tx.farmer.create({
           data: {
             ...rest,
             code,
+            ...buildEncryptedBankFields(this.crypto, bankAccountNumber),
             status: hasConsent ? 'ONBOARDED' : 'PROSPECT',
             consentGiven: hasConsent,
             consentNoticeVersion: 'v1.0',
             consentLanguage: 'HINDI',
+            ...(hasConsent && { consentAt: new Date() }),
             retainUntil,
             landholdingClass: landholdingClassFromAcres(rest.totalLandAcres),
             onboardedById: actor.id,
             crops: { create: crops },
           },
+          select: { id: true, consentMethod: true },
         });
+        if (hasConsent) {
+          await tx.consentHistory.create({
+            data: {
+              farmerId: created.id,
+              noticeVersion: 'v1.0',
+              language: 'HINDI',
+              method: created.consentMethod,
+              action: 'GRANTED',
+              reason: `Bulk CSV import (${dto.fileName})`,
+              recordedById: actor.id,
+            },
+          });
+        }
         imported++;
       }
 
@@ -563,17 +716,22 @@ export class FarmersService {
           duplicateRows: preview.duplicateCount,
           invalidRows: preview.invalidCount,
           importedRows: imported,
-          errors: preview.rows.filter((r) => r.status !== 'READY') as unknown as Prisma.InputJsonValue,
+          errors: preview.rows.filter(
+            (r) => r.status !== 'READY',
+          ) as unknown as Prisma.InputJsonValue,
           importedById: actor.id,
         },
       });
-      await this.activity.log({
-        actorId: actor.id,
-        entity: 'FARMER',
-        entityId: log.id,
-        action: 'CREATED',
-        summary: `CSV imported ${imported} farmer(s) from ${dto.fileName}`,
-      }, tx);
+      await this.activity.log(
+        {
+          actorId: actor.id,
+          entity: 'FARMER',
+          entityId: log.id,
+          action: 'CREATED',
+          summary: `CSV imported ${imported} farmer(s) from ${dto.fileName}`,
+        },
+        tx,
+      );
 
       return {
         entity: 'FARMER',
@@ -605,47 +763,34 @@ export class FarmersService {
           firstName: { notIn: ['[ERASED]', '[WITHDRAWN]'] },
           assistance: { none: { repaymentStatus: { in: ['DUE', 'PARTIALLY_REPAID', 'OVERDUE'] } } },
         },
-        select: { id: true, code: true },
+        select: {
+          id: true,
+          code: true,
+          consentNoticeVersion: true,
+          consentLanguage: true,
+          consentMethod: true,
+          withdrawnAt: true,
+          deletedAt: true,
+        },
         take: 100,
       });
 
       let anonymised = 0;
       for (const c of candidates) {
-        await this.prisma.farmer.update({
-          where: { id: c.id },
-          data: {
-            firstName: '[ERASED]',
-            lastName: null,
-            fatherOrSpouseName: null,
-            dateOfBirth: null,
-            phone: `ERASED-${c.id}`,
-            alternatePhone: null,
-            email: null,
-            photoUrl: null,
-            aadhaarLast4: null,
-            pmKisanId: null,
-            pan: null,
-            bankAccountHolder: null,
-            bankAccountEnc: null,
-            bankAccountLast4: null,
-            bankIfsc: null,
-            bankName: null,
-            upiId: null,
-            village: '[ERASED]',
-            gramPanchayat: null,
-            khasraNumbers: null,
-            latitude: null,
-            longitude: null,
-            notes: null,
-            consentGiven: false,
-            deletedAt: now,
-          },
+        await this.prisma.$transaction(async (tx) => {
+          await anonymiseFarmerPii(tx, c, {
+            now,
+            reason: 'DPDP retention expiry automatic anonymisation',
+            activity: this.activity,
+          });
         });
         anonymised++;
       }
 
       if (purgedKeys.count > 0 || anonymised > 0) {
-        this.logger.log(`DPDP retention run: purged ${purgedKeys.count} idempotency keys, anonymised ${anonymised} records.`);
+        this.logger.log(
+          `DPDP retention run: purged ${purgedKeys.count} idempotency keys, anonymised ${anonymised} records.`,
+        );
       }
     });
   }

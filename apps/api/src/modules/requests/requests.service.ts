@@ -2,25 +2,33 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type RequestStatus } from '@prisma/client';
 import {
-  OPEN_REQUEST_STATUSES, REQUEST_SLA_HOURS, REQUEST_STATUS_TRANSITIONS, humanize,
+  OPEN_REQUEST_STATUSES,
+  REQUEST_SLA_HOURS,
+  REQUEST_STATUS_TRANSITIONS,
+  humanize,
 } from '@agahani/shared';
-import type { Env } from '../../config/env';
-import { PrismaService } from '../../prisma/prisma.service';
-import { CodeService } from '../../common/utils/code.service';
-import { orderBy, paginate, skipTake } from '../../common/utils/pagination';
+import type { Env } from '../../core/config/env';
+import { PrismaService } from '../../core/database/prisma.service';
+import { CodeService } from '../../core/utils/code.service';
+import { orderBy, paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
-import { SmsService } from '../notifications/sms.service';
-import { requestStatusSms } from '../notifications/templates';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { SmsService } from '../../integrations/messaging/sms.service';
+import { requestStatusSms } from '../../integrations/messaging/templates';
+import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { REQUEST_LIST_SELECT } from './requests.select';
 import { ASSISTANCE_LIST_SELECT } from '../assistance/assistance.select';
 import type {
-  AddRequestCommentDto, AssignRequestDto, ChangeRequestStatusDto, CreateRequestDto, RequestQueryDto,
+  AddRequestCommentDto,
+  AssignRequestDto,
+  ChangeRequestStatusDto,
+  CreateRequestDto,
+  RequestQueryDto,
   UpdateRequestDto,
 } from './requests.dto';
 
 const SORTABLE = ['createdAt', 'slaDueAt', 'priority', 'status', 'ticketNo'] as const;
-const slaFrom = (from: Date, priority: keyof typeof REQUEST_SLA_HOURS) => new Date(from.getTime() + REQUEST_SLA_HOURS[priority] * 3_600_000);
+const slaFrom = (from: Date, priority: keyof typeof REQUEST_SLA_HOURS) =>
+  new Date(from.getTime() + REQUEST_SLA_HOURS[priority] * 3_600_000);
 
 @Injectable()
 export class RequestsService {
@@ -37,11 +45,20 @@ export class RequestsService {
   async create(dto: CreateRequestDto, actor: AuthUser) {
     let fpoId = dto.fpoId;
     if (dto.farmerId) {
-      const farmer = await this.prisma.farmer.findFirst({ where: { id: dto.farmerId, deletedAt: null }, select: { fpoId: true } });
+      const farmer = await this.prisma.farmer.findFirst({
+        where: { id: dto.farmerId, deletedAt: null },
+        select: { fpoId: true },
+      });
       if (!farmer) throw new BadRequestException('The selected farmer does not exist');
       fpoId ??= farmer.fpoId ?? undefined;
     }
-    if (fpoId && !(await this.prisma.fpo.findFirst({ where: { id: fpoId, deletedAt: null }, select: { id: true } }))) {
+    if (
+      fpoId &&
+      !(await this.prisma.fpo.findFirst({
+        where: { id: fpoId, deletedAt: null },
+        select: { id: true },
+      }))
+    ) {
       throw new BadRequestException('The selected FPO does not exist');
     }
 
@@ -55,11 +72,27 @@ export class RequestsService {
           ticketNo,
           slaDueAt: slaFrom(now, dto.priority),
           createdById: actor.id,
-          events: { create: { type: 'CREATED', toStatus: 'OPEN', actorId: actor.id, body: `Logged via ${humanize(dto.channel).toLowerCase()}` } },
+          events: {
+            create: {
+              type: 'CREATED',
+              toStatus: 'OPEN',
+              actorId: actor.id,
+              body: `Logged via ${humanize(dto.channel).toLowerCase()}`,
+            },
+          },
         },
         select: REQUEST_LIST_SELECT,
       });
-      await this.activity.log({ actorId: actor.id, entity: 'REQUEST', entityId: request.id, action: 'CREATED', summary: `${ticketNo}: ${request.title}` }, tx);
+      await this.activity.log(
+        {
+          actorId: actor.id,
+          entity: 'REQUEST',
+          entityId: request.id,
+          action: 'CREATED',
+          summary: `${ticketNo}: ${request.title}`,
+        },
+        tx,
+      );
       return request;
     });
   }
@@ -69,8 +102,12 @@ export class RequestsService {
     const and: Prisma.FarmerRequestWhereInput[] = [];
     if (q.bucket === 'open') and.push({ status: { in: [...OPEN_REQUEST_STATUSES] } });
     if (q.bucket === 'resolved') and.push({ status: { in: ['RESOLVED', 'CLOSED', 'REJECTED'] } });
-    if (q.overdue) and.push({ slaDueAt: { lt: new Date() }, status: { in: [...OPEN_REQUEST_STATUSES] } });
-    if (q.stateCode) and.push({ OR: [{ farmer: { stateCode: q.stateCode } }, { fpo: { stateCode: q.stateCode } }] });
+    if (q.overdue)
+      and.push({ slaDueAt: { lt: new Date() }, status: { in: [...OPEN_REQUEST_STATUSES] } });
+    if (q.stateCode)
+      and.push({
+        OR: [{ farmer: { stateCode: q.stateCode } }, { fpo: { stateCode: q.stateCode } }],
+      });
     if (search) {
       and.push({
         OR: [
@@ -97,7 +134,12 @@ export class RequestsService {
   async findAll(q: RequestQueryDto) {
     const where = this.buildWhere(q);
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.farmerRequest.findMany({ where, select: REQUEST_LIST_SELECT, orderBy: orderBy(SORTABLE, q.sortBy, q.sortOrder), ...skipTake(q) }),
+      this.prisma.farmerRequest.findMany({
+        where,
+        select: REQUEST_LIST_SELECT,
+        orderBy: orderBy(SORTABLE, q.sortBy, q.sortOrder),
+        ...skipTake(q),
+      }),
       this.prisma.farmerRequest.count({ where }),
     ]);
     return paginate(items, total, q);
@@ -107,9 +149,13 @@ export class RequestsService {
   async counts() {
     const [byStatus, overdue] = await Promise.all([
       this.prisma.farmerRequest.groupBy({ by: ['status'], _count: { _all: true } }),
-      this.prisma.farmerRequest.count({ where: { slaDueAt: { lt: new Date() }, status: { in: [...OPEN_REQUEST_STATUSES] } } }),
+      this.prisma.farmerRequest.count({
+        where: { slaDueAt: { lt: new Date() }, status: { in: [...OPEN_REQUEST_STATUSES] } },
+      }),
     ]);
-    const map = Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])) as Partial<Record<RequestStatus, number>>;
+    const map = Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])) as Partial<
+      Record<RequestStatus, number>
+    >;
     const open = OPEN_REQUEST_STATUSES.reduce((s, k) => s + (map[k] ?? 0), 0);
     const resolved = (map.RESOLVED ?? 0) + (map.CLOSED ?? 0) + (map.REJECTED ?? 0);
     return { byStatus: map, open, resolved, all: open + resolved, overdue };
@@ -124,7 +170,18 @@ export class RequestsService {
         attachments: true,
         resolutionNote: true,
         createdBy: { select: { id: true, name: true } },
-        events: { orderBy: { createdAt: 'asc' }, select: { id: true, type: true, fromStatus: true, toStatus: true, body: true, createdAt: true, actor: { select: { id: true, name: true } } } },
+        events: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            type: true,
+            fromStatus: true,
+            toStatus: true,
+            body: true,
+            createdAt: true,
+            actor: { select: { id: true, name: true } },
+          },
+        },
         assistance: { select: ASSISTANCE_LIST_SELECT, orderBy: { createdAt: 'desc' } },
       },
     });
@@ -133,7 +190,10 @@ export class RequestsService {
   }
 
   private async getOrThrow(id: string) {
-    const r = await this.prisma.farmerRequest.findUnique({ where: { id }, include: { farmer: { select: { firstName: true, phone: true } } } });
+    const r = await this.prisma.farmerRequest.findUnique({
+      where: { id },
+      include: { farmer: { select: { firstName: true, phone: true } } },
+    });
     if (!r) throw new NotFoundException('Request not found');
     return r;
   }
@@ -150,7 +210,9 @@ export class RequestsService {
           create: {
             type: 'UPDATED',
             actorId: actor.id,
-            body: priorityChanged ? `Priority changed from ${humanize(existing.priority).toLowerCase()} to ${humanize(dto.priority!).toLowerCase()}` : `Updated ${Object.keys(dto).join(', ')}`,
+            body: priorityChanged
+              ? `Priority changed from ${humanize(existing.priority).toLowerCase()} to ${humanize(dto.priority!).toLowerCase()}`
+              : `Updated ${Object.keys(dto).join(', ')}`,
           },
         },
       },
@@ -163,9 +225,13 @@ export class RequestsService {
     const existing = await this.getOrThrow(id);
     const allowed = REQUEST_STATUS_TRANSITIONS[existing.status];
     if (!allowed.includes(dto.status)) {
-      throw new BadRequestException(`A ${humanize(existing.status).toLowerCase()} request cannot move to ${humanize(dto.status).toLowerCase()}`);
+      throw new BadRequestException(
+        `A ${humanize(existing.status).toLowerCase()} request cannot move to ${humanize(dto.status).toLowerCase()}`,
+      );
     }
-    const reopening = (existing.status === 'RESOLVED' && dto.status === 'IN_PROGRESS') || (existing.status === 'REJECTED' && dto.status === 'OPEN');
+    const reopening =
+      (existing.status === 'RESOLVED' && dto.status === 'IN_PROGRESS') ||
+      (existing.status === 'REJECTED' && dto.status === 'OPEN');
 
     const request = await this.prisma.farmerRequest.update({
       where: { id },
@@ -174,7 +240,15 @@ export class RequestsService {
         ...(dto.status === 'RESOLVED' && { resolvedAt: new Date(), resolutionNote: dto.note }),
         ...(dto.status === 'REJECTED' && { resolvedAt: new Date(), resolutionNote: dto.note }),
         ...(reopening && { resolvedAt: null, slaDueAt: slaFrom(new Date(), existing.priority) }),
-        events: { create: { type: 'STATUS_CHANGED', fromStatus: existing.status, toStatus: dto.status, body: dto.note, actorId: actor.id } },
+        events: {
+          create: {
+            type: 'STATUS_CHANGED',
+            fromStatus: existing.status,
+            toStatus: dto.status,
+            body: dto.note,
+            actorId: actor.id,
+          },
+        },
       },
       select: REQUEST_LIST_SELECT,
     });
@@ -192,8 +266,17 @@ export class RequestsService {
         this.logger.log('Farmer SMS skipped: NOTIFY_FARMERS_SMS is false');
       } else {
         this.sms
-          .send(existing.farmer.phone, requestStatusSms({ firstName: existing.farmer.firstName, ticketNo: existing.ticketNo, status: dto.status }))
-          .catch((e: Error) => this.logger.warn(`Farmer SMS failed for ${existing.ticketNo}: ${e.message}`));
+          .send(
+            existing.farmer.phone,
+            requestStatusSms({
+              firstName: existing.farmer.firstName,
+              ticketNo: existing.ticketNo,
+              status: dto.status,
+            }),
+          )
+          .catch((e: Error) =>
+            this.logger.warn(`Farmer SMS failed for ${existing.ticketNo}: ${e.message}`),
+          );
       }
     }
     return request;
@@ -203,7 +286,10 @@ export class RequestsService {
     await this.getOrThrow(id);
     let assigneeName = 'nobody';
     if (dto.assignedToId) {
-      const user = await this.prisma.user.findFirst({ where: { id: dto.assignedToId, isActive: true }, select: { name: true } });
+      const user = await this.prisma.user.findFirst({
+        where: { id: dto.assignedToId, isActive: true },
+        select: { name: true },
+      });
       if (!user) throw new BadRequestException('That team member is not active');
       assigneeName = user.name;
     }
@@ -211,7 +297,9 @@ export class RequestsService {
       where: { id },
       data: {
         assignedToId: dto.assignedToId,
-        events: { create: { type: 'ASSIGNED', actorId: actor.id, body: `Assigned to ${assigneeName}` } },
+        events: {
+          create: { type: 'ASSIGNED', actorId: actor.id, body: `Assigned to ${assigneeName}` },
+        },
       },
       select: REQUEST_LIST_SELECT,
     });
@@ -221,7 +309,15 @@ export class RequestsService {
     await this.getOrThrow(id);
     return this.prisma.requestEvent.create({
       data: { requestId: id, type: 'COMMENT', body: dto.body, actorId: actor.id },
-      select: { id: true, type: true, fromStatus: true, toStatus: true, body: true, createdAt: true, actor: { select: { id: true, name: true } } },
+      select: {
+        id: true,
+        type: true,
+        fromStatus: true,
+        toStatus: true,
+        body: true,
+        createdAt: true,
+        actor: { select: { id: true, name: true } },
+      },
     });
   }
 }

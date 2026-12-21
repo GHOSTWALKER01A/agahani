@@ -1,10 +1,10 @@
-import { getHomePageData } from '@/lib/api';
-import { HeroSection } from '@/components/hero-section';
-import { ReviewsSection } from '@/components/reviews-section';
-import { AreasSection } from '@/components/areas-section';
-import { ProductsSection } from '@/components/products-section';
-import { PackagingSection } from '@/components/packaging-section';
-import { GalleryStoresSection } from '@/components/gallery-stores-section';
+import { getHomePageData } from '@/core/api/public-api';
+import { ProductsSection } from '@/features/catalog/ProductsSection';
+import { GalleryStoresSection } from '@/features/gallery-stores/GalleryStoresSection';
+import { HeroSection } from '@/features/hero/HeroSection';
+import { PackagingSection } from '@/features/packaging/PackagingSection';
+import { ReviewsSection } from '@/features/reviews/ReviewsSection';
+import { AreasSection } from '@/features/service-areas/AreasSection';
 
 export const revalidate = 1800;
 

@@ -1,13 +1,14 @@
 import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ADMINS, Roles, WRITERS } from '../../common/decorators/roles.decorator';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { ADMINS, Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
+import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { FarmersService } from './farmers.service';
 import {
   BulkCsvImportDto,
   CreateDataSubjectRequestDto,
   CreateFarmerDto,
   FarmerQueryDto,
+  LookupPhoneQueryDto,
   RecordConsentWithdrawalDto,
   RevealBankAccountDto,
   UpdateDataSubjectRequestDto,
@@ -57,8 +58,18 @@ export class FarmersController {
 
   @Roles(...ADMINS)
   @Patch('dsr/:dsrId')
-  updateDsr(@Param('dsrId') dsrId: string, @Body() dto: UpdateDataSubjectRequestDto, @CurrentUser() user: AuthUser) {
+  updateDsr(
+    @Param('dsrId') dsrId: string,
+    @Body() dto: UpdateDataSubjectRequestDto,
+    @CurrentUser() user: AuthUser,
+  ) {
     return this.farmers.updateDsr(dsrId, dto, user);
+  }
+
+  @Roles(...WRITERS)
+  @Get('lookup')
+  lookupByPhone(@Query() q: LookupPhoneQueryDto, @CurrentUser() user: AuthUser) {
+    return this.farmers.lookupByPhone(q.phone, user);
   }
 
   @Get(':id')
@@ -80,13 +91,21 @@ export class FarmersController {
 
   @Roles(...ADMINS)
   @Post(':id/bank-account/reveal')
-  reveal(@Param('id') id: string, @Body() dto: RevealBankAccountDto, @CurrentUser() user: AuthUser) {
+  reveal(
+    @Param('id') id: string,
+    @Body() dto: RevealBankAccountDto,
+    @CurrentUser() user: AuthUser,
+  ) {
     return this.farmers.revealBankAccount(id, user, dto.reason);
   }
 
   @Roles(...WRITERS)
   @Post(':id/consent-withdraw')
-  withdrawConsent(@Param('id') id: string, @Body() dto: RecordConsentWithdrawalDto, @CurrentUser() user: AuthUser) {
+  withdrawConsent(
+    @Param('id') id: string,
+    @Body() dto: RecordConsentWithdrawalDto,
+    @CurrentUser() user: AuthUser,
+  ) {
     return this.farmers.withdrawConsent(id, dto.reason, user);
   }
 

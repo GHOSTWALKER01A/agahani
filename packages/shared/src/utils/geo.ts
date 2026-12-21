@@ -73,12 +73,18 @@ function onSegment(p: LatLngPoint, q: LatLngPoint, r: LatLngPoint): boolean {
   );
 }
 
-function segmentsIntersect(a1: LatLngPoint, a2: LatLngPoint, b1: LatLngPoint, b2: LatLngPoint): boolean {
+function segmentsIntersect(
+  a1: LatLngPoint,
+  a2: LatLngPoint,
+  b1: LatLngPoint,
+  b2: LatLngPoint,
+): boolean {
   const o1 = orient(a1, a2, b1);
   const o2 = orient(a1, a2, b2);
   const o3 = orient(b1, b2, a1);
   const o4 = orient(b1, b2, a2);
-  if ((o1 > 0 && o2 < 0 || o1 < 0 && o2 > 0) && (o3 > 0 && o4 < 0 || o3 < 0 && o4 > 0)) return true;
+  if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0)))
+    return true;
   if (Math.abs(o1) < 1e-12 && onSegment(a1, b1, a2)) return true;
   if (Math.abs(o2) < 1e-12 && onSegment(a1, b2, a2)) return true;
   if (Math.abs(o3) < 1e-12 && onSegment(b1, a1, b2)) return true;
@@ -123,7 +129,10 @@ export function pointInPolygon(pt: LatLngPoint, vertices: readonly LatLngPoint[]
  * Estimates overlap percentage (relative to ringA's area) using a 16x16 stratified grid
  * over their bounding-box intersection. Fast and pure-TS without heavy polygon clipping deps.
  */
-export function estimatePolygonOverlapPct(ringA: readonly LatLngPoint[], ringB: readonly LatLngPoint[]): number {
+export function estimatePolygonOverlapPct(
+  ringA: readonly LatLngPoint[],
+  ringB: readonly LatLngPoint[],
+): number {
   const ptsA = normalizeRing(ringA);
   const ptsB = normalizeRing(ringB);
   if (ptsA.length < 3 || ptsB.length < 3) return 0;
@@ -162,7 +171,10 @@ export function estimatePolygonOverlapPct(ringA: readonly LatLngPoint[], ringB: 
 }
 
 /** Smooths walked GPS polyline jitter with moving-average window (preserving vertices) and 3m spacing check. */
-export function smoothWalkedTrack(rawPoints: readonly LatLngPoint[], minSpacingMeters = 3): LatLngPoint[] {
+export function smoothWalkedTrack(
+  rawPoints: readonly LatLngPoint[],
+  minSpacingMeters = 3,
+): LatLngPoint[] {
   if (rawPoints.length < 3) return [...rawPoints];
   const filtered: LatLngPoint[] = [rawPoints[0]!];
   for (let i = 1; i < rawPoints.length; i++) {
@@ -205,7 +217,13 @@ export function parseParcelGeometryText(rawText: string): LatLngPoint[] {
     if (Array.isArray(coords) && Array.isArray(coords[0])) {
       const ring = Array.isArray(coords[0][0]) ? (coords[0] as number[][]) : (coords as number[][]);
       const parsed = ring
-        .filter((p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+        .filter(
+          (p) =>
+            Array.isArray(p) &&
+            p.length >= 2 &&
+            Number.isFinite(Number(p[0])) &&
+            Number.isFinite(Number(p[1])),
+        )
         .map((p) => [Number(p[1]), Number(p[0])] as LatLngPoint);
       if (parsed.length >= 3) return normalizeRing(parsed);
     }
@@ -247,11 +265,29 @@ export function analyzeParcelPolygon(
 ): ParcelValidationSummary {
   const ring = normalizeRing(vertices);
   if (ring.length < 3) {
-    return { valid: false, error: 'A field boundary needs at least 3 corners', areaAcres: 0, areaHectares: 0, localUnits: 0, centroid: [0, 0], selfIntersects: false, maxOverlapPct: 0 };
+    return {
+      valid: false,
+      error: 'A field boundary needs at least 3 corners',
+      areaAcres: 0,
+      areaHectares: 0,
+      localUnits: 0,
+      centroid: [0, 0],
+      selfIntersects: false,
+      maxOverlapPct: 0,
+    };
   }
   const selfIntersects = hasSelfIntersection(ring);
   if (selfIntersects) {
-    return { valid: false, error: 'Boundary crosses itself — adjust corners so edges do not intersect', areaAcres: 0, areaHectares: 0, localUnits: 0, centroid: polygonCentroid(ring), selfIntersects: true, maxOverlapPct: 0 };
+    return {
+      valid: false,
+      error: 'Boundary crosses itself — adjust corners so edges do not intersect',
+      areaAcres: 0,
+      areaHectares: 0,
+      localUnits: 0,
+      centroid: polygonCentroid(ring),
+      selfIntersects: true,
+      maxOverlapPct: 0,
+    };
   }
   const sqM = computePolygonAreaSqMeters(ring);
   const areaAcres = Math.round((sqM / SQ_METERS_PER_ACRE) * 100) / 100;
@@ -260,7 +296,16 @@ export function analyzeParcelPolygon(
   const centroid = polygonCentroid(ring);
 
   if (areaAcres < 0.01) {
-    return { valid: false, error: `Parcel area (${areaAcres} ac) is below minimum 0.01 acre`, areaAcres, areaHectares, localUnits, centroid, selfIntersects: false, maxOverlapPct: 0 };
+    return {
+      valid: false,
+      error: `Parcel area (${areaAcres} ac) is below minimum 0.01 acre`,
+      areaAcres,
+      areaHectares,
+      localUnits,
+      centroid,
+      selfIntersects: false,
+      maxOverlapPct: 0,
+    };
   }
 
   let maxOverlapPct = 0;
@@ -283,4 +328,72 @@ export function analyzeParcelPolygon(
     maxOverlapPct,
     ...(overlapFarmerId && { overlapFarmerId }),
   };
+}
+
+function clipHalfPlane(
+  poly: [number, number][],
+  sx: number,
+  sy: number,
+  ox: number,
+  oy: number,
+): [number, number][] {
+  if (poly.length === 0) return [];
+  const mx = (sx + ox) / 2;
+  const my = (sy + oy) / 2;
+  const nx = ox - sx;
+  const ny = oy - sy;
+  const inside = (px: number, py: number) => (px - mx) * nx + (py - my) * ny <= 0;
+
+  const out: [number, number][] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i]!;
+    const [bx, by] = poly[(i + 1) % poly.length]!;
+    const aIn = inside(ax, ay);
+    const bIn = inside(bx, by);
+    const denom = (bx - ax) * nx + (by - ay) * ny;
+    const intersect = (): [number, number] => {
+      if (Math.abs(denom) < 1e-9) return [ax, ay];
+      const t = ((mx - ax) * nx + (my - ay) * ny) / denom;
+      return [ax + t * (bx - ax), ay + t * (by - ay)];
+    };
+
+    if (aIn && bIn) {
+      out.push([bx, by]);
+    } else if (aIn && !bIn) {
+      out.push(intersect());
+    } else if (!aIn && bIn) {
+      out.push(intersect(), [bx, by]);
+    }
+  }
+  return out;
+}
+
+/** Computes Sutherland-Hodgman Voronoi SVG path cells bounded to [width, height]. */
+export function buildVoronoiCells(
+  sites: { name: string; x: number; y: number }[],
+  width: number,
+  height: number,
+): { name: string; path: string }[] {
+  const box: [number, number][] = [
+    [0, 0],
+    [width, 0],
+    [width, height],
+    [0, height],
+  ];
+
+  return sites.map((site, idx) => {
+    let poly = box;
+    for (let j = 0; j < sites.length; j++) {
+      if (j === idx || poly.length === 0) continue;
+      const other = sites[j]!;
+      poly = clipHalfPlane(poly, site.x, site.y, other.x, other.y);
+    }
+    const path =
+      poly.length >= 3
+        ? poly
+            .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`)
+            .join(' ') + ' Z'
+        : '';
+    return { name: site.name, path };
+  });
 }

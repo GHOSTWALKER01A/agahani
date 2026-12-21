@@ -1,0 +1,46 @@
+'use client';
+
+import { PageHeader } from '@/shared/components/layout/page-header';
+import { Segmented } from '@/shared/components/ui/segmented';
+import { canWrite, isAdmin, useSession } from '@/core/api/queries';
+import { useUrlFilters } from '@/core/router/url-state';
+import { LEAD_OPS_DEFAULTS, LeadsTab } from './leads-tab';
+import { DeliveryZonesTab } from './delivery-zones-tab';
+import { LabReportsTab } from './lab-reports-tab';
+import { ReviewsStoriesTab } from './reviews-stories-tab';
+
+/** Public website & lead ops workspace: household leads, delivery zones, NABL lab reports and reviews. */
+export function LeadsWorkspace() {
+  const { data: user } = useSession();
+  const [f, set] = useUrlFilters(LEAD_OPS_DEFAULTS);
+  const writer = canWrite(user);
+  const admin = isAdmin(user);
+
+  return (
+    <>
+      <PageHeader
+        title="Leads & Website Ops"
+        description="Manage agahani.in household waitlist & order leads, serviceable pincode zones, NABL lab reports, customer reviews, and farmer stories."
+      />
+
+      <div className="mb-5">
+        <Segmented
+          label="Public Ops Tab"
+          value={f.tab}
+          onChange={(tab) => set({ tab, page: '1' })}
+          options={[
+            { value: 'leads', label: 'Household leads' },
+            { value: 'zones', label: 'Delivery zones' },
+            { value: 'labs', label: 'NABL lab reports' },
+            { value: 'reviews', label: 'Reviews & stories' },
+          ]}
+        />
+      </div>
+
+      {f.tab === 'leads' && <LeadsTab f={f} set={set} writer={writer} admin={admin} />}
+      {f.tab === 'zones' && <DeliveryZonesTab writer={writer} />}
+      {f.tab === 'labs' && <LabReportsTab writer={writer} />}
+      {f.tab === 'reviews' && <ReviewsStoriesTab writer={writer} />}
+    </>
+  );
+}

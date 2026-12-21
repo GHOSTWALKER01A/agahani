@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { RECIPES } from '@/lib/content';
+import { RECIPES } from '@/features/gallery-stores/recipes.data';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = 'https://agahani.in';

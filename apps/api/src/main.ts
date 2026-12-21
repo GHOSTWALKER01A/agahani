@@ -10,10 +10,10 @@ import { cleanupOpenApiDoc } from 'nestjs-zod';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
-import type { Env } from './config/env';
+import type { Env } from './core/config/env';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 
   // The dashboard proxies /backend/* to this API; trust its X-Forwarded-For so rate limits see real client IPs.
@@ -30,17 +30,25 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api/v1');
   app.enableCors({
-    origin: config.get('CORS_ORIGINS', { infer: true }).split(',').map((o) => o.trim()),
+    origin: config
+      .get('CORS_ORIGINS', { infer: true })
+      .split(',')
+      .map((o) => o.trim()),
     credentials: true,
   });
   app.enableShutdownHooks();
 
-  if (config.get('SWAGGER_ENABLED', { infer: true }) && config.get('NODE_ENV', { infer: true }) !== 'production') {
+  if (
+    config.get('SWAGGER_ENABLED', { infer: true }) &&
+    config.get('NODE_ENV', { infer: true }) !== 'production'
+  ) {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder()
         .setTitle('Agahani API')
-        .setDescription('Farmers, FPOs, requests, assistance audit, procurement, batches, resources and stores')
+        .setDescription(
+          'Farmers, FPOs, requests, assistance audit, procurement, batches, resources and stores',
+        )
         .setVersion('1.0')
         .addCookieAuth('agh_at')
         .build(),

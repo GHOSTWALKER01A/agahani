@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { getAllLabReports } from '@/lib/api';
-import { TestsHub } from '@/components/tests-hub';
+import { getAllLabReports } from '@/core/api/public-api';
+import { TestsHub } from '@/features/lab-reports/TestsHub';
 
 export const metadata: Metadata = {
   title: 'Batch lab reports (/tests)',
-  description: 'Search Agahani batch codes to read NABL-accredited FSSAI test results, including held-back batches.',
+  description:
+    'Search Agahani batch codes to read NABL-accredited FSSAI test results, including held-back batches.',
 };
 
 export const revalidate = 1800;

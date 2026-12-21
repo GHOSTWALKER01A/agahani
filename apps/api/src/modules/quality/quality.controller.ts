@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ADMINS, Roles, WRITERS } from '../../common/decorators/roles.decorator';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { ADMINS, Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
+import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { QualityService } from './quality.service';
 import {
   ConfirmLabDocumentDto,
@@ -45,7 +45,11 @@ export class QualityController {
 
   @Roles(...WRITERS)
   @Post('lab-documents/:id/confirm')
-  confirmLabDoc(@Param('id') id: string, @Body() dto: ConfirmLabDocumentDto, @CurrentUser() user: AuthUser) {
+  confirmLabDoc(
+    @Param('id') id: string,
+    @Body() dto: ConfirmLabDocumentDto,
+    @CurrentUser() user: AuthUser,
+  ) {
     return this.quality.confirmLabDocument(id, dto, user);
   }
 

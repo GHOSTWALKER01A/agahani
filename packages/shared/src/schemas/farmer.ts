@@ -1,14 +1,46 @@
 import { z } from 'zod';
 import {
-  CONSENT_METHODS, EDUCATION_LEVELS, FARMER_STATUSES, FARMING_PRACTICES, GENDERS, GOVT_SCHEMES,
-  INCOME_BANDS, IRRIGATION_SOURCES, LANDHOLDING_CLASSES, LAND_OWNERSHIP, LANGUAGES, LOYALTY_SEGMENTS, ONBOARDING_SOURCES,
-  PHONE_OWNERS, SEASONS, SOCIAL_CATEGORIES, SOIL_TYPES,
+  CONSENT_METHODS,
+  EDUCATION_LEVELS,
+  FARMER_STATUSES,
+  FARMING_PRACTICES,
+  GENDERS,
+  GOVT_SCHEMES,
+  INCOME_BANDS,
+  IRRIGATION_SOURCES,
+  LANDHOLDING_CLASSES,
+  LAND_OWNERSHIP,
+  LANGUAGES,
+  LOYALTY_SEGMENTS,
+  ONBOARDING_SOURCES,
+  PHONE_OWNERS,
+  SEASONS,
+  SOCIAL_CATEGORIES,
+  SOIL_TYPES,
 } from '../enums';
 import {
-  PaginationQuerySchema, booleanish, indianMobile, optionalBankAccount, optionalDate, optionalEmail,
-  optionalEnum, optionalId, optionalIfsc, optionalIndianMobile, optionalLatitude, optionalLongitude,
-  optionalNumber, optionalPan, optionalPincode, optionalStateCode, optionalText, optionalUpi,
-  requiredNumber, requiredText, stateCode, stringList,
+  PaginationQuerySchema,
+  booleanish,
+  indianMobile,
+  optionalBankAccount,
+  optionalDate,
+  optionalEmail,
+  optionalEnum,
+  optionalId,
+  optionalIfsc,
+  optionalIndianMobile,
+  optionalLatitude,
+  optionalLongitude,
+  optionalNumber,
+  optionalPan,
+  optionalPincode,
+  optionalStateCode,
+  optionalText,
+  optionalUpi,
+  requiredNumber,
+  requiredText,
+  stateCode,
+  stringList,
 } from './common';
 
 export const FarmerCropSchema = z.object({
@@ -47,7 +79,13 @@ export const FarmerBaseSchema = z.object({
   photoUrl: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
 
   // 2. Identity, bank & payments (Aadhaar: last 4 digits only)
-  aadhaarLast4: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d{4}$/, 'Last 4 digits only').optional()),
+  aadhaarLast4: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .regex(/^\d{4}$/, 'Last 4 digits only')
+      .optional(),
+  ),
   pmKisanId: optionalText(30),
   pan: optionalPan(),
   kccHolder: z.boolean().default(false),
@@ -112,39 +150,80 @@ type FarmerShape = Partial<z.output<typeof FarmerBaseSchema>>;
 function farmerRules(d: FarmerShape, ctx: z.RefinementCtx) {
   const total = d.totalLandAcres;
   if (total !== undefined && d.cultivableLandAcres !== undefined && d.cultivableLandAcres > total) {
-    ctx.addIssue({ code: 'custom', path: ['cultivableLandAcres'], message: 'Cannot exceed total land' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['cultivableLandAcres'],
+      message: 'Cannot exceed total land',
+    });
   }
   const irrigableCeiling = d.cultivableLandAcres ?? total;
-  if (irrigableCeiling !== undefined && d.irrigatedLandAcres !== undefined && d.irrigatedLandAcres > irrigableCeiling) {
-    ctx.addIssue({ code: 'custom', path: ['irrigatedLandAcres'], message: 'Cannot exceed cultivable land' });
+  if (
+    irrigableCeiling !== undefined &&
+    d.irrigatedLandAcres !== undefined &&
+    d.irrigatedLandAcres > irrigableCeiling
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['irrigatedLandAcres'],
+      message: 'Cannot exceed cultivable land',
+    });
   }
   if ((d.latitude === undefined) !== (d.longitude === undefined)) {
-    ctx.addIssue({ code: 'custom', path: ['longitude'], message: 'Enter both latitude and longitude, or neither' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['longitude'],
+      message: 'Enter both latitude and longitude, or neither',
+    });
   }
   if (d.giAuthorisedUser && !d.giRegistrationNo) {
-    ctx.addIssue({ code: 'custom', path: ['giRegistrationNo'], message: 'Required for GI authorised users' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['giRegistrationNo'],
+      message: 'Required for GI authorised users',
+    });
   }
   if (d.fpoShares && !d.fpoId) {
-    ctx.addIssue({ code: 'custom', path: ['fpoId'], message: 'Choose the FPO these shares belong to' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['fpoId'],
+      message: 'Choose the FPO these shares belong to',
+    });
   }
   if (d.farmingPractice === 'ORGANIC_CERTIFIED' && !d.organicCertificationBody) {
-    ctx.addIssue({ code: 'custom', path: ['organicCertificationBody'], message: 'Name the certifying body' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['organicCertificationBody'],
+      message: 'Name the certifying body',
+    });
   }
   if (d.kccLimitInr && !d.kccHolder) {
-    ctx.addIssue({ code: 'custom', path: ['kccHolder'], message: 'Mark the farmer as a KCC holder' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['kccHolder'],
+      message: 'Mark the farmer as a KCC holder',
+    });
   }
   if (d.dateOfBirth) {
     const age = (Date.now() - d.dateOfBirth.getTime()) / (365.25 * 24 * 3600 * 1000);
     if (age < 18 || age > 110) {
-      ctx.addIssue({ code: 'custom', path: ['dateOfBirth'], message: 'Farmer must be 18 or older' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dateOfBirth'],
+        message: 'Farmer must be 18 or older',
+      });
     }
   }
   if (total !== undefined && d.crops?.length) {
     const bySeason = new Map<string, number>();
-    for (const c of d.crops) bySeason.set(c.season, (bySeason.get(c.season) ?? 0) + (c.areaAcres ?? 0));
+    for (const c of d.crops)
+      bySeason.set(c.season, (bySeason.get(c.season) ?? 0) + (c.areaAcres ?? 0));
     for (const [season, area] of bySeason) {
       if (area > total + 0.001) {
-        ctx.addIssue({ code: 'custom', path: ['crops'], message: `${season.toLowerCase()} crop area (${area} ac) exceeds total land` });
+        ctx.addIssue({
+          code: 'custom',
+          path: ['crops'],
+          message: `${season.toLowerCase()} crop area (${area} ac) exceeds total land`,
+        });
       }
     }
   }
@@ -158,16 +237,53 @@ export type CreateFarmerData = z.output<typeof CreateFarmerSchema>;
 
 /** Optional fields an edit may blank out; sent as `clearFields` because empty inputs otherwise mean "unchanged". */
 export const FARMER_CLEARABLE_FIELDS = [
-  'lastName', 'fatherOrSpouseName', 'dateOfBirth', 'alternatePhone', 'email', 'educationLevel', 'householdSize',
-  'socialCategory', 'photoUrl', 'aadhaarLast4', 'pmKisanId', 'pan', 'kccLimitInr', 'bankAccountHolder', 'bankName',
-  'bankIfsc', 'upiId', 'gramPanchayat', 'pincode', 'latitude', 'longitude', 'cultivableLandAcres', 'irrigatedLandAcres',
-  'khasraNumbers', 'soilType', 'soilHealthCardNo', 'organicCertificationBody', 'livestockCattle', 'livestockBuffalo',
-  'livestockGoatSheep', 'livestockPoultry', 'storageCapacityQuintal', 'annualFarmIncomeBand', 'fpoId', 'fpoMembershipNo',
-  'fpoShares', 'giRegistrationNo', 'notes',
+  'lastName',
+  'fatherOrSpouseName',
+  'dateOfBirth',
+  'alternatePhone',
+  'email',
+  'educationLevel',
+  'householdSize',
+  'socialCategory',
+  'photoUrl',
+  'aadhaarLast4',
+  'pmKisanId',
+  'pan',
+  'kccLimitInr',
+  'bankAccountHolder',
+  'bankName',
+  'bankIfsc',
+  'upiId',
+  'gramPanchayat',
+  'pincode',
+  'latitude',
+  'longitude',
+  'cultivableLandAcres',
+  'irrigatedLandAcres',
+  'khasraNumbers',
+  'soilType',
+  'soilHealthCardNo',
+  'organicCertificationBody',
+  'livestockCattle',
+  'livestockBuffalo',
+  'livestockGoatSheep',
+  'livestockPoultry',
+  'storageCapacityQuintal',
+  'annualFarmIncomeBand',
+  'fpoId',
+  'fpoMembershipNo',
+  'fpoShares',
+  'giRegistrationNo',
+  'notes',
 ] as const;
 
 export const UpdateFarmerSchema = FarmerBaseSchema.partial()
-  .extend({ clearFields: z.array(z.enum(FARMER_CLEARABLE_FIELDS)).max(FARMER_CLEARABLE_FIELDS.length).default([]) })
+  .extend({
+    clearFields: z
+      .array(z.enum(FARMER_CLEARABLE_FIELDS))
+      .max(FARMER_CLEARABLE_FIELDS.length)
+      .default([]),
+  })
   .superRefine(farmerRules);
 export type UpdateFarmerInput = z.input<typeof UpdateFarmerSchema>;
 export type UpdateFarmerData = z.output<typeof UpdateFarmerSchema>;
@@ -190,19 +306,53 @@ export const FARMER_FORM_STEPS = [
     id: 'personal',
     title: 'Personal & contact',
     description: 'Who the farmer is and how to reach them.',
-    fields: ['firstName', 'lastName', 'fatherOrSpouseName', 'gender', 'dateOfBirth', 'phone', 'alternatePhone', 'whatsappAvailable', 'email', 'preferredLanguage', 'educationLevel', 'householdSize', 'socialCategory'],
+    fields: [
+      'firstName',
+      'lastName',
+      'fatherOrSpouseName',
+      'gender',
+      'dateOfBirth',
+      'phone',
+      'alternatePhone',
+      'whatsappAvailable',
+      'email',
+      'preferredLanguage',
+      'educationLevel',
+      'householdSize',
+      'socialCategory',
+    ],
   },
   {
     id: 'location',
     title: 'Address & location',
     description: 'Village, block and GPS point used on the map.',
-    fields: ['village', 'gramPanchayat', 'block', 'district', 'stateCode', 'pincode', 'latitude', 'longitude'],
+    fields: [
+      'village',
+      'gramPanchayat',
+      'block',
+      'district',
+      'stateCode',
+      'pincode',
+      'latitude',
+      'longitude',
+    ],
   },
   {
     id: 'land',
     title: 'Land & farming',
     description: 'Holding size, soil, water and practice.',
-    fields: ['totalLandAcres', 'cultivableLandAcres', 'irrigatedLandAcres', 'landOwnership', 'khasraNumbers', 'soilType', 'soilHealthCardNo', 'irrigationSources', 'farmingPractice', 'organicCertificationBody'],
+    fields: [
+      'totalLandAcres',
+      'cultivableLandAcres',
+      'irrigatedLandAcres',
+      'landOwnership',
+      'khasraNumbers',
+      'soilType',
+      'soilHealthCardNo',
+      'irrigationSources',
+      'farmingPractice',
+      'organicCertificationBody',
+    ],
   },
   {
     id: 'crops',
@@ -214,12 +364,45 @@ export const FARMER_FORM_STEPS = [
     id: 'finance',
     title: 'Assets, bank & schemes',
     description: 'Livestock, equipment, payments and scheme enrolment.',
-    fields: ['livestockCattle', 'livestockBuffalo', 'livestockGoatSheep', 'livestockPoultry', 'ownsTractor', 'ownsSmartphone', 'storageCapacityQuintal', 'annualFarmIncomeBand', 'hasOutstandingLoan', 'schemes', 'aadhaarLast4', 'pmKisanId', 'pan', 'kccHolder', 'kccLimitInr', 'bankAccountHolder', 'bankName', 'bankIfsc', 'bankAccountNumber', 'upiId'],
+    fields: [
+      'livestockCattle',
+      'livestockBuffalo',
+      'livestockGoatSheep',
+      'livestockPoultry',
+      'ownsTractor',
+      'ownsSmartphone',
+      'storageCapacityQuintal',
+      'annualFarmIncomeBand',
+      'hasOutstandingLoan',
+      'schemes',
+      'aadhaarLast4',
+      'pmKisanId',
+      'pan',
+      'kccHolder',
+      'kccLimitInr',
+      'bankAccountHolder',
+      'bankName',
+      'bankIfsc',
+      'bankAccountNumber',
+      'upiId',
+    ],
   },
   {
     id: 'relationship',
     title: 'FPO, GI & consent',
     description: 'FPO membership, GI status and the farmer’s consent.',
-    fields: ['fpoId', 'fpoMembershipNo', 'fpoShares', 'giAuthorisedUser', 'giRegistrationNo', 'status', 'onboardingSource', 'consentMethod', 'consentGiven', 'tags', 'notes'],
+    fields: [
+      'fpoId',
+      'fpoMembershipNo',
+      'fpoShares',
+      'giAuthorisedUser',
+      'giRegistrationNo',
+      'status',
+      'onboardingSource',
+      'consentMethod',
+      'consentGiven',
+      'tags',
+      'notes',
+    ],
   },
 ] as const;

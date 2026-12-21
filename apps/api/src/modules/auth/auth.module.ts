@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
-import type { Env } from '../../config/env';
+import type { Env } from '../../core/config/env';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { OtpService } from './otp.service';
@@ -14,7 +14,10 @@ import { TokenService } from './token.service';
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
         secret: config.get('JWT_ACCESS_SECRET', { infer: true }),
-        signOptions: { expiresIn: config.get('JWT_ACCESS_TTL_SECONDS', { infer: true }), issuer: 'agahani-api' },
+        signOptions: {
+          expiresIn: config.get('JWT_ACCESS_TTL_SECONDS', { infer: true }),
+          issuer: 'agahani-api',
+        },
         verifyOptions: { issuer: 'agahani-api' },
       }),
     }),

@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "noEmit": false,
+    "outDir": ".test-dist",
+    "rootDir": "."
+  },
+  "include": [
+    "tests/**/*.ts",
+    "src/core/config/site.ts",
+    "src/core/api/public-api.ts",
+    "src/features/catalog/catalog.data.ts",
+    "src/features/packaging/packaging.data.ts",
+    "src/features/hero/fallbacks.data.ts",
+    "src/features/hero/hero-slides.ts",
+    "src/features/gallery-stores/recipes.data.ts",
+    "src/features/service-areas/geo-districts.ts"
+  ]
+}

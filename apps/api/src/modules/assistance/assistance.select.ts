@@ -18,7 +18,16 @@ export const ASSISTANCE_LIST_SELECT = {
   status: true,
   deliveredOn: true,
   createdAt: true,
-  farmer: { select: { id: true, code: true, firstName: true, lastName: true, village: true, stateCode: true } },
+  farmer: {
+    select: {
+      id: true,
+      code: true,
+      firstName: true,
+      lastName: true,
+      village: true,
+      stateCode: true,
+    },
+  },
   fpo: { select: { id: true, name: true } },
   request: { select: { id: true, ticketNo: true } },
   resourceType: { select: { id: true, code: true, name: true } },

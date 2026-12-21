@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { RECIPES } from '@/lib/content';
-import { RecipeView } from '@/components/recipe-view';
+import { RecipeView } from '@/features/gallery-stores/RecipeView';
+import { RECIPES } from '@/features/gallery-stores/recipes.data';
 
 export function generateStaticParams() {
   return RECIPES.map((r) => ({ slug: r.slug }));
@@ -21,11 +21,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function RecipePage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default async function RecipePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const recipe = RECIPES.find((r) => r.slug === slug);
   if (!recipe) notFound();
@@ -43,7 +39,10 @@ export default async function RecipePage({
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <RecipeView recipe={recipe} />
     </>
   );
