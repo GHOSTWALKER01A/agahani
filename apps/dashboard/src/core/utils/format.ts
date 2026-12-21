@@ -60,4 +60,15 @@ export function monthLabel(ym: string): string {
   return d.toLocaleDateString('en-IN', { month: 'short', ...(m === 1 ? { year: '2-digit' } : {}) });
 }
 
+/**
+ * `yyyy-mm-dd` for `<input type="date">` in the browser's local time zone.
+ * (`toISOString()` is UTC, which is still "yesterday" in India until 05:30 IST.)
+ */
+export function localDateInput(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export const todayInput = () => new Date().toISOString().slice(0, 10);

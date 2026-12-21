@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { Plus, Trash2 } from 'lucide-react';
 import { z } from 'zod';
 import {
-  CreateLabReportSchema,
   PUBLIC_PRODUCT_SLUGS,
   humanize,
+  type CreateLabReportSchema,
   type PublicLabReport,
 } from '@agahani/shared';
 import { Button } from '@/shared/components/ui/button';
@@ -17,40 +18,113 @@ import { Sheet } from '@/shared/components/ui/sheet';
 import { EmptyState } from '@/shared/components/ui/misc';
 import { DataTable, type Column } from '@/shared/components/ui/table';
 import { api } from '@/core/api/client';
-import { formatDate } from '@/core/utils/format';
+import { formatDate, localDateInput } from '@/core/utils/format';
 import { zodFormResolver } from '@/core/utils/forms';
 import { useApi, useApiMutation } from '@/core/api/queries';
 
-const LabReportFormSchema = z.object({
-  batchCode: z.string().trim().min(3, 'Enter batch code').max(40),
-  productSlug: z.enum(PUBLIC_PRODUCT_SLUGS),
-  packSizeLabel: z.string().trim().min(1, 'Enter pack size').max(40),
-  millingDate: z.string().min(4),
-  sourcingDistrict: z.string().trim().min(2).max(120),
-  labName: z.string().trim().min(2).max(160),
-  nablCertNo: z.string().trim().min(3).max(80),
-  reportNumber: z.string().max(80).optional(),
-  status: z.enum(['PUBLISHED', 'HELD_BACK']),
-  summaryEn: z.string().trim().min(10, 'Summary must be at least 10 characters').max(1200),
-  heldBackReason: z.string().max(600).optional(),
+const ResultRowSchema = z.object({
+  parameter: z.string().trim().min(2, 'Enter the parameter').max(140),
+  method: z.string().trim().min(2, 'Enter the test method').max(140),
+  result: z.string().trim().min(1, 'Enter the measured result').max(80),
+  fssaiLimit: z.string().trim().min(1, 'Enter the FSSAI limit').max(120),
+  outcome: z.string().refine((v) => v === 'PASS' || v === 'FAIL', 'Choose pass or fail'),
 });
 
-type LabReportFormValues = z.input<typeof LabReportFormSchema>;
+const LabReportFormSchema = z
+  .object({
+    batchCode: z.string().trim().min(3, 'Enter batch code').max(40),
+    productSlug: z.enum(PUBLIC_PRODUCT_SLUGS),
+    packSizeLabel: z.string().trim().min(1, 'Enter pack size').max(40),
+    millingDate: z.string().min(4, 'Enter the milling date'),
+    sourcingDistrict: z.string().trim().min(2, 'Enter the sourcing district').max(120),
+    labName: z.string().trim().min(2, 'Enter the lab name').max(160),
+    nablCertNo: z.string().trim().min(3, 'Enter the NABL certificate number').max(80),
+    reportNumber: z.string().trim().min(2, 'Enter the report number printed by the lab').max(80),
+    sampleDrawnOn: z.string().min(4, 'Enter the sample date'),
+    reportIssuedOn: z.string().min(4, 'Enter the report issue date'),
+    status: z.enum(['PUBLISHED', 'HELD_BACK']),
+    summaryEn: z.string().trim().min(10, 'Summary must be at least 10 characters').max(1200),
+    summaryHi: z.string().trim().min(10, 'Hindi summary must be at least 10 characters').max(1200),
+    heldBackReason: z.string().max(600).optional(),
+    results: z.array(ResultRowSchema).min(1, 'Add at least one test result'),
+  })
+  .superRefine((v, ctx) => {
+    if (v.status === 'HELD_BACK' && !v.heldBackReason?.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['heldBackReason'],
+        message: 'Explain why this batch is held back; the reason is shown publicly',
+      });
+    }
+    if (v.sampleDrawnOn && v.reportIssuedOn && v.reportIssuedOn < v.sampleDrawnOn) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['reportIssuedOn'],
+        message: 'The report cannot be issued before the sample was drawn',
+      });
+    }
+  });
 
-const LAB_DEFAULTS: LabReportFormValues = {
-  batchCode: '',
-  productSlug: PUBLIC_PRODUCT_SLUGS[0],
-  packSizeLabel: '5 kg',
-  millingDate: new Date().toISOString().slice(0, 10),
-  sourcingDistrict: 'Rohtas',
-  labName: 'SGS India Pvt Ltd, Kolkata',
-  nablCertNo: 'TC-7842',
-  reportNumber: '',
-  status: 'PUBLISHED',
-  summaryEn:
-    'Passed moisture, pesticide residue, aflatoxin and heavy-metal panels under FSSAI limits.',
-  heldBackReason: '',
-};
+type LabReportFormValues = z.input<typeof LabReportFormSchema>;
+type CreateLabReportBody = z.input<typeof CreateLabReportSchema>;
+
+const emptyResult = (): LabReportFormValues['results'][number] => ({
+  parameter: '',
+  method: '',
+  result: '',
+  fssaiLimit: '',
+  // Deliberately unset: the person must state pass or fail for every row.
+  outcome: '',
+});
+
+/** Fresh defaults each time the sheet opens, so dates are "today" in local time. */
+function labDefaults(): LabReportFormValues {
+  const today = localDateInput();
+  return {
+    batchCode: '',
+    productSlug: PUBLIC_PRODUCT_SLUGS[0],
+    packSizeLabel: '5 kg',
+    millingDate: today,
+    sourcingDistrict: '',
+    labName: '',
+    nablCertNo: '',
+    reportNumber: '',
+    sampleDrawnOn: today,
+    reportIssuedOn: today,
+    status: 'PUBLISHED',
+    summaryEn: '',
+    summaryHi: '',
+    heldBackReason: '',
+    results: [emptyResult()],
+  };
+}
+
+function toPayload(v: LabReportFormValues): CreateLabReportBody {
+  const heldBack = v.status === 'HELD_BACK';
+  return {
+    batchCode: v.batchCode.trim(),
+    productSlug: v.productSlug,
+    packSizeLabel: v.packSizeLabel.trim(),
+    millingDate: v.millingDate,
+    sourcingDistrict: v.sourcingDistrict.trim(),
+    labName: v.labName.trim(),
+    nablCertNo: v.nablCertNo.trim(),
+    reportNumber: v.reportNumber.trim(),
+    sampleDrawnOn: v.sampleDrawnOn,
+    reportIssuedOn: v.reportIssuedOn,
+    status: v.status,
+    summaryEn: v.summaryEn.trim(),
+    summaryHi: v.summaryHi.trim(),
+    ...(heldBack && v.heldBackReason?.trim() ? { heldBackReason: v.heldBackReason.trim() } : {}),
+    results: v.results.map((r) => ({
+      parameter: r.parameter.trim(),
+      method: r.method.trim(),
+      result: r.result.trim(),
+      fssaiLimit: r.fssaiLimit.trim(),
+      passed: r.outcome === 'PASS',
+    })),
+  };
+}
 
 export function LabReportsTab({ writer }: { writer: boolean }) {
   const { data, isLoading, error } = useApi<PublicLabReport[]>(
@@ -61,48 +135,23 @@ export function LabReportsTab({ writer }: { writer: boolean }) {
 
   const form = useForm<LabReportFormValues>({
     resolver: zodFormResolver(LabReportFormSchema),
-    defaultValues: LAB_DEFAULTS,
+    defaultValues: labDefaults(),
   });
-  const status = form.watch('status');
+  const { fields, append, remove } = useFieldArray({ control: form.control, name: 'results' });
+  const status = useWatch({ control: form.control, name: 'status' });
+  const errors = form.formState.errors;
+
+  const openSheet = () => {
+    form.reset(labDefaults());
+    setOpen(true);
+  };
 
   const saveReport = useApiMutation(
-    (values: LabReportFormValues) => {
-      const payload = CreateLabReportSchema.parse({
-        batchCode: values.batchCode.trim(),
-        productSlug: values.productSlug,
-        packSizeLabel: values.packSizeLabel.trim(),
-        millingDate: values.millingDate,
-        sourcingDistrict: values.sourcingDistrict.trim(),
-        labName: values.labName.trim(),
-        nablCertNo: values.nablCertNo.trim(),
-        reportNumber: values.reportNumber?.trim() || `RPT-${Date.now()}`,
-        sampleDrawnOn: values.millingDate,
-        reportIssuedOn: values.millingDate,
-        status: values.status,
-        summaryEn: values.summaryEn.trim(),
-        summaryHi: values.summaryEn.trim(),
-        ...(values.status === 'HELD_BACK' && values.heldBackReason?.trim()
-          ? { heldBackReason: values.heldBackReason.trim() }
-          : {}),
-        results: [
-          {
-            parameter: 'Moisture',
-            method: 'AOAC 925.10',
-            result: '11.4%',
-            fssaiLimit: '<= 14.0%',
-            passed: true,
-          },
-        ],
-      });
-      return api.post('/leads/lab-reports', payload);
-    },
+    (values: LabReportFormValues) => api.post('/leads/lab-reports', toPayload(values)),
     {
       invalidate: [['lab-reports']],
       success: 'Lab report saved',
-      onSuccess: () => {
-        form.reset(LAB_DEFAULTS);
-        setOpen(false);
-      },
+      onSuccess: () => setOpen(false),
     },
   );
 
@@ -140,7 +189,7 @@ export function LabReportsTab({ writer }: { writer: boolean }) {
           Published batch NABL results appear on agahani.in/tests/[batch]; held-back batches display
           the reason honestly.
         </p>
-        {writer && <Button onClick={() => setOpen(true)}>Publish / hold back lab report</Button>}
+        {writer && <Button onClick={openSheet}>Publish / hold back lab report</Button>}
       </div>
       <DataTable
         caption="Lab reports"
@@ -157,6 +206,7 @@ export function LabReportsTab({ writer }: { writer: boolean }) {
         onClose={() => setOpen(false)}
         wide
         title="Publish or hold back batch lab report"
+        description="Copy every value from the signed NABL lab report. Nothing here is filled in for you."
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
@@ -171,13 +221,14 @@ export function LabReportsTab({ writer }: { writer: boolean }) {
         <form
           id="lab-report-form"
           onSubmit={form.handleSubmit((v) => saveReport.mutate(v))}
-          className="space-y-4"
+          className="space-y-5"
+          noValidate
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Batch code" required error={form.formState.errors.batchCode?.message}>
+            <Field label="Batch code" required error={errors.batchCode?.message}>
               <Input {...form.register('batchCode')} placeholder="AGH-2026-11-SER-04" />
             </Field>
-            <Field label="Product" required error={form.formState.errors.productSlug?.message}>
+            <Field label="Product" required error={errors.productSlug?.message}>
               <Select
                 {...form.register('productSlug')}
                 options={PUBLIC_PRODUCT_SLUGS.map((s) => ({
@@ -186,46 +237,105 @@ export function LabReportsTab({ writer }: { writer: boolean }) {
                 }))}
               />
             </Field>
-            <Field label="Pack size" error={form.formState.errors.packSizeLabel?.message}>
+            <Field label="Pack size" required error={errors.packSizeLabel?.message}>
               <Input {...form.register('packSizeLabel')} />
             </Field>
-            <Field label="Milling date" error={form.formState.errors.millingDate?.message}>
+            <Field label="Sourcing district" required error={errors.sourcingDistrict?.message}>
+              <Input {...form.register('sourcingDistrict')} placeholder="e.g. Rohtas" />
+            </Field>
+            <Field label="Milling date" required error={errors.millingDate?.message}>
               <Input type="date" {...form.register('millingDate')} />
             </Field>
-            <Field
-              label="Sourcing district"
-              error={form.formState.errors.sourcingDistrict?.message}
-            >
-              <Input {...form.register('sourcingDistrict')} />
-            </Field>
-            <Field label="Status" error={form.formState.errors.status?.message}>
+            <Field label="Status" error={errors.status?.message}>
               <Select
                 {...form.register('status')}
                 options={[
-                  { value: 'PUBLISHED', label: 'PUBLISHED' },
-                  { value: 'HELD_BACK', label: 'HELD_BACK' },
+                  { value: 'PUBLISHED', label: 'Publish results' },
+                  { value: 'HELD_BACK', label: 'Hold back batch' },
                 ]}
               />
             </Field>
-            <Field label="Lab name" error={form.formState.errors.labName?.message}>
-              <Input {...form.register('labName')} />
+            <Field label="Lab name" required error={errors.labName?.message}>
+              <Input {...form.register('labName')} placeholder="As printed on the report" />
             </Field>
-            <Field label="NABL cert no." error={form.formState.errors.nablCertNo?.message}>
-              <Input {...form.register('nablCertNo')} />
+            <Field label="NABL cert no." required error={errors.nablCertNo?.message}>
+              <Input {...form.register('nablCertNo')} placeholder="e.g. TC-1234" />
             </Field>
-            <Field label="Report number" error={form.formState.errors.reportNumber?.message}>
-              <Input {...form.register('reportNumber')} placeholder="Auto-generated if blank" />
+            <Field label="Report number" required error={errors.reportNumber?.message}>
+              <Input {...form.register('reportNumber')} />
+            </Field>
+            <Field label="Sample drawn on" required error={errors.sampleDrawnOn?.message}>
+              <Input type="date" {...form.register('sampleDrawnOn')} />
+            </Field>
+            <Field label="Report issued on" required error={errors.reportIssuedOn?.message}>
+              <Input type="date" {...form.register('reportIssuedOn')} />
             </Field>
           </div>
-          <Field
-            label="Summary (English)"
-            required
-            error={form.formState.errors.summaryEn?.message}
-          >
+
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-semibold text-ink-900">Test results</legend>
+            {errors.results?.message && (
+              <p role="alert" className="text-sm text-sindoor-700">
+                {errors.results.message}
+              </p>
+            )}
+            {fields.map((row, i) => {
+              const rowErrors = errors.results?.[i];
+              return (
+                <div
+                  key={row.id}
+                  className="grid gap-3 rounded-md border border-ink-200 p-3 sm:grid-cols-[1fr_1fr_0.7fr_0.8fr_0.7fr_auto]"
+                >
+                  <Field label="Parameter" required error={rowErrors?.parameter?.message}>
+                    <Input {...form.register(`results.${i}.parameter`)} placeholder="Moisture" />
+                  </Field>
+                  <Field label="Method" required error={rowErrors?.method?.message}>
+                    <Input {...form.register(`results.${i}.method`)} placeholder="AOAC 925.10" />
+                  </Field>
+                  <Field label="Result" required error={rowErrors?.result?.message}>
+                    <Input {...form.register(`results.${i}.result`)} placeholder="11.4%" />
+                  </Field>
+                  <Field label="FSSAI limit" required error={rowErrors?.fssaiLimit?.message}>
+                    <Input {...form.register(`results.${i}.fssaiLimit`)} placeholder="<= 14.0%" />
+                  </Field>
+                  <Field label="Outcome" required error={rowErrors?.outcome?.message}>
+                    <Select
+                      {...form.register(`results.${i}.outcome`)}
+                      placeholder="Choose…"
+                      options={[
+                        { value: 'PASS', label: 'Pass' },
+                        { value: 'FAIL', label: 'Fail' },
+                      ]}
+                    />
+                  </Field>
+                  <div className="flex items-end">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => remove(i)}
+                      disabled={fields.length === 1}
+                      aria-label={`Remove result row ${i + 1}`}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+            <Button variant="secondary" size="sm" onClick={() => append(emptyResult())}>
+              <Plus className="size-4" aria-hidden />
+              Add result row
+            </Button>
+          </fieldset>
+
+          <Field label="Summary (English)" required error={errors.summaryEn?.message}>
             <Textarea rows={2} {...form.register('summaryEn')} />
           </Field>
+          <Field label="Summary (Hindi)" required error={errors.summaryHi?.message}>
+            <Textarea rows={2} lang="hi" {...form.register('summaryHi')} />
+          </Field>
           {status === 'HELD_BACK' && (
-            <Field label="Held-back reason" error={form.formState.errors.heldBackReason?.message}>
+            <Field label="Held-back reason" required error={errors.heldBackReason?.message}>
               <Textarea rows={2} {...form.register('heldBackReason')} />
             </Field>
           )}

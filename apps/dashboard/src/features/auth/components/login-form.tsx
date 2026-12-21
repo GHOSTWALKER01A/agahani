@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Mail } from 'lucide-react';
 import { RequestOtpSchema, VerifyOtpSchema, type SessionUser } from '@agahani/shared';
 import { api, ApiError } from '@/core/api/client';
+import { safeNextPath } from '@/core/router/safe-next';
 import { Button } from '@/shared/components/ui/button';
 import { Field } from '@/shared/components/ui/field';
 import { Input } from '@/shared/components/ui/input';
@@ -68,8 +69,7 @@ export function LoginForm() {
     try {
       const res = await api.post<{ user: SessionUser }>('/auth/otp/verify', parsed.data);
       qc.setQueryData(['me'], res.user);
-      const next = params.get('next');
-      router.replace(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+      router.replace(safeNextPath(params.get('next'), window.location.origin));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not verify the code');
       setCode('');

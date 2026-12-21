@@ -57,8 +57,22 @@ import { Button } from '@/shared/components/ui/button';
 import { DetailList } from '@/shared/components/ui/misc';
 
 const DRAFT_KEY = 'agahani:farmer-draft:v1';
-/** Never written to the browser draft. */
-const SENSITIVE = ['aadhaarLast4', 'bankAccountNumber', 'pan'];
+/** Identity, bank and payment fields: never written to the browser draft. */
+const SENSITIVE = new Set([
+  'aadhaarLast4',
+  'pan',
+  'bankAccountHolder',
+  'bankName',
+  'bankIfsc',
+  'bankAccountNumber',
+  'upiId',
+  'consentGiven',
+]);
+
+/** Drops every sensitive key so drafts in localStorage only ever hold non-identifying fields. */
+function stripSensitive(values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(values).filter(([k]) => !SENSITIVE.has(k)));
+}
 
 const CREATE_DEFAULTS = {
   preferredLanguage: 'HINDI',
@@ -127,7 +141,15 @@ export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?:
     if (mode !== 'create') return;
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) setDraft(JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw) as { savedAt: number; values: FieldValues };
+        const values = stripSensitive(parsed.values ?? {});
+        // Drafts written by older versions may still hold bank details: rewrite them cleaned.
+        if (Object.keys(values).length !== Object.keys(parsed.values ?? {}).length) {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: parsed.savedAt, values }));
+        }
+        setDraft({ savedAt: parsed.savedAt, values });
+      }
     } catch {
       /* ignore unreadable drafts */
     }
@@ -137,9 +159,7 @@ export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?:
     const sub = form.watch((values) => {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
-        const safe = Object.fromEntries(
-          Object.entries(values).filter(([k]) => !SENSITIVE.includes(k) && k !== 'consentGiven'),
-        );
+        const safe = stripSensitive(values);
         try {
           localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: Date.now(), values: safe }));
         } catch {
@@ -147,8 +167,16 @@ export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?:
         }
       }, 800);
     });
-    return () => sub.unsubscribe();
+    return () => {
+      sub.unsubscribe();
+      clearTimeout(timer.current);
+    };
   }, [form, mode]);
+
+  const clearDraft = () => {
+    clearTimeout(timer.current);
+    localStorage.removeItem(DRAFT_KEY);
+  };
 
   const errors = form.formState.errors;
   const errorSteps = useMemo(() => {
@@ -187,7 +215,7 @@ export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?:
       invalidate: [['farmers'], ['overview']],
       success: (f) => `${f.firstName} added as ${f.code}`,
       onSuccess: (f) => {
-        localStorage.removeItem(DRAFT_KEY);
+        clearDraft();
         router.push(`/farmers/${f.id}`);
       },
       onError: onServerError,
@@ -230,14 +258,10 @@ export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?:
               dateStyle: 'medium',
               timeStyle: 'short',
             })}
-            . Aadhaar, PAN and bank details are never kept in drafts.
+            . Aadhaar, PAN, bank and UPI details are never kept in drafts.
           </p>
           <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => (localStorage.removeItem(DRAFT_KEY), setDraft(null))}
-            >
+            <Button size="sm" variant="ghost" onClick={() => (clearDraft(), setDraft(null))}>
               Discard draft
             </Button>
             <Button

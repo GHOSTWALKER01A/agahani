@@ -25,7 +25,9 @@ import { Field } from '@/shared/components/ui/field';
 import { Sheet } from '@/shared/components/ui/sheet';
 import { api } from '@/core/api/client';
 import { isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
-import { formatDate } from '@/core/utils/format';
+import { toast } from 'sonner';
+import { formatDate, localDateInput } from '@/core/utils/format';
+import { parseOptionalNumber } from '@/core/utils/forms';
 
 export function QualityBandBadge({
   band,
@@ -94,22 +96,42 @@ export function FpoQualityPanel({
   const [reviewDoc, setReviewDoc] = useState<LabDocumentItem | null>(null);
 
   // Upload form
+  // Every value must come from the lab report itself: no sample figures are pre-filled.
   const [productSlug, setProductSlug] = useState<string>('chana-dal');
   const [labId, setLabId] = useState('');
   const [reportNumber, setReportNumber] = useState('');
-  const [sampleReceivedOn, setSampleReceivedOn] = useState(
-    new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10),
-  );
-  const [reportIssuedOn, setReportIssuedOn] = useState(new Date().toISOString().slice(0, 10));
+  const [sampleReceivedOn, setSampleReceivedOn] = useState('');
+  const [reportIssuedOn, setReportIssuedOn] = useState(() => localDateInput());
   const [customerNameOnReport, setCustomerNameOnReport] = useState(fpoName);
-  const [sampleDescription, setSampleDescription] = useState('Desi Chana Raw Lot');
-  const [fileName, setFileName] = useState('lab-report.pdf');
-  const [rawText, setRawText] = useState('Aflatoxin B1: 2.4 ppb\nMoisture: 11.2 %');
+  const [sampleDescription, setSampleDescription] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [rawText, setRawText] = useState('');
 
   // Review state
   const [confirmRedBand, setConfirmRedBand] = useState(false);
   const [adminNote, setAdminNote] = useState('');
   const [editedValues, setEditedValues] = useState<Record<number, string>>({});
+
+  const openUpload = () => {
+    setProductSlug('chana-dal');
+    setLabId('');
+    setReportNumber('');
+    setSampleReceivedOn('');
+    setReportIssuedOn(localDateInput());
+    setCustomerNameOnReport(fpoName);
+    setSampleDescription('');
+    setFileName('');
+    setRawText('');
+    setUploadOpen(true);
+  };
+  const uploadMissing = [
+    !reportNumber.trim() && 'report number',
+    !customerNameOnReport.trim() && 'customer name',
+    !sampleReceivedOn && 'sample received date',
+    !reportIssuedOn && 'report issue date',
+    !sampleDescription.trim() && 'sample description',
+    !rawText.trim() && 'the report file or text',
+  ].filter(Boolean) as string[];
 
   const uploadDoc = useApiMutation(
     () =>
@@ -117,12 +139,12 @@ export function FpoQualityPanel({
         fpoId,
         productSlug,
         ...(labId && { labId }),
-        reportNumber: reportNumber.trim() || `RPT-${Date.now()}`,
+        reportNumber: reportNumber.trim(),
         sampleReceivedOn,
         reportIssuedOn,
         customerNameOnReport: customerNameOnReport.trim(),
         sampleDescription: sampleDescription.trim(),
-        fileName,
+        fileName: fileName || 'pasted-report.txt',
         pdfBase64OrText: rawText,
       }),
     {
@@ -140,6 +162,11 @@ export function FpoQualityPanel({
     },
   );
 
+  const reviewedValues =
+    reviewDoc?.results.map((r, idx) => parseOptionalNumber(editedValues[idx] ?? String(r.value))) ??
+    [];
+  const missingValues = reviewedValues.filter((v) => v === null).length;
+
   const confirmDoc = useApiMutation(
     (decision: 'CONFIRMED' | 'CONCERN_RAISED') => {
       if (!reviewDoc) return Promise.reject(new Error('No document selected'));
@@ -147,7 +174,8 @@ export function FpoQualityPanel({
         results: reviewDoc.results.map((r, idx) => ({
           parameter: r.parameter,
           method: r.method,
-          value: Number(editedValues[idx] ?? r.value),
+          // Confirm is disabled while any value is missing, so this is always a number here.
+          value: reviewedValues[idx] as number,
           unit: r.unit,
         })),
         decision,
@@ -169,9 +197,11 @@ export function FpoQualityPanel({
   function handlePdfFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
     setFileName(file.name);
     const reader = new FileReader();
     reader.onload = () => setRawText(String(reader.result ?? ''));
+    reader.onerror = () => toast.error(`Could not read ${file.name}`);
     reader.readAsDataURL(file);
   }
 
@@ -181,7 +211,7 @@ export function FpoQualityPanel({
         title="Quality evidence & lab report pipeline"
         action={
           writer && (
-            <Button size="sm" variant="secondary" onClick={() => setUploadOpen(true)}>
+            <Button size="sm" variant="secondary" onClick={openUpload}>
               <Upload className="size-3.5" aria-hidden /> Upload lab PDF
             </Button>
           )
@@ -276,7 +306,12 @@ export function FpoQualityPanel({
             <Button variant="secondary" onClick={() => setUploadOpen(false)}>
               Cancel
             </Button>
-            <Button loading={uploadDoc.isPending} onClick={() => uploadDoc.mutate(undefined)}>
+            <Button
+              loading={uploadDoc.isPending}
+              disabled={uploadMissing.length > 0}
+              title={uploadMissing.length ? `Still needed: ${uploadMissing.join(', ')}` : undefined}
+              onClick={() => uploadDoc.mutate(undefined)}
+            >
               Run AI extraction & checks
             </Button>
           </>
@@ -305,27 +340,27 @@ export function FpoQualityPanel({
                 }))}
               />
             </Field>
-            <Field label="Report number">
+            <Field label="Report number" required>
               <Input
                 value={reportNumber}
                 onChange={(e) => setReportNumber(e.target.value)}
                 placeholder="SGS-KOL-2026-..."
               />
             </Field>
-            <Field label="Customer name printed on report">
+            <Field label="Customer name printed on report" required>
               <Input
                 value={customerNameOnReport}
                 onChange={(e) => setCustomerNameOnReport(e.target.value)}
               />
             </Field>
-            <Field label="Sample received on">
+            <Field label="Sample received on" required>
               <Input
                 type="date"
                 value={sampleReceivedOn}
                 onChange={(e) => setSampleReceivedOn(e.target.value)}
               />
             </Field>
-            <Field label="Report issued on">
+            <Field label="Report issued on" required>
               <Input
                 type="date"
                 value={reportIssuedOn}
@@ -333,7 +368,7 @@ export function FpoQualityPanel({
               />
             </Field>
           </div>
-          <Field label="Sample description">
+          <Field label="Sample description" required>
             <Input
               value={sampleDescription}
               onChange={(e) => setSampleDescription(e.target.value)}
@@ -358,8 +393,17 @@ export function FpoQualityPanel({
               rows={4}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
+              placeholder={
+                fileName
+                  ? `Loaded ${fileName}`
+                  : 'Paste the report text here, or select the file above'
+              }
+              aria-label="Report text"
               className="font-mono text-xs"
             />
+            {uploadMissing.length > 0 && (
+              <p className="text-xs text-ink-500">Still needed: {uploadMissing.join(', ')}.</p>
+            )}
           </div>
         </div>
       </Sheet>
@@ -381,12 +425,18 @@ export function FpoQualityPanel({
                 variant="ghost"
                 className="text-sindoor-700"
                 loading={confirmDoc.isPending}
+                disabled={missingValues > 0}
                 onClick={() => confirmDoc.mutate('CONCERN_RAISED')}
               >
                 Flag Document concern
               </Button>
             )}
-            <Button loading={confirmDoc.isPending} onClick={() => confirmDoc.mutate('CONFIRMED')}>
+            <Button
+              loading={confirmDoc.isPending}
+              disabled={missingValues > 0}
+              title={missingValues > 0 ? 'Fill every value before confirming' : undefined}
+              onClick={() => confirmDoc.mutate('CONFIRMED')}
+            >
               <CheckCircle2 className="size-4" aria-hidden /> Confirm values & recompute band
             </Button>
           </>
@@ -394,6 +444,15 @@ export function FpoQualityPanel({
       >
         {reviewDoc && (
           <div className="space-y-4">
+            {missingValues > 0 && (
+              <p
+                role="alert"
+                className="rounded-lg border border-sindoor-200 bg-sindoor-50 p-3 text-xs text-sindoor-900"
+              >
+                {missingValues === 1 ? 'One value is' : `${missingValues} values are`} empty or not
+                a number. Fill them from the report before confirming.
+              </p>
+            )}
             {reviewDoc.integrityConcerns.length > 0 && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
                 <p className="font-semibold">Integrity checks raised:</p>
@@ -453,6 +512,8 @@ export function FpoQualityPanel({
                         step="0.01"
                         value={editedValues[idx] ?? String(r.value)}
                         onChange={(e) => setEditedValues((p) => ({ ...p, [idx]: e.target.value }))}
+                        aria-label={`${r.parameter} value`}
+                        aria-invalid={reviewedValues[idx] === null || undefined}
                         className="h-8 w-28 text-xs"
                       />
                       <span className="text-ink-600">{r.unit}</span>

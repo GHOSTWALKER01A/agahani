@@ -3,8 +3,14 @@ import test from 'node:test';
 import { qs, ApiError } from '../src/core/api/client';
 import { queryKeys } from '../src/core/api/query-keys';
 import { applyUrlFilterPatch } from '../src/core/router/url-state';
-import { dueLabel, formatDate, monthLabel } from '../src/core/utils/format';
-import { collectCleared, toDateInput, toFormDefaults } from '../src/core/utils/forms';
+import { safeNextPath } from '../src/core/router/safe-next';
+import { dueLabel, formatDate, localDateInput, monthLabel } from '../src/core/utils/format';
+import {
+  collectCleared,
+  parseOptionalNumber,
+  toDateInput,
+  toFormDefaults,
+} from '../src/core/utils/forms';
 import { clampZoom } from '../src/shared/components/map/geo-states';
 
 test('qs omits null/undefined/empty/false values and formats dates as yyyy-mm-dd', () => {
@@ -80,4 +86,42 @@ test('queryKeys factory produces stable hierarchical keys and clampZoom bounds z
   assert.equal(clampZoom(0.2, 1, 24), 1);
   assert.equal(clampZoom(99, 1, 24), 24);
   assert.equal(clampZoom(8, 1, 24), 8);
+});
+
+test('safeNextPath only allows same-origin paths and rejects open-redirect payloads', () => {
+  const origin = 'https://dash.agahani.in';
+  assert.equal(safeNextPath('/farmers?page=2', origin), '/farmers?page=2');
+  assert.equal(safeNextPath('/fpos/abc#quality', origin), '/fpos/abc#quality');
+  assert.equal(safeNextPath(null, origin), '/');
+  assert.equal(safeNextPath('', origin), '/');
+  for (const evil of [
+    '//evil.com',
+    '/\\evil.com',
+    '/\\/evil.com',
+    '/\t/evil.com',
+    '/\n/evil.com',
+    'https://evil.com',
+    'javascript:alert(1)',
+    'evil.com',
+    decodeURIComponent('/%5Cevil.com'),
+    decodeURIComponent('/%09/evil.com'),
+  ]) {
+    assert.equal(safeNextPath(evil, origin), '/', `should reject ${JSON.stringify(evil)}`);
+  }
+  assert.equal(safeNextPath('/login?next=/x', origin), '/', 'never bounces back to login');
+});
+
+test('localDateInput uses local calendar date, not UTC', () => {
+  // 00:30 local time on 5 Jan: toISOString() would still say 4 Jan in UTC+05:30.
+  assert.equal(localDateInput(new Date(2026, 0, 5, 0, 30)), '2026-01-05');
+  assert.equal(localDateInput(new Date(2026, 11, 31, 23, 59)), '2026-12-31');
+});
+
+test('parseOptionalNumber treats empty and non-numeric input as missing, never 0', () => {
+  assert.equal(parseOptionalNumber(''), null);
+  assert.equal(parseOptionalNumber('   '), null);
+  assert.equal(parseOptionalNumber(undefined), null);
+  assert.equal(parseOptionalNumber('abc'), null);
+  assert.equal(parseOptionalNumber('0'), 0);
+  assert.equal(parseOptionalNumber(' 11.4 '), 11.4);
 });

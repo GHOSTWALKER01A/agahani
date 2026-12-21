@@ -28,6 +28,18 @@ export function applyServerErrors<T extends FieldValues>(
   return matched;
 }
 
+/**
+ * Parses a numeric text input. Empty or non-numeric input is `null` ("missing"), never 0:
+ * `Number('')` is 0, which would silently turn a cleared lab value into a passing result.
+ */
+export function parseOptionalNumber(raw: string | null | undefined): number | null {
+  if (raw == null) return null;
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : null;
+}
+
 /** ISO timestamp → value for <input type="date">. */
 export const toDateInput = (iso?: string | null) => (iso ? iso.slice(0, 10) : '');
 
