@@ -1,18 +1,23 @@
 'use client';
 
 import Link from 'next/link';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import { formatNumber, humanize } from '@agahani/shared';
-import { EmptyState, Panel, StatBand } from '@/shared/components/ui/misc';
-import { describeError } from '@/core/api/client';
+import { Panel, StatBand } from '@/shared/components/ui/misc';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { PanelSkeleton, StatBandSkeleton, TableSkeleton } from '@/shared/components/ui/skeletons';
 import { insightQueries } from '@/features/insights/api/insights.queries';
-import { useQuery } from '@tanstack/react-query';
 
 export function LoyaltySegmentsTab() {
-  const { data: segments, error } = useQuery(insightQueries.segments());
+  return (
+    <QueryBoundary variant="panel" fallback={<LoyaltySegmentsSkeleton />}>
+      <LoyaltySegmentsContent />
+    </QueryBoundary>
+  );
+}
 
-  if (error && !segments)
-    return <EmptyState title="Segments could not be loaded" body={describeError(error)} />;
-  if (!segments) return <p className="text-sm text-ink-500">Loading segments…</p>;
+function LoyaltySegmentsContent() {
+  const { data: segments } = useSuspenseQuery(insightQueries.segments());
 
   return (
     <div className="space-y-6">
@@ -71,6 +76,16 @@ export function LoyaltySegmentsTab() {
           </table>
         </div>
       </Panel>
+    </div>
+  );
+}
+
+function LoyaltySegmentsSkeleton() {
+  return (
+    <div className="space-y-6">
+      <PanelSkeleton lines={2} />
+      <StatBandSkeleton count={6} />
+      <TableSkeleton />
     </div>
   );
 }

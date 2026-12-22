@@ -40,7 +40,10 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   return (
     <div className="overflow-x-auto rounded-lg border border-ink-200 bg-white">
-      <table className="w-full min-w-[720px] border-collapse text-left text-[14.5px]">
+      <table
+        className="w-full min-w-[720px] border-collapse text-left text-[14.5px]"
+        aria-busy={loading || undefined}
+      >
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-ink-200 bg-ink-50/70">

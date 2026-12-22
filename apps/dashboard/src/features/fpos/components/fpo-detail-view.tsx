@@ -3,28 +3,40 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ExternalLink, LoaderCircle } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { STATE_NAME, formatInr, formatNumber, fullName, humanize, maskTail } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button, ButtonLink } from '@/shared/components/ui/button';
 import { Badge, StatusBadge } from '@/shared/components/ui/badge';
 import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
-import { DetailList, EmptyState, Panel, StatBand } from '@/shared/components/ui/misc';
+import { DetailList, Panel, StatBand } from '@/shared/components/ui/misc';
 import { FpoQualityPanel, QualityBandBadge } from './fpo-quality-tab';
 import { api } from '@/core/api/client';
 import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
 import { fpoQueries } from '@/features/fpos/api/fpos.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
+import { usePrefetchQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 
 const yes = (b: boolean) => (b ? 'Yes' : 'No');
 
 export function FpoDetailView() {
+  return (
+    <QueryBoundary>
+      <FpoDetailContent />
+    </QueryBoundary>
+  );
+}
+
+/** The FPO record is the page's own data; the quality panel loads on its own (own boundary). */
+function FpoDetailContent() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { data: user } = useSession();
-  const { data: f, isLoading, error } = useQuery(fpoQueries.detail(id));
+  // The quality panel mounts once the profile has loaded; start its request alongside it.
+  usePrefetchQuery(fpoQueries.quality(id));
+  const { data: f } = useSuspenseQuery(fpoQueries.detail(id));
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   const archive = useApiMutation(() => api.delete(`/fpos/${id}`), {
@@ -32,15 +44,6 @@ export function FpoDetailView() {
     success: 'FPO archived',
     onSuccess: () => router.push('/fpos'),
   });
-
-  if (isLoading)
-    return (
-      <LoaderCircle
-        className="mx-auto mt-24 size-6 animate-spin text-ink-500"
-        aria-label="Loading"
-      />
-    );
-  if (error || !f) return <EmptyState title="This FPO could not be loaded" body={error?.message} />;
 
   const infra = [
     f.hasWarehouse &&

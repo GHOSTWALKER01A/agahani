@@ -5,6 +5,7 @@ import type { QueryKey } from '@tanstack/react-query';
 import * as keyFactories from '../src/core/api/query-keys';
 import { ALL_ROOTS, farmerKeys, fpoKeys, insightKeys } from '../src/core/api/query-keys';
 import { writes } from '../src/core/api/invalidation';
+import { describeFailure } from '../src/core/api/describe-failure';
 import { applyUrlFilterPatch, asSortOrder, readUrlFilters } from '../src/core/router/url-state';
 import { safeNextPath } from '../src/core/router/safe-next';
 import { dueLabel, formatDate, localDateInput, monthLabel } from '../src/core/utils/format';
@@ -132,6 +133,49 @@ test('every invalidation set targets real keys (guards against key drift)', () =
       );
     }
   }
+});
+
+test('describeFailure maps each failure to a status-aware message', () => {
+  const signedOut = describeFailure(new ApiError(401, 'Session expired'));
+  assert.equal(signedOut.kind, 'signed-out');
+  assert.equal(signedOut.canRetry, false);
+
+  const forbidden = describeFailure(new ApiError(403, 'Forbidden', [], undefined, 'req-403'));
+  assert.equal(forbidden.kind, 'forbidden');
+  assert.equal(forbidden.canRetry, false);
+  assert.equal(forbidden.requestId, 'req-403');
+
+  const missing = describeFailure(new ApiError(404, 'Farmer not found'));
+  assert.equal(missing.kind, 'not-found');
+  assert.equal(missing.canRetry, false);
+
+  const limited = describeFailure(new ApiError(429, 'Slow down', [], 30));
+  assert.equal(limited.kind, 'rate-limited');
+  assert.ok(limited.canRetry);
+  assert.match(limited.message, /30 seconds/);
+  assert.match(describeFailure(new ApiError(429, 'Slow down', [], 1)).message, /1 second,/);
+
+  // Server errors never show the raw message, but keep the request id for support.
+  const server = describeFailure(
+    new ApiError(500, 'PrismaClientKnownRequestError', [], undefined, 'r1'),
+  );
+  assert.equal(server.kind, 'unavailable');
+  assert.ok(server.canRetry);
+  assert.equal(server.requestId, 'r1');
+  assert.doesNotMatch(server.message, /Prisma/);
+
+  // Other 4xx show the API's (person-facing) message.
+  assert.equal(describeFailure(new ApiError(409, 'Already archived')).message, 'Already archived');
+
+  const offline = describeFailure(new TypeError('Failed to fetch'));
+  assert.equal(offline.kind, 'unavailable');
+  assert.ok(offline.canRetry);
+
+  // Render bugs and non-Error throws: generic text, never the technical message.
+  const bug = describeFailure(new TypeError("Cannot read properties of undefined (reading 'id')"));
+  assert.equal(bug.kind, 'failed');
+  assert.doesNotMatch(bug.message, /undefined/);
+  assert.equal(describeFailure('boom').kind, 'failed');
 });
 
 test('clampZoom bounds zoom levels', () => {

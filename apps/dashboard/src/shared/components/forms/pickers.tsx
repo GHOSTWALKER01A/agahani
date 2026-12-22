@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { Controller, useFormContext } from 'react-hook-form';
+import { Controller, useFormContext, useFormState } from 'react-hook-form';
 import { LoaderCircle, X } from 'lucide-react';
 import { fullName, type FarmerListItem, type FpoListItem, type Paginated } from '@agahani/shared';
 import { qs, api } from '@/core/api/client';
@@ -258,7 +258,8 @@ function EntityField({
   className,
   onPicked,
 }: EntityFieldProps & { kind: 'farmer' | 'fpo' }) {
-  const { control, formState } = useFormContext();
+  const { control } = useFormContext();
+  const { errors } = useFormState({ control, name });
   const [picked, setPicked] = useState<PickedEntity | null>(initial ?? null);
   // Follow a new `initial` (e.g. the prefilled record finished loading) during render rather than
   // in an effect, which would paint the stale label first.
@@ -267,7 +268,7 @@ function EntityField({
     setPrevInitial(initial);
     setPicked(initial ?? null);
   }
-  const error = errorAt(formState.errors, name);
+  const error = errorAt(errors, name);
 
   return (
     <Field

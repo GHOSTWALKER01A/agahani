@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
   PUBLIC_PRODUCT_SLUGS,
@@ -15,13 +16,13 @@ import { Badge } from '@/shared/components/ui/badge';
 import { Input, Select, Textarea } from '@/shared/components/ui/input';
 import { Field } from '@/shared/components/ui/field';
 import { Sheet } from '@/shared/components/ui/sheet';
-import { EmptyState } from '@/shared/components/ui/misc';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { PanelSkeleton } from '@/shared/components/ui/skeletons';
 import { api } from '@/core/api/client';
 import { zodFormResolver } from '@/core/utils/forms';
-import { useApiMutation, useSession } from '@/core/api/queries';
+import { useApiMutation, useSessionUser } from '@/core/api/queries';
 import { siteContentQueries } from '@/features/leads/api/leads.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
 
 const AddReviewFormSchema = z.object({
   customerName: z.string().trim().min(2, 'Enter customer name').max(60),
@@ -70,9 +71,7 @@ function toPayload(
 }
 
 export function ReviewsStoriesTab({ writer }: { writer: boolean }) {
-  const { data: user } = useSession();
-  const reviews = useQuery(siteContentQueries.reviews());
-  const stories = useQuery(siteContentQueries.stories());
+  const user = useSessionUser();
   const [openReview, setOpenReview] = useState(false);
 
   const form = useForm<AddReviewFormValues>({
@@ -83,7 +82,7 @@ export function ReviewsStoriesTab({ writer }: { writer: boolean }) {
 
   const addReview = useApiMutation(
     ({ values, status }: { values: AddReviewFormValues; status: Visibility }) =>
-      api.post('/leads/reviews', toPayload(values, status, user?.name)),
+      api.post('/leads/reviews', toPayload(values, status, user.name)),
     {
       invalidate: writes.reviews(),
       success: 'Review saved',
@@ -100,10 +99,12 @@ export function ReviewsStoriesTab({ writer }: { writer: boolean }) {
 
   return (
     <div className="space-y-8">
-      <div>
+      {/* Reviews and stories load, and can fail, independently. */}
+      <section>
+        {/* Outside the boundary, so adding a review stays possible while the list loads or fails. */}
         <div className="mb-3 flex items-center justify-between gap-2">
           <h3 className="font-display text-xl text-neel-900">
-            Household reviews ({formatNumber(reviews.data?.summary.totalCount ?? 0)})
+            Household reviews <ReviewCount />
           </h3>
           {writer && (
             <Button size="sm" onClick={openSheet}>
@@ -111,62 +112,14 @@ export function ReviewsStoriesTab({ writer }: { writer: boolean }) {
             </Button>
           )}
         </div>
-        {reviews.isLoading ? (
-          <p className="text-sm text-ink-500">Loading reviews…</p>
-        ) : reviews.error ? (
-          <EmptyState title="Reviews could not be loaded" body={reviews.error.message} />
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {(reviews.data?.items ?? []).map((r) => (
-              <div key={r.id} className="rounded-lg border border-ink-200 bg-white p-4 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-ink-900">
-                    {r.customerName} · {r.locality}
-                  </span>
-                  <Badge tone="accent">
-                    {r.rating} ★ · {r.productName}
-                  </Badge>
-                </div>
-                <p className="mt-2 text-ink-700">{r.body}</p>
-                <p className="mt-2 text-xs text-ink-500">
-                  {humanize(r.source)}
-                  {r.verified ? ' · Verified order' : ''}
-                </p>
-                {r.replyText && (
-                  <p className="mt-2 border-l-2 border-neel-400 pl-3 text-xs text-ink-600">
-                    Reply{r.replyBy ? ` (${r.replyBy})` : ''}: {r.replyText}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+        <QueryBoundary variant="panel" fallback={<CardGridSkeleton />}>
+          <ReviewsSection />
+        </QueryBoundary>
+      </section>
 
-      <div>
-        <h3 className="mb-3 font-display text-xl text-neel-900">
-          Consent-signed farmer stories ({stories.data?.length ?? 0})
-        </h3>
-        {stories.isLoading ? (
-          <p className="text-sm text-ink-500">Loading stories…</p>
-        ) : stories.error ? (
-          <EmptyState title="Farmer stories could not be loaded" body={stories.error.message} />
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {(stories.data ?? []).map((s) => (
-              <div key={s.id} className="rounded-lg border border-ink-200 bg-white p-4 text-sm">
-                <p className="font-medium text-ink-900">
-                  {s.farmerName} — {s.district}, {s.stateCode}
-                </p>
-                <p className="text-xs text-ink-500">
-                  {s.cropLabel} · {s.fpoName}
-                </p>
-                <p className="mt-2 text-ink-700">“{s.quoteEn}”</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <QueryBoundary variant="panel" fallback={<CardGridSkeleton />}>
+        <StoriesSection />
+      </QueryBoundary>
 
       <Sheet
         open={openReview}
@@ -252,13 +205,86 @@ export function ReviewsStoriesTab({ writer }: { writer: boolean }) {
           </label>
           <Field
             label="Hub team reply (optional)"
-            hint={user?.name ? `Signed as ${user.name}` : undefined}
+            hint={user.name ? `Signed as ${user.name}` : undefined}
             error={errors.replyText?.message}
           >
             <Textarea rows={2} {...form.register('replyText')} />
           </Field>
         </form>
       </Sheet>
+    </div>
+  );
+}
+
+/** Reads the cached reviews without suspending; the section below owns loading and errors. */
+function ReviewCount() {
+  const { data } = useQuery(siteContentQueries.reviews());
+  return data ? <>({formatNumber(data.summary.totalCount)})</> : null;
+}
+
+function ReviewsSection() {
+  const { data: reviews } = useSuspenseQuery(siteContentQueries.reviews());
+
+  return (
+    <div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {reviews.items.map((r) => (
+          <div key={r.id} className="rounded-lg border border-ink-200 bg-white p-4 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-ink-900">
+                {r.customerName} · {r.locality}
+              </span>
+              <Badge tone="accent">
+                {r.rating} ★ · {r.productName}
+              </Badge>
+            </div>
+            <p className="mt-2 text-ink-700">{r.body}</p>
+            <p className="mt-2 text-xs text-ink-500">
+              {humanize(r.source)}
+              {r.verified ? ' · Verified order' : ''}
+            </p>
+            {r.replyText && (
+              <p className="mt-2 border-l-2 border-neel-400 pl-3 text-xs text-ink-600">
+                Reply{r.replyBy ? ` (${r.replyBy})` : ''}: {r.replyText}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StoriesSection() {
+  const { data: stories } = useSuspenseQuery(siteContentQueries.stories());
+
+  return (
+    <div>
+      <h3 className="mb-3 font-display text-xl text-neel-900">
+        Consent-signed farmer stories ({stories.length})
+      </h3>
+      <div className="grid gap-3 md:grid-cols-2">
+        {stories.map((s) => (
+          <div key={s.id} className="rounded-lg border border-ink-200 bg-white p-4 text-sm">
+            <p className="font-medium text-ink-900">
+              {s.farmerName} — {s.district}, {s.stateCode}
+            </p>
+            <p className="text-xs text-ink-500">
+              {s.cropLabel} · {s.fpoName}
+            </p>
+            <p className="mt-2 text-ink-700">“{s.quoteEn}”</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CardGridSkeleton() {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      <PanelSkeleton lines={3} />
+      <PanelSkeleton lines={3} />
     </div>
   );
 }

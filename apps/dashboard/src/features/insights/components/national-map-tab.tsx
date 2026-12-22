@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import {
   INDIAN_STATES,
   formatInrCompact,
@@ -12,8 +13,9 @@ import { IndiaMap, type MapPoint } from '@/shared/components/map/india-map';
 import { StatusBadge } from '@/shared/components/ui/badge';
 import { DetailList, Panel } from '@/shared/components/ui/misc';
 import { Segmented } from '@/shared/components/ui/segmented';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { PanelSkeleton } from '@/shared/components/ui/skeletons';
 import { dashboardQueries } from '@/features/overview/api/dashboard.queries';
-import { useQuery } from '@tanstack/react-query';
 
 type Metric = 'farmers' | 'fpos' | 'openRequests' | 'assistanceInr';
 const METRICS: { value: Metric; label: string }[] = [
@@ -24,20 +26,28 @@ const METRICS: { value: Metric; label: string }[] = [
 ];
 
 export function NationalMapTab() {
-  const { data: overview } = useQuery(dashboardQueries.overview());
+  return (
+    <QueryBoundary variant="panel" fallback={<NationalMapSkeleton />}>
+      <NationalMapContent />
+    </QueryBoundary>
+  );
+}
+
+function NationalMapContent() {
+  const { data: overview } = useSuspenseQuery(dashboardQueries.overview());
   const [metric, setMetric] = useState<Metric>('farmers');
   const [selectedState, setSelectedState] = useState<StateCode | null>(null);
 
   const mapValues = useMemo(
     () =>
-      Object.fromEntries((overview?.states ?? []).map((s) => [s.stateCode, s[metric]])) as Partial<
+      Object.fromEntries(overview.states.map((s) => [s.stateCode, s[metric]])) as Partial<
         Record<StateCode, number>
       >,
     [overview, metric],
   );
   const mapPoints = useMemo<MapPoint[]>(
     () => [
-      ...(overview?.map.stores ?? []).map((s) => ({
+      ...overview.map.stores.map((s) => ({
         id: s.id,
         kind: 'store' as const,
         name: s.name,
@@ -47,7 +57,7 @@ export function NationalMapTab() {
         latitude: s.latitude,
         longitude: s.longitude,
       })),
-      ...(overview?.map.fpos ?? []).map((f) => ({
+      ...overview.map.fpos.map((f) => ({
         id: f.id,
         kind: 'fpo' as const,
         name: f.name,
@@ -102,7 +112,7 @@ export function NationalMapTab() {
               ← All states
             </button>
             {(() => {
-              const row = overview?.states.find((s) => s.stateCode === selectedState);
+              const row = overview.states.find((s) => s.stateCode === selectedState);
               return (
                 <DetailList
                   items={[
@@ -116,7 +126,7 @@ export function NationalMapTab() {
               );
             })()}
             <div className="space-y-1 text-xs">
-              {(overview?.map.stores ?? [])
+              {overview.map.stores
                 .filter((s) => s.stateCode === selectedState)
                 .map((s) => (
                   <div key={s.id} className="flex justify-between">
@@ -128,7 +138,7 @@ export function NationalMapTab() {
           </div>
         ) : (
           <ul className="space-y-1.5 text-sm">
-            {[...(overview?.states ?? [])]
+            {[...overview.states]
               .filter((s) => s[metric] > 0)
               .sort((a, b) => b[metric] - a[metric])
               .map((s) => (
@@ -148,6 +158,15 @@ export function NationalMapTab() {
           </ul>
         )}
       </Panel>
+    </div>
+  );
+}
+
+function NationalMapSkeleton() {
+  return (
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <PanelSkeleton lines={10} />
+      <PanelSkeleton lines={8} />
     </div>
   );
 }

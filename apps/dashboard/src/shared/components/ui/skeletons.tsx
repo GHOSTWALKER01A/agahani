@@ -38,9 +38,25 @@ export function TableSkeleton({ rows = 6 }: { rows?: number }) {
   );
 }
 
+/** One card-sized section of a screen (a profile panel, a chart, a side widget). */
+export function PanelSkeleton({ lines = 4 }: { lines?: number }) {
+  return (
+    <div
+      className="animate-pulse space-y-3 rounded-lg border border-ink-200 bg-white p-5"
+      role="status"
+      aria-label="Loading"
+    >
+      <div className="h-5 w-40 rounded bg-ink-200" />
+      {Array.from({ length: lines }).map((_, i) => (
+        <div key={i} className="h-4 rounded bg-ink-100" style={{ width: `${90 - i * 12}%` }} />
+      ))}
+    </div>
+  );
+}
+
 export function PageSkeleton() {
   return (
-    <div className="space-y-6" aria-label="Loading view">
+    <div className="space-y-6" role="status" aria-label="Loading view">
       <div className="animate-pulse space-y-2">
         <div className="h-8 w-56 rounded bg-ink-200" />
         <div className="h-4 w-96 max-w-full rounded bg-ink-100" />

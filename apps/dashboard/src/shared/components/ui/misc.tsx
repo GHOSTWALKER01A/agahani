@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { cn } from '@/core/utils/cn';
 import { reconcileSearchDraft } from '@/core/utils/forms';
@@ -24,14 +24,16 @@ export function SearchInput({
     setLastValue(value);
     setDraft(reconcileSearchDraft(draft, lastEmitted, value));
   }
+  // An effect event, so a parent passing a new onChange each render doesn't restart the debounce.
+  const emit = useEffectEvent((next: string) => {
+    setLastEmitted(next);
+    onChange(next);
+  });
   useEffect(() => {
     if (draft === value) return;
-    const t = setTimeout(() => {
-      setLastEmitted(draft);
-      onChange(draft);
-    }, 300);
+    const t = setTimeout(() => emit(draft), 300);
     return () => clearTimeout(t);
-  }, [draft, value, onChange]);
+  }, [draft, value]);
   return (
     <div className="relative w-full sm:w-72">
       <Search

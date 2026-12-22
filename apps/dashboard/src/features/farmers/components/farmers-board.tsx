@@ -25,7 +25,8 @@ import { formatDate } from '@/core/utils/format';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
 import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
 import { farmerQueries } from '@/features/farmers/api/farmers.queries';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 
 const DEFAULTS = {
   search: '',
@@ -43,18 +44,25 @@ const DEFAULTS = {
 };
 
 export function FarmersBoard() {
+  return (
+    <QueryBoundary>
+      <FarmersBoardContent />
+    </QueryBoundary>
+  );
+}
+
+function FarmersBoardContent() {
   const router = useRouter();
   const sp = useSearchParams();
   const { data: user } = useSession();
   const [importOpen, setImportOpen] = useState(false);
   const [broadcastOpen, setBroadcastOpen] = useState(sp.get('broadcast') === '1');
-  const [f, set] = useUrlFilters(DEFAULTS);
+  // Controls follow `f`; the list follows `applied`, so a filter change keeps the current rows
+  // (dimmed) until the new page has loaded.
+  const [f, set, { applied, isPending }] = useUrlFilters(DEFAULTS);
   const onSort = useSortToggle(f, set);
-  const { data, isFetching, error } = useQuery({
-    ...farmerQueries.list({ ...f, pageSize: 25 }),
-    placeholderData: keepPreviousData,
-  });
-  const filtered = Object.entries(f).some(
+  const { data, isFetching } = useSuspenseQuery(farmerQueries.list({ ...applied, pageSize: 25 }));
+  const filtered = Object.entries(applied).some(
     ([k, v]) => !['page', 'sortBy', 'sortOrder'].includes(k) && v,
   );
 
@@ -174,11 +182,7 @@ export function FarmersBoard() {
     <>
       <PageHeader
         title="Farmers"
-        description={
-          data
-            ? `${formatNumber(data.total)} farmer${data.total === 1 ? '' : 's'}${filtered ? ' match these filters' : ' in Agahani’s network'}.`
-            : 'Everyone Agahani buys from, supports or is onboarding.'
-        }
+        description={`${formatNumber(data.total)} farmer${data.total === 1 ? '' : 's'}${filtered ? ' match these filters' : ' in Agahani’s network'}.`}
         actions={
           canWrite(user) && (
             <div className="flex flex-wrap items-center gap-2">
@@ -299,10 +303,9 @@ export function FarmersBoard() {
       <DataTable
         caption="Farmers"
         columns={columns}
-        rows={data?.items}
+        rows={data.items}
         rowKey={(r) => r.id}
-        loading={isFetching}
-        error={error?.message}
+        loading={isPending || isFetching}
         onRowClick={(r) => router.push(`/farmers/${r.id}`)}
         sort={{ sortBy: f.sortBy, sortOrder: asSortOrder(f.sortOrder) }}
         onSort={onSort}
@@ -321,15 +324,13 @@ export function FarmersBoard() {
           )
         }
       />
-      {data && (
-        <Pagination
-          page={data.page}
-          totalPages={data.totalPages}
-          total={data.total}
-          onPage={(p) => set({ page: String(p) })}
-          noun="farmers"
-        />
-      )}
+      <Pagination
+        page={data.page}
+        totalPages={data.totalPages}
+        total={data.total}
+        onPage={(p) => set({ page: String(p) })}
+        noun="farmers"
+      />
       <p className="mt-6 flex items-center gap-1.5 text-[13px] text-ink-500">
         <Download className="size-3.5" aria-hidden /> Tip: filters stay in the address bar, so you
         can bookmark or share a filtered list.

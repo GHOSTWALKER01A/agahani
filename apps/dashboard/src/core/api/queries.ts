@@ -9,7 +9,7 @@ import {
 import { toast } from 'sonner';
 import { describeError } from './client';
 
-export { canWrite, isAdmin, sessionQueries, useSession } from './session';
+export { canWrite, isAdmin, sessionQueries, useSession, useSessionUser } from './session';
 
 /*
  * Reads go through the typed `queryOptions` factories in features/<domain>/api (keys from

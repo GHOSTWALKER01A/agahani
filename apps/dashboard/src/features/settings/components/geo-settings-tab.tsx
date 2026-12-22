@@ -1,6 +1,7 @@
 'use client';
 
 import { useForm } from 'react-hook-form';
+import { useSuspenseQueries } from '@tanstack/react-query';
 import type { z } from 'zod';
 import { CreateMandiSchema, REGION_LEVELS, humanize } from '@agahani/shared';
 import { Button } from '@/shared/components/ui/button';
@@ -12,14 +13,19 @@ import { STATE_OPTIONS } from '@/core/utils/options';
 import { useApiMutation } from '@/core/api/queries';
 import { referenceQueries } from '@/features/settings/api/reference.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
 
 type CreateMandiValues = z.input<typeof CreateMandiSchema>;
 
+/** Reads with suspense: render inside a QueryBoundary (SettingsManager does). */
 export function GeoSettingsTab({ admin }: { admin: boolean }) {
-  const { data: regions } = useQuery(referenceQueries.regions('BLOCK'));
-  const { data: mandis } = useQuery(referenceQueries.mandis());
-  const { data: collectionPoints } = useQuery(referenceQueries.collectionPoints());
+  // Loaded in parallel; the tab shows once all three are in.
+  const [{ data: regions }, { data: mandis }, { data: collectionPoints }] = useSuspenseQueries({
+    queries: [
+      referenceQueries.regions('BLOCK'),
+      referenceQueries.mandis(),
+      referenceQueries.collectionPoints(),
+    ],
+  });
 
   const form = useForm<CreateMandiValues>({
     resolver: zodFormResolver(CreateMandiSchema),
@@ -63,7 +69,7 @@ export function GeoSettingsTab({ admin }: { admin: boolean }) {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <Panel
-        title={`LGD regions (${regions?.length ?? 0} blocks)`}
+        title={`LGD regions (${regions.length} blocks)`}
         action={
           admin && (
             <Button
@@ -81,7 +87,7 @@ export function GeoSettingsTab({ admin }: { admin: boolean }) {
           Supported hierarchy levels: {REGION_LEVELS.map(humanize).join(' → ')}
         </p>
         <ul className="divide-y divide-ink-100 text-sm">
-          {(regions ?? []).map((r) => (
+          {regions.map((r) => (
             <li key={r.id} className="flex items-center justify-between py-2">
               <span>
                 {r.name} ({r.stateCode})
@@ -92,11 +98,9 @@ export function GeoSettingsTab({ admin }: { admin: boolean }) {
         </ul>
       </Panel>
 
-      <Panel
-        title={`Mandis (${mandis?.length ?? 0}) & collection points (${collectionPoints?.length ?? 0})`}
-      >
+      <Panel title={`Mandis (${mandis.length}) & collection points (${collectionPoints.length})`}>
         <ul className="mb-4 divide-y divide-ink-100 text-sm">
-          {(mandis ?? []).map((m) => (
+          {mandis.map((m) => (
             <li key={m.id} className="flex items-center justify-between py-1.5">
               <span className="font-medium">{m.name}</span>
               <span className="text-xs text-ink-500">

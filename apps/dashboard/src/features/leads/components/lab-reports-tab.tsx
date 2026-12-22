@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { z } from 'zod';
 import {
@@ -17,13 +18,14 @@ import { Field } from '@/shared/components/ui/field';
 import { Sheet } from '@/shared/components/ui/sheet';
 import { EmptyState } from '@/shared/components/ui/misc';
 import { DataTable, type Column } from '@/shared/components/ui/table';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { TableSkeleton } from '@/shared/components/ui/skeletons';
 import { api } from '@/core/api/client';
 import { formatDate, localDateInput } from '@/core/utils/format';
 import { zodFormResolver } from '@/core/utils/forms';
 import { useApiMutation } from '@/core/api/queries';
 import { siteContentQueries } from '@/features/leads/api/leads.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
 
 const ResultRowSchema = z.object({
   parameter: z.string().trim().min(2, 'Enter the parameter').max(140),
@@ -130,7 +132,6 @@ function toPayload(v: LabReportFormValues): CreateLabReportBody {
 }
 
 export function LabReportsTab({ writer }: { writer: boolean }) {
-  const { data, isLoading, error } = useQuery(siteContentQueries.labReports());
   const [open, setOpen] = useState(false);
 
   const form = useForm<LabReportFormValues>({
@@ -155,33 +156,6 @@ export function LabReportsTab({ writer }: { writer: boolean }) {
     },
   );
 
-  const columns: Column<PublicLabReport>[] = [
-    {
-      key: 'batch',
-      header: 'Batch code',
-      cell: (r) => <span className="font-medium">{r.batchCode}</span>,
-    },
-    { key: 'prod', header: 'Product & pack', cell: (r) => `${r.productName} (${r.packSizeLabel})` },
-    {
-      key: 'lab',
-      header: 'NABL lab & cert',
-      cell: (r) => (
-        <span>
-          {r.labName}
-          <span className="block text-xs text-ink-500">
-            {r.nablCertNo} · {r.reportNumber}
-          </span>
-        </span>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Visibility',
-      cell: (r) => <Badge tone={r.status === 'PUBLISHED' ? 'success' : 'danger'}>{r.status}</Badge>,
-    },
-    { key: 'date', header: 'Milled', cell: (r) => formatDate(r.millingDate) },
-  ];
-
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -191,15 +165,10 @@ export function LabReportsTab({ writer }: { writer: boolean }) {
         </p>
         {writer && <Button onClick={openSheet}>Publish / hold back lab report</Button>}
       </div>
-      <DataTable
-        caption="Lab reports"
-        columns={columns}
-        rows={data}
-        rowKey={(r) => r.id}
-        loading={isLoading}
-        error={error?.message}
-        empty={<EmptyState title="No lab reports yet" />}
-      />
+      {/* Only the table waits for the reports; the header and the publish sheet work meanwhile. */}
+      <QueryBoundary variant="panel" fallback={<TableSkeleton />}>
+        <LabReportsTable />
+      </QueryBoundary>
 
       <Sheet
         open={open}
@@ -342,5 +311,46 @@ export function LabReportsTab({ writer }: { writer: boolean }) {
         </form>
       </Sheet>
     </>
+  );
+}
+
+function LabReportsTable() {
+  const { data } = useSuspenseQuery(siteContentQueries.labReports());
+
+  const columns: Column<PublicLabReport>[] = [
+    {
+      key: 'batch',
+      header: 'Batch code',
+      cell: (r) => <span className="font-medium">{r.batchCode}</span>,
+    },
+    { key: 'prod', header: 'Product & pack', cell: (r) => `${r.productName} (${r.packSizeLabel})` },
+    {
+      key: 'lab',
+      header: 'NABL lab & cert',
+      cell: (r) => (
+        <span>
+          {r.labName}
+          <span className="block text-xs text-ink-500">
+            {r.nablCertNo} · {r.reportNumber}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Visibility',
+      cell: (r) => <Badge tone={r.status === 'PUBLISHED' ? 'success' : 'danger'}>{r.status}</Badge>,
+    },
+    { key: 'date', header: 'Milled', cell: (r) => formatDate(r.millingDate) },
+  ];
+
+  return (
+    <DataTable
+      caption="Lab reports"
+      columns={columns}
+      rows={data}
+      rowKey={(r) => r.id}
+      empty={<EmptyState title="No lab reports yet" />}
+    />
   );
 }

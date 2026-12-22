@@ -1,7 +1,13 @@
 'use client';
 
 import type { InputHTMLAttributes, ReactNode } from 'react';
-import { Controller, useFormContext, type FieldErrors, type FieldValues } from 'react-hook-form';
+import {
+  Controller,
+  useFormContext,
+  useFormState,
+  type FieldErrors,
+  type FieldValues,
+} from 'react-hook-form';
 import { Field } from '@/shared/components/ui/field';
 import { Input, Select, Textarea, type SelectOption } from '@/shared/components/ui/input';
 import { ChipToggleGroup, Switch, TagInput } from '@/shared/components/ui/chips';
@@ -33,8 +39,10 @@ export function TextField({
   className,
   ...input
 }: Base & Omit<InputHTMLAttributes<HTMLInputElement>, 'name'>) {
-  const { register, formState } = useFormContext();
-  const error = errorAt(formState.errors, name);
+  const { register, control } = useFormContext();
+  // Subscribes to this field only, and stays current under the React Compiler.
+  const { errors } = useFormState({ control, name });
+  const error = errorAt(errors, name);
   return (
     <Field
       label={label}
@@ -66,7 +74,7 @@ export function NumberField({
   placeholder?: string;
   disabled?: boolean;
 }) {
-  const { register, formState } = useFormContext();
+  const { register, control } = useFormContext();
   const {
     name,
     label,
@@ -79,7 +87,8 @@ export function NumberField({
     placeholder,
     disabled,
   } = props;
-  const error = errorAt(formState.errors, name);
+  const { errors } = useFormState({ control, name });
+  const error = errorAt(errors, name);
   return (
     <Field
       label={label}
@@ -127,8 +136,10 @@ export function SelectField({
   placeholder = 'Choose…',
   disabled,
 }: Base & { options: readonly SelectOption[]; placeholder?: string | null; disabled?: boolean }) {
-  const { register, formState } = useFormContext();
-  const error = errorAt(formState.errors, name);
+  const { register, control } = useFormContext();
+  // Subscribes to this field only, and stays current under the React Compiler.
+  const { errors } = useFormState({ control, name });
+  const error = errorAt(errors, name);
   return (
     <Field
       label={label}
@@ -159,8 +170,10 @@ export function TextareaField({
   rows,
   placeholder,
 }: Base & { rows?: number; placeholder?: string }) {
-  const { register, formState } = useFormContext();
-  const error = errorAt(formState.errors, name);
+  const { register, control } = useFormContext();
+  // Subscribes to this field only, and stays current under the React Compiler.
+  const { errors } = useFormState({ control, name });
+  const error = errorAt(errors, name);
   return (
     <Field
       label={label}
@@ -192,8 +205,9 @@ export function SwitchField({
   description?: string;
   className?: string;
 }) {
-  const { control, formState } = useFormContext();
-  const error = errorAt(formState.errors, name);
+  const { control } = useFormContext();
+  const { errors } = useFormState({ control, name });
+  const error = errorAt(errors, name);
   return (
     <div className={className}>
       <Controller
@@ -225,8 +239,9 @@ export function ChipsField({
   options,
   className,
 }: Base & { options: readonly SelectOption[] }) {
-  const { control, formState } = useFormContext();
-  const error = errorAt(formState.errors, name);
+  const { control } = useFormContext();
+  const { errors } = useFormState({ control, name });
+  const error = errorAt(errors, name);
   return (
     <Field label={label} hint={hint} error={error} className={className}>
       <Controller
@@ -254,8 +269,9 @@ export function TagsField({
   suggestions,
   placeholder,
 }: Base & { suggestions?: readonly string[]; placeholder?: string }) {
-  const { control, formState } = useFormContext();
-  const error = errorAt(formState.errors, name);
+  const { control } = useFormContext();
+  const { errors } = useFormState({ control, name });
+  const error = errorAt(errors, name);
   return (
     <Field
       label={label}

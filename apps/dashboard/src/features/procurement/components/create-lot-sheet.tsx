@@ -1,6 +1,6 @@
 'use client';
 
-import { FormProvider, useForm, useWatch } from 'react-hook-form';
+import { FormProvider, useForm, useFormState, useWatch } from 'react-hook-form';
 import {
   CreateProcurementLotSchema,
   calculateProcurementSettlement,
@@ -50,6 +50,7 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
     resolver: zodFormResolver(CreateProcurementLotSchema),
     defaultValues: LOT_DEFAULTS,
   });
+  const { errors } = useFormState({ control: form.control });
 
   const watched = useWatch({ control: form.control });
   // Pickers search the whole register, so the FPO band check reads the picked records' details
@@ -133,11 +134,7 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
           <div className="grid gap-4 sm:grid-cols-2">
             <FarmerPickerField name="farmerId" label="Farmer (optional if FPO selected)" />
             <FpoPickerField name="fpoId" label="FPO (optional if Farmer selected)" />
-            <Field
-              label="Resource type"
-              required
-              error={form.formState.errors.resourceTypeId?.message}
-            >
+            <Field label="Resource type" required error={errors.resourceTypeId?.message}>
               <Select
                 placeholder="Select grain / stock type"
                 options={resourceTypes.map((rt) => ({
@@ -147,7 +144,7 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
                 {...form.register('resourceTypeId')}
               />
             </Field>
-            <Field label="Receiving store" required error={form.formState.errors.storeId?.message}>
+            <Field label="Receiving store" required error={errors.storeId?.message}>
               <Select
                 placeholder="Select receiving store"
                 options={stores.map((st) => ({ value: st.id, label: `${st.name} (${st.city})` }))}
@@ -157,20 +154,13 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
           </div>
 
           <div className="grid gap-4 sm:grid-cols-4">
-            <Field
-              label="Gross weight (kg)"
-              required
-              error={form.formState.errors.grossWeightKg?.message}
-            >
+            <Field label="Gross weight (kg)" required error={errors.grossWeightKg?.message}>
               <Input type="number" step="0.1" min="0" {...form.register('grossWeightKg')} />
             </Field>
-            <Field label="Moisture (%)" error={form.formState.errors.moisturePct?.message}>
+            <Field label="Moisture (%)" error={errors.moisturePct?.message}>
               <Input type="number" step="0.1" min="0" max="45" {...form.register('moisturePct')} />
             </Field>
-            <Field
-              label="Foreign matter (%)"
-              error={form.formState.errors.foreignMatterPct?.message}
-            >
+            <Field label="Foreign matter (%)" error={errors.foreignMatterPct?.message}>
               <Input
                 type="number"
                 step="0.1"
@@ -179,7 +169,7 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
                 {...form.register('foreignMatterPct')}
               />
             </Field>
-            <Field label="Broken grains (%)" error={form.formState.errors.brokenGrainsPct?.message}>
+            <Field label="Broken grains (%)" error={errors.brokenGrainsPct?.message}>
               <Input
                 type="number"
                 step="0.1"
@@ -191,23 +181,13 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field
-              label="Mandi modal (₹/qtl)"
-              required
-              error={form.formState.errors.mandiModalPerQtl?.message}
-            >
+            <Field label="Mandi modal (₹/qtl)" required error={errors.mandiModalPerQtl?.message}>
               <Input type="number" step="10" min="100" {...form.register('mandiModalPerQtl')} />
             </Field>
-            <Field
-              label="Agahani premium (₹/qtl)"
-              error={form.formState.errors.agahaniPremiumPerQtl?.message}
-            >
+            <Field label="Agahani premium (₹/qtl)" error={errors.agahaniPremiumPerQtl?.message}>
               <Input type="number" step="10" min="0" {...form.register('agahaniPremiumPerQtl')} />
             </Field>
-            <Field
-              label="Credit recovery deduction (₹)"
-              error={form.formState.errors.deductCreditInr?.message}
-            >
+            <Field label="Credit recovery deduction (₹)" error={errors.deductCreditInr?.message}>
               <Input type="number" step="10" min="0" {...form.register('deductCreditInr')} />
             </Field>
           </div>
@@ -242,10 +222,7 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
             </div>
           </div>
 
-          <Field
-            label="Weighbridge / inspection notes"
-            error={form.formState.errors.notes?.message}
-          >
+          <Field label="Weighbridge / inspection notes" error={errors.notes?.message}>
             <Textarea
               rows={2}
               {...form.register('notes')}
@@ -261,7 +238,7 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
               <Field
                 label="Admin written override reason (required to proceed)"
                 required
-                error={form.formState.errors.overrideReason?.message}
+                error={errors.overrideReason?.message}
               >
                 <Input
                   {...form.register('overrideReason')}

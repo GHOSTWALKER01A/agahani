@@ -1,13 +1,12 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { useState } from 'react';
 import { STATE_NAME, formatNumber, humanize, type StoreItem } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button } from '@/shared/components/ui/button';
 import { StatusBadge } from '@/shared/components/ui/badge';
 import { Select } from '@/shared/components/ui/input';
 import { EmptyState, SearchInput } from '@/shared/components/ui/misc';
-import { PageSkeleton } from '@/shared/components/ui/skeletons';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
 import { isAdmin, useSession } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
@@ -15,18 +14,20 @@ import { OPT, STATE_OPTIONS } from '@/core/utils/options';
 import { useUrlFilters } from '@/core/router/url-state';
 import { StoreForm } from './store-form';
 import { storeQueries } from '@/features/stores/api/stores.queries';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 
 const DEFAULTS = { search: '', status: '', type: '', stateCode: '', page: '1' };
 
 function StoresContent() {
   const { data: user } = useSession();
-  const [f, set] = useUrlFilters(DEFAULTS);
+  // Controls follow `f`; the list follows `applied`, so a filter change keeps the current rows
+  // (dimmed) until the new page has loaded.
+  const [f, set, { applied, isPending }] = useUrlFilters(DEFAULTS);
   const [editing, setEditing] = useState<StoreItem | null | undefined>(undefined);
-  const { data, isFetching, error } = useQuery({
-    ...storeQueries.list({ ...f, pageSize: 25, sortBy: 'status', sortOrder: 'asc' }),
-    placeholderData: keepPreviousData,
-  });
+  const { data, isFetching } = useSuspenseQuery(
+    storeQueries.list({ ...applied, pageSize: 25, sortBy: 'status', sortOrder: 'asc' }),
+  );
   const admin = isAdmin(user);
 
   const columns: Column<StoreItem>[] = [
@@ -133,10 +134,9 @@ function StoresContent() {
       <DataTable
         caption="Stores"
         columns={columns}
-        rows={data?.items}
+        rows={data.items}
         rowKey={(r) => r.id}
-        loading={isFetching}
-        error={error?.message}
+        loading={isPending || isFetching}
         onRowClick={admin ? (r) => setEditing(r) : undefined}
         empty={
           <EmptyState
@@ -146,15 +146,13 @@ function StoresContent() {
           />
         }
       />
-      {data && (
-        <Pagination
-          page={data.page}
-          totalPages={data.totalPages}
-          total={data.total}
-          onPage={(p) => set({ page: String(p) })}
-          noun="stores"
-        />
-      )}
+      <Pagination
+        page={data.page}
+        totalPages={data.totalPages}
+        total={data.total}
+        onPage={(p) => set({ page: String(p) })}
+        noun="stores"
+      />
       <StoreForm
         open={editing !== undefined}
         onClose={() => setEditing(undefined)}
@@ -166,8 +164,8 @@ function StoresContent() {
 
 export function StoresBoard() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <QueryBoundary>
       <StoresContent />
-    </Suspense>
+    </QueryBoundary>
   );
 }

@@ -1,26 +1,35 @@
 'use client';
 
 import { useState } from 'react';
-import { Download, ExternalLink, HardDriveDownload, LoaderCircle } from 'lucide-react';
+import { Download, ExternalLink, HardDriveDownload } from 'lucide-react';
 import { formatInr, formatNumber } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { SpreadsheetConnector } from '@/features/leads/components/spreadsheet-connector';
 import { Button } from '@/shared/components/ui/button';
-import { EmptyState, StatBand } from '@/shared/components/ui/misc';
+import { StatBand } from '@/shared/components/ui/misc';
 import { api } from '@/core/api/client';
 import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { WorkspaceCharts } from './workspace-charts';
 import { WorkbookPreview } from './workbook-preview';
 import { dashboardQueries } from '@/features/overview/api/dashboard.queries';
-import { useQuery } from '@tanstack/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 
 /** Unified telemetry workspace across customer leads, procurement, farmers, broadcasts and live workbooks. */
 export function WorkspaceBoard() {
+  return (
+    <QueryBoundary>
+      <WorkspaceContent />
+    </QueryBoundary>
+  );
+}
+
+function WorkspaceContent() {
   const { data: user } = useSession();
   const writer = canWrite(user);
   const admin = isAdmin(user);
 
-  const { data, isLoading, error } = useQuery(dashboardQueries.workspace());
+  const { data } = useSuspenseQuery(dashboardQueries.workspace());
   const [snapshotNote, setSnapshotNote] = useState<string | null>(null);
 
   const saveSnapshot = useApiMutation(
@@ -42,32 +51,6 @@ export function WorkspaceBoard() {
     () => api.download('/dashboard/workspace.xlsx', 'agahani-master-workspace.xlsx'),
     { success: 'Downloaded 9-sheet Master Workspace .xlsx' },
   );
-
-  if (isLoading) {
-    return (
-      <div className="flex h-72 items-center justify-center">
-        <LoaderCircle
-          className="size-7 animate-spin text-neel-700"
-          aria-label="Loading workspace"
-        />
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <>
-        <PageHeader
-          title="Agahani Master Workspace"
-          description="Unified live tracker across leads, farmers, procurement, Excel exports & operations graphs."
-        />
-        <EmptyState
-          title="Could not load workspace telemetry"
-          body={error?.message ?? 'Check API connectivity and try again.'}
-        />
-      </>
-    );
-  }
 
   const { overview, leads, procurement, assistance, ai } = data;
   const repaymentRate =

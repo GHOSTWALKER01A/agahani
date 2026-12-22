@@ -1,4 +1,4 @@
-import { forwardRef, type ButtonHTMLAttributes, type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import Link from 'next/link';
 import { LoaderCircle } from 'lucide-react';
 import { cn } from '@/core/utils/cn';
@@ -46,25 +46,24 @@ export function ButtonLink({
   return <Link className={buttonClasses({ variant, size, className })} {...props} />;
 }
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+/** `ref` is a regular prop in React 19, so no forwardRef wrapper is needed. */
+export interface ButtonProps extends ComponentProps<'button'> {
   variant?: Variant;
   size?: Size;
   loading?: boolean;
 }
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  {
-    variant = 'primary',
-    size = 'md',
-    loading,
-    className,
-    children,
-    disabled,
-    type = 'button',
-    ...props
-  },
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  loading,
+  className,
+  children,
+  disabled,
+  type = 'button',
   ref,
-) {
+  ...props
+}: ButtonProps) {
   return (
     <button
       ref={ref}
@@ -78,4 +77,4 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {children}
     </button>
   );
-});
+}

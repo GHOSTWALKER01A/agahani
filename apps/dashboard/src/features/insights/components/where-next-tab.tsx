@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useOptimistic, useState, useTransition } from 'react';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import { Sparkles, TrendingUp } from 'lucide-react';
 import { formatNumber, scoreWhereNextPlaces, type WhereNextMode } from '@agahani/shared';
 import { Button } from '@/shared/components/ui/button';
@@ -8,11 +9,13 @@ import { Badge } from '@/shared/components/ui/badge';
 import { Input, Textarea } from '@/shared/components/ui/input';
 import { Panel } from '@/shared/components/ui/misc';
 import { Segmented } from '@/shared/components/ui/segmented';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { PanelSkeleton } from '@/shared/components/ui/skeletons';
 import { api } from '@/core/api/client';
 import { useApiMutation } from '@/core/api/queries';
+import { cn } from '@/core/utils/cn';
 import { insightQueries } from '@/features/insights/api/insights.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
 
 const INDICATOR_LABELS: Record<string, string> = {
   agahaniDemand: 'Agahani demand',
@@ -30,8 +33,22 @@ const INDICATOR_LABELS: Record<string, string> = {
 };
 
 export function WhereNextTab({ writer }: { writer: boolean }) {
+  return (
+    <QueryBoundary variant="panel" fallback={<WhereNextSkeleton />}>
+      <WhereNextContent writer={writer} />
+    </QueryBoundary>
+  );
+}
+
+function WhereNextContent({ writer }: { writer: boolean }) {
+  // Mode and scenario are part of the query key: switching them in a transition keeps the current
+  // ranking on screen (dimmed) until the new one has loaded, instead of falling back to the skeleton.
+  const [isPending, startTransition] = useTransition();
   const [mode, setMode] = useState<WhereNextMode>('SELL');
   const [scenarioId, setScenarioId] = useState('');
+  // The controls show the choice at once; the ranking below stays (dimmed) until its data loads.
+  const [shownMode, setShownMode] = useOptimistic(mode);
+  const [shownScenarioId, setShownScenarioId] = useOptimistic(scenarioId);
   const [sliderWeights, setSliderWeights] = useState<Record<string, number> | null>(null);
   const [scenarioName, setScenarioName] = useState('');
   const [question, setQuestion] = useState('');
@@ -41,19 +58,19 @@ export function WhereNextTab({ writer }: { writer: boolean }) {
     aiDrafted: boolean;
   } | null>(null);
 
-  const { data: whereNext } = useQuery(insightQueries.whereNext(mode, scenarioId));
+  const { data: whereNext } = useSuspenseQuery(insightQueries.whereNext(mode, scenarioId));
 
   // Read the fields once so the memo dependencies are exactly what the callbacks use (the React
   // Compiler can then preserve these memos instead of skipping the component).
-  const serverWeights = whereNext?.weights;
-  const places = whereNext?.places;
+  const serverWeights = whereNext.weights;
+  const places = whereNext.places;
   const activeWeights = useMemo(
-    () => sliderWeights ?? serverWeights ?? {},
+    () => sliderWeights ?? serverWeights,
     [sliderWeights, serverWeights],
   );
 
   const rankedPlaces = useMemo(
-    () => (places?.length ? scoreWhereNextPlaces(places, activeWeights) : []),
+    () => (places.length ? scoreWhereNextPlaces(places, activeWeights) : []),
     [places, activeWeights],
   );
 
@@ -82,30 +99,37 @@ export function WhereNextTab({ writer }: { writer: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented
           label="Expansion mode"
-          value={mode}
-          onChange={(m) => {
-            setMode(m);
-            setScenarioId('');
-            setSliderWeights(null);
-            setAiReply(null);
-          }}
+          value={shownMode}
+          onChange={(m) =>
+            startTransition(() => {
+              setShownMode(m);
+              setShownScenarioId('');
+              setMode(m);
+              setScenarioId('');
+              setSliderWeights(null);
+              setAiReply(null);
+            })
+          }
           options={[
             { value: 'SELL', label: 'Sell: next pincodes & cities' },
             { value: 'SOURCE', label: 'Source: next blocks & districts' },
           ]}
         />
-        {whereNext?.scenarios.length ? (
+        {whereNext.scenarios.length ? (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-ink-500">Saved scenarios:</span>
             {whereNext.scenarios.map((sc) => (
               <Button
                 key={sc.id}
                 size="sm"
-                variant={scenarioId === sc.id ? 'primary' : 'secondary'}
-                onClick={() => {
-                  setScenarioId(sc.id);
-                  setSliderWeights(sc.weights);
-                }}
+                variant={shownScenarioId === sc.id ? 'primary' : 'secondary'}
+                onClick={() =>
+                  startTransition(() => {
+                    setShownScenarioId(sc.id);
+                    setScenarioId(sc.id);
+                    setSliderWeights(sc.weights);
+                  })
+                }
               >
                 {sc.name}
               </Button>
@@ -120,7 +144,13 @@ export function WhereNextTab({ writer }: { writer: boolean }) {
         metrics lower confidence instead of counting as zero.
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[340px_minmax(0,1fr)]">
+      <div
+        className={cn(
+          'grid gap-5 transition-opacity xl:grid-cols-[340px_minmax(0,1fr)]',
+          isPending && 'opacity-60',
+        )}
+        aria-busy={isPending || undefined}
+      >
         <div className="space-y-5">
           <Panel title="Adjust indicator weights">
             <div className="space-y-3">
@@ -269,6 +299,19 @@ export function WhereNextTab({ writer }: { writer: boolean }) {
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function WhereNextSkeleton() {
+  return (
+    <div className="grid gap-5 xl:grid-cols-[340px_minmax(0,1fr)]">
+      <PanelSkeleton lines={8} />
+      <div className="space-y-3">
+        <PanelSkeleton lines={3} />
+        <PanelSkeleton lines={3} />
+        <PanelSkeleton lines={3} />
       </div>
     </div>
   );

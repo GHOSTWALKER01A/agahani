@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { useState } from 'react';
 import { fullName, humanize, type RequestDetail, type RequestListItem } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button } from '@/shared/components/ui/button';
@@ -8,7 +8,6 @@ import { StatusBadge } from '@/shared/components/ui/badge';
 import { Select } from '@/shared/components/ui/input';
 import { Segmented } from '@/shared/components/ui/segmented';
 import { EmptyState, SearchInput } from '@/shared/components/ui/misc';
-import { PageSkeleton } from '@/shared/components/ui/skeletons';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
 import {
   AssistanceForm,
@@ -22,7 +21,9 @@ import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-sta
 import { RequestForm } from './request-form';
 import { RequestDetailSheet } from './request-detail';
 import { requestQueries } from '@/features/requests/api/requests.queries';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useSuspenseQueries } from '@tanstack/react-query';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { useNow } from '@/core/hooks/use-now';
 
 const DEFAULTS = {
   bucket: 'open',
@@ -46,25 +47,27 @@ const DEFAULTS = {
 
 function RequestsContent() {
   const { data: user } = useSession();
-  const [f, set] = useUrlFilters(DEFAULTS);
+  const now = useNow();
+  // Controls follow `f`; the list follows `applied`, so a filter change keeps the current rows
+  // (dimmed) until the new page has loaded.
+  const [f, set, { applied, isPending }] = useUrlFilters(DEFAULTS);
   const onSort = useSortToggle(f, set);
   const [assistFor, setAssistFor] = useState<AssistancePrefill | null>(null);
 
   const apiParams = {
-    ...f,
+    ...applied,
     new: undefined,
     forFarmer: undefined,
     forFpo: undefined,
     open: undefined,
-    bucket: f.bucket === 'overdue' ? 'open' : f.bucket,
-    overdue: f.bucket === 'overdue' ? 'true' : undefined,
+    bucket: applied.bucket === 'overdue' ? 'open' : applied.bucket,
+    overdue: applied.bucket === 'overdue' ? 'true' : undefined,
     pageSize: 25,
   };
-  const { data, isFetching, error } = useQuery({
-    ...requestQueries.list(apiParams),
-    placeholderData: keepPreviousData,
+  // The bucket counts label the tabs above the list, so they load with it, in parallel.
+  const [{ data, isFetching }, { data: counts }] = useSuspenseQueries({
+    queries: [requestQueries.list(apiParams), requestQueries.counts()],
   });
-  const { data: counts } = useQuery(requestQueries.counts());
   const filtered = [
     'search',
     'category',
@@ -73,7 +76,7 @@ function RequestsContent() {
     'stateCode',
     'farmerId',
     'fpoId',
-  ].some((k) => f[k as keyof typeof f]);
+  ].some((k) => applied[k as keyof typeof applied]);
 
   const columns: Column<RequestListItem>[] = [
     {
@@ -132,7 +135,7 @@ function RequestsContent() {
       header: 'Response',
       sortKey: 'slaDueAt',
       cell: (r) => {
-        const d = dueLabel(r.slaDueAt, r.status, r.resolvedAt, r.createdAt);
+        const d = dueLabel(r.slaDueAt, r.status, r.resolvedAt, r.createdAt, now);
         return (
           <span
             className={cn(
@@ -179,10 +182,10 @@ function RequestsContent() {
             })
           }
           options={[
-            { value: 'open', label: 'Open', count: counts?.open },
-            { value: 'overdue', label: 'Overdue', count: counts?.overdue },
-            { value: 'resolved', label: 'Resolved', count: counts?.resolved },
-            { value: 'all', label: 'All', count: counts?.all },
+            { value: 'open', label: 'Open', count: counts.open },
+            { value: 'overdue', label: 'Overdue', count: counts.overdue },
+            { value: 'resolved', label: 'Resolved', count: counts.resolved },
+            { value: 'all', label: 'All', count: counts.all },
           ]}
         />
         <div className="flex flex-wrap items-center gap-2">
@@ -248,9 +251,9 @@ function RequestsContent() {
             </Button>
           )}
         </div>
-        {(f.farmerId || f.fpoId) && (
+        {(applied.farmerId || applied.fpoId) && (
           <p className="text-sm text-ink-600">
-            Showing requests for one {f.farmerId ? 'farmer' : 'FPO'}.
+            Showing requests for one {applied.farmerId ? 'farmer' : 'FPO'}.
           </p>
         )}
       </div>
@@ -258,15 +261,14 @@ function RequestsContent() {
       <DataTable
         caption="Requests"
         columns={columns}
-        rows={data?.items}
+        rows={data.items}
         rowKey={(r) => r.id}
-        loading={isFetching}
-        error={error?.message}
+        loading={isPending || isFetching}
         onRowClick={(r) => set({ open: r.id, page: f.page })}
         sort={{ sortBy: f.sortBy, sortOrder: asSortOrder(f.sortOrder) }}
         onSort={onSort}
         empty={
-          f.bucket === 'overdue' ? (
+          applied.bucket === 'overdue' ? (
             <EmptyState
               title="Nothing overdue"
               body="Every open request is within its response time."
@@ -283,15 +285,13 @@ function RequestsContent() {
           )
         }
       />
-      {data && (
-        <Pagination
-          page={data.page}
-          totalPages={data.totalPages}
-          total={data.total}
-          onPage={(p) => set({ page: String(p), open: f.open })}
-          noun="requests"
-        />
-      )}
+      <Pagination
+        page={data.page}
+        totalPages={data.totalPages}
+        total={data.total}
+        onPage={(p) => set({ page: String(p), open: f.open })}
+        noun="requests"
+      />
 
       <RequestForm
         key={`${f.forFarmer}:${f.forFpo}`}
@@ -331,8 +331,8 @@ function RequestsContent() {
 
 export function RequestsBoard() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <QueryBoundary>
       <RequestsContent />
-    </Suspense>
+    </QueryBoundary>
   );
 }

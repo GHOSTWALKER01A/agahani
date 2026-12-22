@@ -25,7 +25,8 @@ import { useUrlFilters } from '@/core/router/url-state';
 import { CreateLotSheet } from './create-lot-sheet';
 import { procurementQueries } from '@/features/procurement/api/procurement.queries';
 import { dashboardKeys, procurementKeys } from '@/core/api/query-keys';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 
 const DEFAULTS = { storeId: '', page: '1' };
 
@@ -37,18 +38,28 @@ const PAYOUT_TONE: Record<ProcurementLotItem['payoutStatus'], 'warning' | 'accen
 
 /** Weighbridge grain & makhana intake board with RAW_LOT traceability and payout approval. */
 export function ProcurementBoard() {
+  return (
+    <QueryBoundary>
+      <ProcurementBoardContent />
+    </QueryBoundary>
+  );
+}
+
+function ProcurementBoardContent() {
   const { data: user } = useSession();
-  const [f, set] = useUrlFilters(DEFAULTS);
+  // The store picker follows `f`; the lots follow `applied`, so a change keeps the current rows
+  // (dimmed) until the new page has loaded.
+  const [f, set, { applied, isPending }] = useUrlFilters(DEFAULTS);
   const [openCreate, setOpenCreate] = useState(false);
   const [pendingPayout, setPendingPayout] = useState<{
     lot: ProcurementLotItem;
     nextStatus: 'APPROVED' | 'PAID';
   } | null>(null);
 
-  const { data, isFetching, error } = useQuery({
-    ...procurementQueries.lots({ storeId: f.storeId, page: f.page, pageSize: 25 }),
-    placeholderData: keepPreviousData,
-  });
+  const { data, isFetching } = useSuspenseQuery(
+    procurementQueries.lots({ storeId: applied.storeId, page: applied.page, pageSize: 25 }),
+  );
+  // Lookups for the store filter and the new-lot sheet: they never hold up the board.
   const { data: stores } = useStoresLookup();
   const { data: types } = useResourceTypes();
 
@@ -65,19 +76,20 @@ export function ProcurementBoard() {
   const writer = canWrite(user);
   const admin = isAdmin(user);
 
-  const totals = useMemo(() => {
-    const items = data?.items ?? [];
-    return items.reduce(
-      (acc, r) => {
-        acc.netKg += r.netWeightKg;
-        acc.payableInr += r.netPayableInr;
-        if (r.payoutStatus === 'PENDING') acc.pendingInr += r.netPayableInr;
-        acc.premiumInr += (r.netWeightKg / 100) * r.agahaniPremiumPerQtl;
-        return acc;
-      },
-      { netKg: 0, payableInr: 0, pendingInr: 0, premiumInr: 0 },
-    );
-  }, [data?.items]);
+  const totals = useMemo(
+    () =>
+      data.items.reduce(
+        (acc, r) => {
+          acc.netKg += r.netWeightKg;
+          acc.payableInr += r.netPayableInr;
+          if (r.payoutStatus === 'PENDING') acc.pendingInr += r.netPayableInr;
+          acc.premiumInr += (r.netWeightKg / 100) * r.agahaniPremiumPerQtl;
+          return acc;
+        },
+        { netKg: 0, payableInr: 0, pendingInr: 0, premiumInr: 0 },
+      ),
+    [data.items],
+  );
 
   const columns: Column<ProcurementLotItem>[] = [
     {
@@ -221,7 +233,7 @@ export function ProcurementBoard() {
         items={[
           {
             label: 'Lots shown',
-            value: data ? formatNumber(data.total) : '…',
+            value: formatNumber(data.total),
             sub: 'Filtered intake entries',
           },
           {
@@ -266,10 +278,9 @@ export function ProcurementBoard() {
       <DataTable
         caption="Procurement lots"
         columns={columns}
-        rows={data?.items}
+        rows={data.items}
         rowKey={(r) => r.id}
-        loading={isFetching}
-        error={error?.message}
+        loading={isPending || isFetching}
         empty={
           <EmptyState
             title="No procurement lots yet"
@@ -278,15 +289,13 @@ export function ProcurementBoard() {
           />
         }
       />
-      {data && (
-        <Pagination
-          page={data.page}
-          totalPages={data.totalPages}
-          total={data.total}
-          onPage={(p) => set({ page: String(p) })}
-          noun="lots"
-        />
-      )}
+      <Pagination
+        page={data.page}
+        totalPages={data.totalPages}
+        total={data.total}
+        onPage={(p) => set({ page: String(p) })}
+        noun="lots"
+      />
 
       <CreateLotSheet
         open={openCreate}

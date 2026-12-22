@@ -22,15 +22,17 @@ import { Button } from '@/shared/components/ui/button';
 import { Input, Select, Textarea } from '@/shared/components/ui/input';
 import { Field } from '@/shared/components/ui/field';
 import { Sheet } from '@/shared/components/ui/sheet';
-import { api, describeError } from '@/core/api/client';
+import { api } from '@/core/api/client';
 import { isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { toast } from 'sonner';
 import { formatDate, localDateInput } from '@/core/utils/format';
 import { parseOptionalNumber } from '@/core/utils/forms';
 import { fpoQueries } from '@/features/fpos/api/fpos.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { referenceQueries } from '@/features/settings/api/reference.queries';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { PanelSkeleton } from '@/shared/components/ui/skeletons';
 
 export function QualityBandBadge({
   band,
@@ -77,19 +79,27 @@ export function QualityBandBadge({
   );
 }
 
-export function FpoQualityPanel({
-  fpoId,
-  fpoName,
-  writer,
-}: {
+interface FpoQualityPanelProps {
   fpoId: string;
   fpoName: string;
   writer: boolean;
-}) {
+}
+
+/** Loads on its own, so a slow or failed quality history never holds up the FPO profile. */
+export function FpoQualityPanel(props: FpoQualityPanelProps) {
+  return (
+    <QueryBoundary variant="panel" fallback={<PanelSkeleton />}>
+      <FpoQualityContent {...props} />
+    </QueryBoundary>
+  );
+}
+
+function FpoQualityContent({ fpoId, fpoName, writer }: FpoQualityPanelProps) {
   const { data: user } = useSession();
   const admin = isAdmin(user);
 
-  const { data, isLoading, error } = useQuery(fpoQueries.quality(fpoId));
+  const { data } = useSuspenseQuery(fpoQueries.quality(fpoId));
+  // Only the upload form's lab picker uses this, so it doesn't hold up the panel.
   const { data: labs } = useQuery(referenceQueries.labs());
 
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -217,85 +227,73 @@ export function FpoQualityPanel({
           )
         }
       >
-        {error && !data ? (
-          <p role="alert" className="text-sm text-sindoor-700">
-            Quality history could not be loaded. {describeError(error)}
-          </p>
-        ) : isLoading || !data ? (
-          <p className="text-sm text-ink-500">Loading quality history...</p>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-200 bg-ink-50/70 p-3">
-              <div className="space-y-1">
-                <QualityBandBadge band={data.qualityBand} underReview={data.documentUnderReview} />
-                <p className="text-xs text-ink-600">
-                  12-month score: <strong>{data.qualityScore}/100</strong> ·{' '}
-                  {data.testedLotsCount12m} tested lots · {data.criticalCount12m} critical /{' '}
-                  {data.majorCount3m} major failures
-                </p>
-              </div>
-              <p className="max-w-xs text-[11px] text-ink-500">
-                Bands describe test results & document checks — never accusations. Red High risk
-                requires Admin sign-off.
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-200 bg-ink-50/70 p-3">
+            <div className="space-y-1">
+              <QualityBandBadge band={data.qualityBand} underReview={data.documentUnderReview} />
+              <p className="text-xs text-ink-600">
+                12-month score: <strong>{data.qualityScore}/100</strong> · {data.testedLotsCount12m}{' '}
+                tested lots · {data.criticalCount12m} critical / {data.majorCount3m} major failures
               </p>
             </div>
-
-            {data.documents.length ? (
-              <ul className="divide-y divide-ink-100 text-sm">
-                {data.documents.map((d) => (
-                  <li
-                    key={d.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-                  >
-                    <div>
-                      <p className="font-medium text-ink-900">
-                        {d.reportNumber} · {humanize(d.productSlug.replace(/-/g, '_'))}
-                      </p>
-                      <p className="text-xs text-ink-500">
-                        {d.labName ?? 'Unregistered lab'} · issued {formatDate(d.reportIssuedOn)} ·
-                        AI conf {Math.round(d.aiConfidence * 100)}%
-                      </p>
-                      {d.integrityConcerns.length > 0 && (
-                        <p className="text-xs text-amber-700">{d.integrityConcerns.join(' · ')}</p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        tone={
-                          d.reviewStatus === 'CONFIRMED'
-                            ? 'success'
-                            : d.reviewStatus === 'CONCERN_RAISED'
-                              ? 'danger'
-                              : 'warning'
-                        }
-                      >
-                        {humanize(d.reviewStatus)}
-                      </Badge>
-                      {writer && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setReviewDoc(d);
-                            const map: Record<number, string> = {};
-                            d.results.forEach((r, idx) => {
-                              map[idx] = String(r.value);
-                            });
-                            setEditedValues(map);
-                          }}
-                        >
-                          <FileText className="size-3.5" aria-hidden /> Review
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-ink-500">No lab report PDFs uploaded yet for this FPO.</p>
-            )}
+            <p className="max-w-xs text-[11px] text-ink-500">
+              Bands describe test results & document checks — never accusations. Red High risk
+              requires Admin sign-off.
+            </p>
           </div>
-        )}
+
+          {data.documents.length ? (
+            <ul className="divide-y divide-ink-100 text-sm">
+              {data.documents.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                  <div>
+                    <p className="font-medium text-ink-900">
+                      {d.reportNumber} · {humanize(d.productSlug.replace(/-/g, '_'))}
+                    </p>
+                    <p className="text-xs text-ink-500">
+                      {d.labName ?? 'Unregistered lab'} · issued {formatDate(d.reportIssuedOn)} · AI
+                      conf {Math.round(d.aiConfidence * 100)}%
+                    </p>
+                    {d.integrityConcerns.length > 0 && (
+                      <p className="text-xs text-amber-700">{d.integrityConcerns.join(' · ')}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      tone={
+                        d.reviewStatus === 'CONFIRMED'
+                          ? 'success'
+                          : d.reviewStatus === 'CONCERN_RAISED'
+                            ? 'danger'
+                            : 'warning'
+                      }
+                    >
+                      {humanize(d.reviewStatus)}
+                    </Badge>
+                    {writer && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setReviewDoc(d);
+                          const map: Record<number, string> = {};
+                          d.results.forEach((r, idx) => {
+                            map[idx] = String(r.value);
+                          });
+                          setEditedValues(map);
+                        }}
+                      >
+                        <FileText className="size-3.5" aria-hidden /> Review
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-ink-500">No lab report PDFs uploaded yet for this FPO.</p>
+          )}
+        </div>
       </Panel>
 
       {/* Upload & AI Extraction Sheet */}

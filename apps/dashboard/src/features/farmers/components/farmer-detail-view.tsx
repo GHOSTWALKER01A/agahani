@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ExternalLink, LoaderCircle } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import {
   STATE_NAME,
   formatInr,
@@ -17,21 +17,40 @@ import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button, ButtonLink } from '@/shared/components/ui/button';
 import { Badge, StatusBadge } from '@/shared/components/ui/badge';
 import { ConfirmDialog, PromptDialog } from '@/shared/components/ui/confirm-dialog';
-import { DetailList, EmptyState, Panel, StatBand } from '@/shared/components/ui/misc';
+import { DetailList, Panel, StatBand } from '@/shared/components/ui/misc';
 import { FarmerInsightsCard, FarmerLocationsAndParcels } from './farmer-intelligence-panels';
 import { api } from '@/core/api/client';
 import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { dueLabel, formatDate } from '@/core/utils/format';
 import { farmerQueries } from '@/features/farmers/api/farmers.queries';
 import { writes } from '@/core/api/invalidation';
-import { useQuery } from '@tanstack/react-query';
+import { usePrefetchQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
+import { useNow } from '@/core/hooks/use-now';
 
 /** Farmer 360 profile view showing household, land, crops, intelligence, parcels, payout info and DPDP governance. */
 export function FarmerDetailView() {
+  return (
+    <QueryBoundary>
+      <FarmerDetailContent />
+    </QueryBoundary>
+  );
+}
+
+/**
+ * The profile is the page's own data. The intelligence and land panels load on their own (each has
+ * its own boundary), so they never hold up or take down the profile.
+ */
+function FarmerDetailContent() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { data: user } = useSession();
-  const { data: f, isLoading, error } = useQuery(farmerQueries.detail(id));
+  const now = useNow();
+  // The side panels mount only once the profile has loaded; start their requests alongside it.
+  usePrefetchQuery(farmerQueries.insights(id));
+  usePrefetchQuery(farmerQueries.locations(id));
+  usePrefetchQuery(farmerQueries.parcels(id));
+  const { data: f } = useSuspenseQuery(farmerQueries.detail(id));
 
   const [account, setAccount] = useState<string | null>(null);
   const [revealOpen, setRevealOpen] = useState(false);
@@ -74,27 +93,6 @@ export function FarmerDetailView() {
       router.push('/farmers');
     },
   });
-
-  if (isLoading)
-    return (
-      <LoaderCircle
-        className="mx-auto mt-24 size-6 animate-spin text-ink-500"
-        aria-label="Loading"
-      />
-    );
-  if (error || !f) {
-    return (
-      <EmptyState
-        title="This farmer could not be loaded"
-        body={error?.message}
-        action={
-          <ButtonLink href="/farmers" variant="secondary">
-            Back to farmers
-          </ButtonLink>
-        }
-      />
-    );
-  }
 
   const writer = canWrite(user);
   const farmerName = fullName(f);
@@ -277,7 +275,7 @@ export function FarmerDetailView() {
             {f.recentRequests.length ? (
               <ul className="divide-y divide-ink-100">
                 {f.recentRequests.map((r) => {
-                  const due = dueLabel(r.slaDueAt, r.status, r.resolvedAt, r.createdAt);
+                  const due = dueLabel(r.slaDueAt, r.status, r.resolvedAt, r.createdAt, now);
                   return (
                     <li
                       key={r.id}

@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, LoaderCircle, RefreshCw } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, RefreshCw } from 'lucide-react';
 import {
   STATE_NAME,
   formatInr,
@@ -21,11 +21,13 @@ import { Input, Select } from '@/shared/components/ui/input';
 import { Segmented } from '@/shared/components/ui/segmented';
 import { Switch } from '@/shared/components/ui/chips';
 import { EmptyState, Meter, SearchInput, StatBand } from '@/shared/components/ui/misc';
+import { PanelSkeleton, StatBandSkeleton, TableSkeleton } from '@/shared/components/ui/skeletons';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
+import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 import { MovementForm, PriceForm, ProductForm, ResourceTypeForm } from './resource-forms';
 import { PriceHistorySheet } from './price-history';
 import { BatchGenealogyTab, StoreBalancesTab } from './supply-chain-tabs';
-import { api, describeError } from '@/core/api/client';
+import { api } from '@/core/api/client';
 import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import {
   useProducts,
@@ -33,11 +35,12 @@ import {
   resourceQueries,
 } from '@/features/resources/api/resources.queries';
 import { formatDate, timeAgo } from '@/core/utils/format';
+import { useNow } from '@/core/hooks/use-now';
 import { cn } from '@/core/utils/cn';
 import { OPT } from '@/core/utils/options';
 import { useUrlFilters } from '@/core/router/url-state';
 import { writes } from '@/core/api/invalidation';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
 
 const DEFAULTS = {
   tab: 'stock',
@@ -60,19 +63,27 @@ type Panel =
   | { kind: 'price'; typeId?: string }
   | null;
 
+type Filters = typeof DEFAULTS;
+
+/** The Stock tab's filters, as the resource-types request takes them. Pass `applied` filters. */
+const typeParams = (a: Filters) => ({
+  productId: a.productId,
+  stage: a.stage,
+  search: a.search,
+  belowReorder: a.shortfall === '1',
+});
+
 /** Resource audit workspace covering stock position, store transfers, batch genealogy, mandi prices and stock ledger. */
 export function ResourcesBoard() {
   const { data: user } = useSession();
-  const [f, set] = useUrlFilters(DEFAULTS);
+  // Controls follow `f`; queries follow `applied`, so a filter change keeps the current rows
+  // (dimmed) until the new ones have loaded.
+  const [f, set, { applied, isPending }] = useUrlFilters(DEFAULTS);
   const [panel, setPanel] = useState<Panel>(null);
   const [history, setHistory] = useState<MarketBoardRow | null>(null);
-  const { data: types, error: typesError } = useResourceTypes({
-    productId: f.productId,
-    stage: f.stage,
-    search: f.search,
-    belowReorder: f.shortfall === '1',
-  });
-  const s = types?.summary;
+  // Only fills the resource-type pickers on the store and ledger tabs. Same request as the summary
+  // and the Stock tab, which read it with useSuspenseQuery.
+  const { data: types } = useResourceTypes(typeParams(applied));
   const writer = canWrite(user);
   const admin = isAdmin(user);
 
@@ -100,37 +111,12 @@ export function ResourcesBoard() {
         }
       />
 
-      <StatBand
-        className="mb-6 xl:grid-cols-5"
-        items={[
-          {
-            label: 'Resource types',
-            value: s ? formatNumber(s.typeCount) : '…',
-            sub: 'Active, in this view',
-          },
-          {
-            label: 'Stock value',
-            value: s ? formatInrCompact(s.stockValueInr) : '…',
-            sub: 'At weighted average cost',
-          },
-          {
-            label: 'Short of requirement',
-            value: s ? s.shortfallTypes : '…',
-            tone: s && s.shortfallTypes ? 'warning' : 'default',
-          },
-          {
-            label: 'Critical',
-            value: s ? s.critical : '…',
-            sub: 'Below half the reorder level',
-            tone: s && s.critical ? 'danger' : 'default',
-          },
-          {
-            label: 'Out of stock',
-            value: s ? s.outOfStock : '…',
-            tone: s && s.outOfStock ? 'danger' : 'default',
-          },
-        ]}
-      />
+      {/* The summary loads on its own, so a failure there never takes the tabs down. */}
+      <div className="mb-6">
+        <QueryBoundary variant="panel" fallback={<StatBandSkeleton count={5} />}>
+          <ResourceSummary applied={applied} />
+        </QueryBoundary>
+      </div>
 
       <div className="mb-4">
         <Segmented
@@ -147,30 +133,52 @@ export function ResourcesBoard() {
         />
       </div>
 
+      {/* Each tab loads, and fails, on its own: switching shows that tab's skeleton. */}
       {f.tab === 'stock' && (
-        <StockTab
-          f={f}
-          set={set}
-          items={types?.items}
-          loading={!types && !typesError}
-          error={typesError && !types ? describeError(typesError) : undefined}
-          writer={writer}
-          admin={admin}
-          onMove={(typeId) => setPanel({ kind: 'movement', typeId })}
-          onEdit={(t) => setPanel({ kind: 'type', editing: t })}
-        />
+        <QueryBoundary variant="panel" fallback={<TableSkeleton rows={8} />}>
+          <StockTab
+            f={f}
+            set={set}
+            applied={applied}
+            isPending={isPending}
+            writer={writer}
+            admin={admin}
+            onMove={(typeId) => setPanel({ kind: 'movement', typeId })}
+            onEdit={(t) => setPanel({ kind: 'type', editing: t })}
+          />
+        </QueryBoundary>
       )}
-      {f.tab === 'stores' && <StoreBalancesTab writer={writer} types={types?.items ?? []} />}
-      {f.tab === 'batches' && <BatchGenealogyTab initialBatch={f.batch} />}
+      {f.tab === 'stores' && (
+        <QueryBoundary variant="panel" fallback={<TableSkeleton />}>
+          <StoreBalancesTab writer={writer} types={types?.items ?? []} />
+        </QueryBoundary>
+      )}
+      {f.tab === 'batches' && (
+        <QueryBoundary variant="panel" fallback={<PanelSkeleton lines={6} />}>
+          <BatchGenealogyTab initialBatch={f.batch} />
+        </QueryBoundary>
+      )}
       {f.tab === 'prices' && (
-        <PricesTab
-          writer={writer}
-          admin={admin}
-          onAdd={() => setPanel({ kind: 'price' })}
-          onOpen={setHistory}
-        />
+        <QueryBoundary variant="panel" fallback={<TableSkeleton />}>
+          <PricesTab
+            writer={writer}
+            admin={admin}
+            onAdd={() => setPanel({ kind: 'price' })}
+            onOpen={setHistory}
+          />
+        </QueryBoundary>
       )}
-      {f.tab === 'ledger' && <LedgerTab f={f} set={set} types={types?.items ?? []} />}
+      {f.tab === 'ledger' && (
+        <QueryBoundary variant="panel" fallback={<TableSkeleton />}>
+          <LedgerTab
+            f={f}
+            set={set}
+            applied={applied}
+            isPending={isPending}
+            types={types?.items ?? []}
+          />
+        </QueryBoundary>
+      )}
 
       <ProductForm open={panel?.kind === 'product'} onClose={() => setPanel(null)} />
       <ResourceTypeForm
@@ -193,36 +201,76 @@ export function ResourcesBoard() {
   );
 }
 
+/** Totals for the resource types the Stock filters select, shown above every tab. */
+function ResourceSummary({ applied }: { applied: Filters }) {
+  const s = useSuspenseQuery(resourceQueries.types(typeParams(applied))).data.summary;
+  return (
+    <StatBand
+      className="xl:grid-cols-5"
+      items={[
+        {
+          label: 'Resource types',
+          value: formatNumber(s.typeCount),
+          sub: 'Active, in this view',
+        },
+        {
+          label: 'Stock value',
+          value: formatInrCompact(s.stockValueInr),
+          sub: 'At weighted average cost',
+        },
+        {
+          label: 'Short of requirement',
+          value: s.shortfallTypes,
+          tone: s.shortfallTypes ? 'warning' : 'default',
+        },
+        {
+          label: 'Critical',
+          value: s.critical,
+          sub: 'Below half the reorder level',
+          tone: s.critical ? 'danger' : 'default',
+        },
+        {
+          label: 'Out of stock',
+          value: s.outOfStock,
+          tone: s.outOfStock ? 'danger' : 'default',
+        },
+      ]}
+    />
+  );
+}
+
 const healthTone = (h: string) =>
   (h === 'OK' ? 'success' : h === 'LOW' ? 'warning' : 'danger') as 'success' | 'warning' | 'danger';
 
 function StockTab({
   f,
   set,
-  items,
-  loading,
-  error,
+  applied,
+  isPending,
   writer,
   admin,
   onMove,
   onEdit,
 }: {
-  f: typeof DEFAULTS;
-  set: (p: Partial<typeof DEFAULTS>) => void;
-  items?: ResourceTypeItem[];
-  loading: boolean;
-  error?: string;
+  f: Filters;
+  set: (p: Partial<Filters>) => void;
+  applied: Filters;
+  isPending: boolean;
   writer: boolean;
   admin: boolean;
   onMove: (id: string) => void;
   onEdit: (t: ResourceTypeItem) => void;
 }) {
+  const now = useNow();
+  // Lookup for the product filter: never holds up the table.
   const { data: products } = useProducts();
+  const { data: types, isFetching } = useSuspenseQuery(resourceQueries.types(typeParams(applied)));
+  const busy = isPending || isFetching;
   const groups = new Map<
     string,
     { name: string; nameHi: string | null; rows: ResourceTypeItem[] }
   >();
-  for (const t of items ?? []) {
+  for (const t of types.items) {
     const g = groups.get(t.product.id) ?? {
       name: t.product.name,
       nameHi: t.product.nameHi,
@@ -266,7 +314,10 @@ function StockTab({
         />
       </div>
       <div className="overflow-x-auto rounded-lg border border-ink-200 bg-white">
-        <table className="w-full min-w-[1080px] text-left text-[14.5px]">
+        <table
+          className="w-full min-w-[1080px] text-left text-[14.5px]"
+          aria-busy={busy || undefined}
+        >
           <caption className="sr-only">Stock position by product and resource type</caption>
           <thead>
             <tr className="border-b border-ink-200 bg-ink-50/70 text-[13px] text-ink-600">
@@ -302,29 +353,14 @@ function StockTab({
               </th>
             </tr>
           </thead>
-          <tbody>
-            {error ? (
-              <tr>
-                <td colSpan={10} className="py-12">
-                  <EmptyState title="Stock could not be loaded" body={error} />
-                </td>
-              </tr>
-            ) : loading ? (
-              <tr>
-                <td colSpan={10} className="py-14 text-center">
-                  <LoaderCircle
-                    className="mx-auto size-5 animate-spin text-ink-500"
-                    aria-label="Loading"
-                  />
-                </td>
-              </tr>
-            ) : !groups.size ? (
+          <tbody className={cn(busy && 'opacity-60')}>
+            {!groups.size ? (
               <tr>
                 <td colSpan={10} className="py-12">
                   <EmptyState
-                    title={f.shortfall ? 'Nothing needs restocking' : 'No resource types yet'}
+                    title={applied.shortfall ? 'Nothing needs restocking' : 'No resource types yet'}
                     body={
-                      f.shortfall
+                      applied.shortfall
                         ? 'Every type is at or above its required quantity.'
                         : 'Add a product, then the varieties, grades and pack sizes under it.'
                     }
@@ -369,7 +405,9 @@ function StockTab({
                       <td className="px-4 py-3 text-right align-top font-medium tabular-nums">
                         {formatQty(t.currentStock, t.unit)}
                         <span className="block text-[13px] font-normal text-ink-500">
-                          {t.lastMovementAt ? `moved ${timeAgo(t.lastMovementAt)}` : 'no movements'}
+                          {t.lastMovementAt
+                            ? `moved ${timeAgo(t.lastMovementAt, now)}`
+                            : 'no movements'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right align-top tabular-nums">
@@ -496,7 +534,7 @@ function PricesTab({
   onAdd: () => void;
   onOpen: (r: MarketBoardRow) => void;
 }) {
-  const { data, isLoading, error } = useQuery(resourceQueries.marketBoard());
+  const { data } = useSuspenseQuery(resourceQueries.marketBoard());
   const sync = useApiMutation(
     () =>
       api.post<{ saved: number; recordsFetched: number; errors: string[] }>(
@@ -609,8 +647,6 @@ function PricesTab({
         columns={columns}
         rows={data}
         rowKey={(r) => r.resourceType.id}
-        loading={isLoading}
-        error={error?.message}
         onRowClick={onOpen}
         empty={<EmptyState title="No resource types yet" />}
       />
@@ -621,24 +657,25 @@ function PricesTab({
 function LedgerTab({
   f,
   set,
+  applied,
+  isPending,
   types,
 }: {
-  f: typeof DEFAULTS;
-  set: (p: Partial<typeof DEFAULTS>) => void;
+  f: Filters;
+  set: (p: Partial<Filters>) => void;
+  applied: Filters;
+  isPending: boolean;
   types: ResourceTypeItem[];
 }) {
   const params = {
-    resourceTypeId: f.ledgerTypeId,
-    type: f.ledgerType,
-    from: f.from,
-    to: f.to,
-    page: f.page,
+    resourceTypeId: applied.ledgerTypeId,
+    type: applied.ledgerType,
+    from: applied.from,
+    to: applied.to,
+    page: applied.page,
     pageSize: 30,
   };
-  const { data, isFetching, error } = useQuery({
-    ...resourceQueries.movements(params),
-    placeholderData: keepPreviousData,
-  });
+  const { data, isFetching } = useSuspenseQuery(resourceQueries.movements(params));
   const columns: Column<StockMovementItem>[] = [
     {
       key: 'date',
@@ -755,10 +792,9 @@ function LedgerTab({
       <DataTable
         caption="Stock ledger"
         columns={columns}
-        rows={data?.items}
+        rows={data.items}
         rowKey={(r) => r.id}
-        loading={isFetching}
-        error={error?.message}
+        loading={isPending || isFetching}
         empty={
           <EmptyState
             title="No stock movements"
@@ -766,15 +802,13 @@ function LedgerTab({
           />
         }
       />
-      {data && (
-        <Pagination
-          page={data.page}
-          totalPages={data.totalPages}
-          total={data.total}
-          onPage={(p) => set({ page: String(p) })}
-          noun="movements"
-        />
-      )}
+      <Pagination
+        page={data.page}
+        totalPages={data.totalPages}
+        total={data.total}
+        onPage={(p) => set({ page: String(p) })}
+        noun="movements"
+      />
     </>
   );
 }

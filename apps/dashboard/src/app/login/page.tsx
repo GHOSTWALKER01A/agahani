@@ -26,7 +26,9 @@ export default function LoginPage() {
         <MithilaBorder className="h-full" />
       </aside>
       <main className="flex items-center justify-center px-6 py-12">
-        <Suspense>
+        <Suspense
+          fallback={<div className="h-80 w-full max-w-sm animate-pulse rounded-lg bg-ink-100" />}
+        >
           <LoginForm />
         </Suspense>
       </main>

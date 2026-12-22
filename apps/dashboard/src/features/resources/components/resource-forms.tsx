@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { FormProvider, useForm, useWatch, type FieldValues } from 'react-hook-form';
 import {
   CreateMarketPriceSchema,
@@ -84,12 +84,16 @@ function SheetForm({
 }
 
 // ---------------- Product ----------------
-export function ProductForm({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Mounted only while open, so every opening starts from fresh defaults without a reset effect. */
+export function ProductForm(props: Parameters<typeof ProductFormBody>[0]) {
+  return props.open ? <ProductFormBody {...props} /> : null;
+}
+
+function ProductFormBody({ open, onClose }: { open: boolean; onClose: () => void }) {
   const form = useForm<FieldValues>({
     resolver: zodFormResolver<FieldValues>(CreateProductSchema),
     defaultValues: { isActive: true },
   });
-  useEffect(() => void (open && form.reset({ isActive: true })), [open, form]);
   const save = useApiMutation((b: FieldValues) => api.post('/resources/products', b), {
     invalidate: writes.resources(),
     success: 'Product added',
@@ -126,7 +130,12 @@ export function ProductForm({ open, onClose }: { open: boolean; onClose: () => v
 }
 
 // ---------------- Resource type ----------------
-export function ResourceTypeForm({
+/** Mounted only while open, so every opening starts from fresh defaults without a reset effect. */
+export function ResourceTypeForm(props: Parameters<typeof ResourceTypeFormBody>[0]) {
+  return props.open ? <ResourceTypeFormBody {...props} /> : null;
+}
+
+function ResourceTypeFormBody({
   open,
   onClose,
   editing,
@@ -159,7 +168,6 @@ export function ResourceTypeForm({
     ),
     defaultValues: defaults,
   });
-  useEffect(() => void (open && form.reset(defaults)), [open, defaults, form]);
   const stage = useWatch({ control: form.control, name: 'stage' });
   const unit = useWatch({ control: form.control, name: 'unit' });
 
@@ -309,7 +317,12 @@ const INWARD = new Set(
     .map(([k]) => k),
 );
 
-export function MovementForm({
+/** Mounted only while open, so every opening starts from fresh defaults without a reset effect. */
+export function MovementForm(props: Parameters<typeof MovementFormBody>[0]) {
+  return props.open ? <MovementFormBody {...props} /> : null;
+}
+
+function MovementFormBody({
   open,
   onClose,
   resourceTypeId,
@@ -328,7 +341,6 @@ export function MovementForm({
     resolver: zodFormResolver<FieldValues>(CreateStockMovementSchema),
     defaultValues: defaults,
   });
-  useEffect(() => void (open && form.reset(defaults)), [open, defaults, form]);
   const typeId = useWatch({ control: form.control, name: 'resourceTypeId' });
   const kind = useWatch({ control: form.control, name: 'type' }) as StockMovementType;
   const qty = Number(useWatch({ control: form.control, name: 'quantity' })) || 0;
@@ -432,7 +444,12 @@ export function MovementForm({
 }
 
 // ---------------- Market price ----------------
-export function PriceForm({
+/** Mounted only while open, so every opening starts from fresh defaults without a reset effect. */
+export function PriceForm(props: Parameters<typeof PriceFormBody>[0]) {
+  return props.open ? <PriceFormBody {...props} /> : null;
+}
+
+function PriceFormBody({
   open,
   onClose,
   resourceTypeId,
@@ -455,7 +472,6 @@ export function PriceForm({
     resolver: zodFormResolver<FieldValues>(CreateMarketPriceSchema),
     defaultValues: defaults,
   });
-  useEffect(() => void (open && form.reset(defaults)), [open, defaults, form]);
   const save = useApiMutation((b: FieldValues) => api.post('/resources/market-prices', b), {
     invalidate: writes.prices(),
     success: 'Price added',
