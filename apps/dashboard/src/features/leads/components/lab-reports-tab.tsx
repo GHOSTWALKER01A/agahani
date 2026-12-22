@@ -20,7 +20,10 @@ import { DataTable, type Column } from '@/shared/components/ui/table';
 import { api } from '@/core/api/client';
 import { formatDate, localDateInput } from '@/core/utils/format';
 import { zodFormResolver } from '@/core/utils/forms';
-import { useApi, useApiMutation } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { siteContentQueries } from '@/features/leads/api/leads.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 const ResultRowSchema = z.object({
   parameter: z.string().trim().min(2, 'Enter the parameter').max(140),
@@ -127,10 +130,7 @@ function toPayload(v: LabReportFormValues): CreateLabReportBody {
 }
 
 export function LabReportsTab({ writer }: { writer: boolean }) {
-  const { data, isLoading, error } = useApi<PublicLabReport[]>(
-    ['lab-reports'],
-    '/public/lab-reports',
-  );
+  const { data, isLoading, error } = useQuery(siteContentQueries.labReports());
   const [open, setOpen] = useState(false);
 
   const form = useForm<LabReportFormValues>({
@@ -149,7 +149,7 @@ export function LabReportsTab({ writer }: { writer: boolean }) {
   const saveReport = useApiMutation(
     (values: LabReportFormValues) => api.post('/leads/lab-reports', toPayload(values)),
     {
-      invalidate: [['lab-reports']],
+      invalidate: writes.labReports(),
       success: 'Lab report saved',
       onSuccess: () => setOpen(false),
     },

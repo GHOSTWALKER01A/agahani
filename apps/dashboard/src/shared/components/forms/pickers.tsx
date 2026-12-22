@@ -4,11 +4,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Controller, useFormContext } from 'react-hook-form';
 import { LoaderCircle, X } from 'lucide-react';
 import { fullName, type FarmerListItem, type FpoListItem, type Paginated } from '@agahani/shared';
-import { qs } from '@/core/api/client';
-import { useApi } from '@/core/api/queries';
+import { qs, api } from '@/core/api/client';
 import { cn } from '@/core/utils/cn';
 import { Field } from '@/shared/components/ui/field';
 import { errorAt } from './fields';
+import { queryOptions, useQuery } from '@tanstack/react-query';
+import { farmerKeys, fpoKeys } from '@/core/api/query-keys';
 
 export interface PickedEntity {
   id: string;
@@ -159,6 +160,24 @@ function useDebouncedQuery() {
   return { query, setQuery, debounced, open, setOpen };
 }
 
+// Shared code can't import feature factories, so the pickers build their queries here from the
+// canonical keys. Both nest under their domain root, so farmer/FPO writes refresh them.
+const farmerPickerQuery = (search: string) =>
+  queryOptions({
+    queryKey: farmerKeys.picker(search),
+    queryFn: ({ signal }) =>
+      api.get<Paginated<FarmerListItem>>(`/farmers${qs({ pageSize: 8, search })}`, { signal }),
+    staleTime: 30_000,
+  });
+
+const fpoPickerQuery = (search: string) =>
+  queryOptions({
+    queryKey: fpoKeys.picker(search),
+    queryFn: ({ signal }) =>
+      api.get<Paginated<FpoListItem>>(`/fpos${qs({ pageSize: 8, search })}`, { signal }),
+    staleTime: 30_000,
+  });
+
 function FarmerPickerInput(p: {
   id: string;
   value: PickedEntity | null;
@@ -166,11 +185,7 @@ function FarmerPickerInput(p: {
   invalid?: boolean;
 }) {
   const { query, setQuery, debounced, open, setOpen } = useDebouncedQuery();
-  const { data, isFetching } = useApi<Paginated<FarmerListItem>>(
-    ['farmers', 'picker', open ? debounced : '__closed__'],
-    open ? `/farmers${qs({ pageSize: 8, search: debounced })}` : null,
-    { staleTime: 30_000 },
-  );
+  const { data, isFetching } = useQuery({ ...farmerPickerQuery(debounced), enabled: open });
   const items = (data?.items ?? []).map((f) => ({
     id: f.id,
     label: fullName(f),
@@ -200,11 +215,7 @@ function FpoPickerInput(p: {
   invalid?: boolean;
 }) {
   const { query, setQuery, debounced, open, setOpen } = useDebouncedQuery();
-  const { data, isFetching } = useApi<Paginated<FpoListItem>>(
-    ['fpos', 'picker', open ? debounced : '__closed__'],
-    open ? `/fpos${qs({ pageSize: 8, search: debounced })}` : null,
-    { staleTime: 30_000 },
-  );
+  const { data, isFetching } = useQuery({ ...fpoPickerQuery(debounced), enabled: open });
   const items = (data?.items ?? []).map((f) => ({
     id: f.id,
     label: f.name,

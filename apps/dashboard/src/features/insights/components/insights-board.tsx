@@ -17,6 +17,7 @@ import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/querie
 import { WhereNextTab } from './where-next-tab';
 import { LoyaltySegmentsTab } from './loyalty-tab';
 import { NationalMapTab } from './national-map-tab';
+import { insightKeys } from '@/core/api/query-keys';
 
 type ImportIndicatorsValues = z.input<typeof ImportAreaIndicatorsSchema>;
 
@@ -47,7 +48,7 @@ export function InsightsBoard() {
         ImportAreaIndicatorsSchema.parse(values),
       ),
     {
-      invalidate: [['where-next']],
+      invalidate: [insightKeys.whereNextAll()],
       success: (r) => `Imported ${r.saved} indicator rows`,
       onSuccess: () => setImportOpen(false),
     },

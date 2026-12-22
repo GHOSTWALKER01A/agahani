@@ -14,9 +14,12 @@ import { DataTable, type Column } from '@/shared/components/ui/table';
 import { SelectField, TextField } from '@/shared/components/forms/fields';
 import { api } from '@/core/api/client';
 import { applyServerErrors, zodFormResolver } from '@/core/utils/forms';
-import { isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { formatDate, timeAgo } from '@/core/utils/format';
 import { OPT } from '@/core/utils/options';
+import { userQueries } from '@/features/team/api/users.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 const ROLE_HELP: Record<string, string> = {
   SUPER_ADMIN: 'Everything, including granting admin access',
@@ -28,7 +31,7 @@ const ROLE_HELP: Record<string, string> = {
 export function TeamManager() {
   const { data: me } = useSession();
   const admin = isAdmin(me);
-  const { data, isLoading, error } = useApi<UserSummary[]>(['users'], admin ? '/users' : null);
+  const { data, isLoading, error } = useQuery({ ...userQueries.list(), enabled: admin });
   const [adding, setAdding] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<UserSummary | null>(null);
   // Access changes take effect immediately (including granting admin), so confirm them first.
@@ -38,7 +41,7 @@ export function TeamManager() {
     ({ id, ...body }: { id: string; role?: string; isActive?: boolean }) =>
       api.patch(`/users/${id}`, body),
     {
-      invalidate: [['users'], ['users', 'assignable']],
+      invalidate: writes.users(),
       success: 'Team member updated',
       onSuccess: () => {
         setConfirmTarget(null);
@@ -211,7 +214,7 @@ function AddMemberSheet({
   });
   useEffect(() => void (open && form.reset({ role: 'FIELD_OFFICER' })), [open, form]);
   const create = useApiMutation((b: FieldValues) => api.post('/users', b), {
-    invalidate: [['users'], ['users', 'assignable']],
+    invalidate: writes.users(),
     success: 'Team member added. They can sign in now.',
     onSuccess: onClose,
     onError: (e) => applyServerErrors(e, form.setError),

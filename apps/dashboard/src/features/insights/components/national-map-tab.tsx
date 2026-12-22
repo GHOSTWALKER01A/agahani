@@ -6,14 +6,14 @@ import {
   formatInrCompact,
   formatNumber,
   humanize,
-  type DashboardOverview,
   type StateCode,
 } from '@agahani/shared';
 import { IndiaMap, type MapPoint } from '@/shared/components/map/india-map';
 import { StatusBadge } from '@/shared/components/ui/badge';
 import { DetailList, Panel } from '@/shared/components/ui/misc';
 import { Segmented } from '@/shared/components/ui/segmented';
-import { useApi } from '@/core/api/queries';
+import { dashboardQueries } from '@/features/overview/api/dashboard.queries';
+import { useQuery } from '@tanstack/react-query';
 
 type Metric = 'farmers' | 'fpos' | 'openRequests' | 'assistanceInr';
 const METRICS: { value: Metric; label: string }[] = [
@@ -24,7 +24,7 @@ const METRICS: { value: Metric; label: string }[] = [
 ];
 
 export function NationalMapTab() {
-  const { data: overview } = useApi<DashboardOverview>(['overview'], '/dashboard/overview');
+  const { data: overview } = useQuery(dashboardQueries.overview());
   const [metric, setMetric] = useState<Metric>('farmers');
   const [selectedState, setSelectedState] = useState<StateCode | null>(null);
 

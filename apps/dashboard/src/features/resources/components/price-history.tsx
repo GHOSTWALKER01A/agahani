@@ -10,17 +10,12 @@ import {
   YAxis,
 } from 'recharts';
 import { LoaderCircle } from 'lucide-react';
-import {
-  STATE_NAME,
-  formatInr,
-  humanize,
-  type MarketBoardRow,
-  type PriceHistoryPoint,
-} from '@agahani/shared';
+import { STATE_NAME, formatInr, humanize, type MarketBoardRow } from '@agahani/shared';
 import { describeError } from '@/core/api/client';
-import { useApi } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
 import { Sheet } from '@/shared/components/ui/sheet';
+import { resourceQueries } from '@/features/resources/api/resources.queries';
+import { useQuery } from '@tanstack/react-query';
 
 export function PriceHistorySheet({
   row,
@@ -30,10 +25,10 @@ export function PriceHistorySheet({
   onClose: () => void;
 }) {
   const id = row?.resourceType.id;
-  const { data, isLoading, error } = useApi<PriceHistoryPoint[]>(
-    ['price-history', id],
-    id ? `/resources/types/${id}/price-history?days=90` : null,
-  );
+  const { data, isLoading, error } = useQuery({
+    ...resourceQueries.priceHistory(id ?? ''),
+    enabled: !!id,
+  });
   const byDate = new Map<string, number[]>();
   for (const p of data ?? []) {
     const d = p.priceDate.slice(0, 10);

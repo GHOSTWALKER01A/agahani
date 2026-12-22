@@ -7,13 +7,13 @@ import {
   REQUEST_SLA_HOURS,
   fullName,
   type CreateRequestData,
-  type FarmerDetail,
-  type FpoDetail,
   type Priority,
   type RequestListItem,
 } from '@agahani/shared';
 import { api } from '@/core/api/client';
-import { useApi, useApiMutation, useAssignableUsers, useResourceTypes } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { useAssignableUsers } from '@/features/team/api/users.queries';
+import { useResourceTypes } from '@/features/resources/api/resources.queries';
 import { applyServerErrors, zodFormResolver } from '@/core/utils/forms';
 import { todayInput } from '@/core/utils/format';
 import { OPT } from '@/core/utils/options';
@@ -29,6 +29,10 @@ import {
   TextareaField,
 } from '@/shared/components/forms/fields';
 import { FarmerPickerField, FpoPickerField } from '@/shared/components/forms/pickers';
+import { farmerQueries } from '@/features/farmers/api/farmers.queries';
+import { fpoQueries } from '@/features/fpos/api/fpos.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 interface Props {
   open: boolean;
@@ -61,11 +65,11 @@ function RequestFormBody({ open, onClose, onCreated, farmerId, fpoId }: Props) {
       attachments: [],
     },
   });
-  const { data: farmer } = useApi<FarmerDetail>(
-    ['farmer', farmerId],
-    farmerId ? `/farmers/${farmerId}` : null,
-  );
-  const { data: fpo } = useApi<FpoDetail>(['fpo', fpoId], fpoId ? `/fpos/${fpoId}` : null);
+  const { data: farmer } = useQuery({
+    ...farmerQueries.detail(farmerId ?? ''),
+    enabled: !!farmerId,
+  });
+  const { data: fpo } = useQuery({ ...fpoQueries.detail(fpoId ?? ''), enabled: !!fpoId });
   const farmerInitial = useMemo(
     () =>
       farmer
@@ -85,7 +89,7 @@ function RequestFormBody({ open, onClose, onCreated, farmerId, fpoId }: Props) {
   const create = useApiMutation(
     (body: CreateRequestData) => api.post<RequestListItem>('/requests', body),
     {
-      invalidate: [['requests'], ['request-counts'], ['overview'], ['farmer'], ['fpo']],
+      invalidate: writes.request(),
       success: (r) => `Request ${r.ticketNo} logged`,
       onSuccess: (r) => {
         onClose();

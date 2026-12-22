@@ -9,9 +9,6 @@ import {
   formatNumber,
   humanize,
   type CreateReviewSchema,
-  type PublicFarmerStory,
-  type PublicReview,
-  type PublicReviewSummary,
 } from '@agahani/shared';
 import { Button } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
@@ -21,7 +18,10 @@ import { Sheet } from '@/shared/components/ui/sheet';
 import { EmptyState } from '@/shared/components/ui/misc';
 import { api } from '@/core/api/client';
 import { zodFormResolver } from '@/core/utils/forms';
-import { useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { useApiMutation, useSession } from '@/core/api/queries';
+import { siteContentQueries } from '@/features/leads/api/leads.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 const AddReviewFormSchema = z.object({
   customerName: z.string().trim().min(2, 'Enter customer name').max(60),
@@ -71,11 +71,8 @@ function toPayload(
 
 export function ReviewsStoriesTab({ writer }: { writer: boolean }) {
   const { data: user } = useSession();
-  const reviews = useApi<{ summary: PublicReviewSummary; items: PublicReview[] }>(
-    ['public-reviews'],
-    '/public/reviews',
-  );
-  const stories = useApi<PublicFarmerStory[]>(['public-farmer-stories'], '/public/farmers');
+  const reviews = useQuery(siteContentQueries.reviews());
+  const stories = useQuery(siteContentQueries.stories());
   const [openReview, setOpenReview] = useState(false);
 
   const form = useForm<AddReviewFormValues>({
@@ -88,7 +85,7 @@ export function ReviewsStoriesTab({ writer }: { writer: boolean }) {
     ({ values, status }: { values: AddReviewFormValues; status: Visibility }) =>
       api.post('/leads/reviews', toPayload(values, status, user?.name)),
     {
-      invalidate: [['public-reviews']],
+      invalidate: writes.reviews(),
       success: 'Review saved',
       onSuccess: () => setOpenReview(false),
     },

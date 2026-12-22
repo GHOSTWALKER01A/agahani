@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   AlertTriangle,
@@ -18,7 +18,6 @@ import {
   formatNumber,
   humanize,
   type FarmerInsightsResult,
-  type FarmerLocationItem,
   type FarmParcelItem,
 } from '@agahani/shared';
 import { Panel } from '@/shared/components/ui/misc';
@@ -27,23 +26,25 @@ import { Button } from '@/shared/components/ui/button';
 import { ConfirmDialog, PromptDialog } from '@/shared/components/ui/confirm-dialog';
 import { ParcelEditorSheet } from './parcel-editor-sheet';
 import { api, describeError } from '@/core/api/client';
-import { useApi, useApiMutation } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
+import { farmerQueries } from '@/features/farmers/api/farmers.queries';
+import { writes } from '@/core/api/invalidation';
+import { farmerKeys, insightKeys } from '@/core/api/query-keys';
 
 export function FarmerInsightsCard({ farmerId }: { farmerId: string }) {
   const qc = useQueryClient();
-  const { data, isLoading, error } = useApi<FarmerInsightsResult>(
-    ['farmer-insights', farmerId],
-    `/farmers/${farmerId}/insights`,
-  );
+  const { data, isLoading, error } = useQuery(farmerQueries.insights(farmerId));
   // The recompute response is the fresh result, so store it directly instead of invalidating and
   // then refetching the same insights a second (and third) time.
   const recompute = useApiMutation(
     () => api.get<FarmerInsightsResult>(`/farmers/${farmerId}/insights?recompute=true`),
     {
-      invalidate: [['farmers']],
+      // Lists show the score; insights aggregate it. Not farmerKeys.all: that would refetch the
+      // insights this response already contains.
+      invalidate: [farmerKeys.lists(), insightKeys.all],
       success: 'Farmer score & estimates refreshed',
-      onSuccess: (res) => qc.setQueryData(['farmer-insights', farmerId], res),
+      onSuccess: (res) => qc.setQueryData(farmerKeys.insights(farmerId), res),
     },
   );
 
@@ -188,15 +189,12 @@ export function FarmerLocationsAndParcels({
     data: locations,
     isLoading: locationsLoading,
     error: locationsError,
-  } = useApi<FarmerLocationItem[]>(
-    ['farmer-locations', farmerId],
-    `/farmers/${farmerId}/locations`,
-  );
+  } = useQuery(farmerQueries.locations(farmerId));
   const {
     data: parcels,
     isLoading: parcelsLoading,
     error: parcelsError,
-  } = useApi<FarmParcelItem[]>(['farmer-parcels', farmerId], `/farmers/${farmerId}/parcels`);
+  } = useQuery(farmerQueries.parcels(farmerId));
   const [mapSheetOpen, setMapSheetOpen] = useState(false);
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
@@ -220,7 +218,7 @@ export function FarmerLocationsAndParcels({
         source: 'OFFICER_GPS',
       }),
     {
-      invalidate: [['farmer-locations', farmerId], ['farmer', farmerId], ['map-features']],
+      invalidate: writes.farmerLand(farmerId),
       success: 'Verified GPS location saved',
       onSuccess: () => setPendingLowAccCapture(null),
     },
@@ -241,7 +239,7 @@ export function FarmerLocationsAndParcels({
   const deleteParcel = useApiMutation(
     (parcelId: string) => api.delete(`/farmers/${farmerId}/parcels/${parcelId}`),
     {
-      invalidate: [['farmer-parcels', farmerId], ['farmer-insights', farmerId], ['map-features']],
+      invalidate: writes.farmerLand(farmerId),
       success: 'Parcel deleted',
       onSuccess: () => setPendingDeleteParcel(null),
     },

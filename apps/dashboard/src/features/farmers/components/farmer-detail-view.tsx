@@ -12,7 +12,6 @@ import {
   fullName,
   humanize,
   maskTail,
-  type FarmerDetail,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button, ButtonLink } from '@/shared/components/ui/button';
@@ -21,15 +20,18 @@ import { ConfirmDialog, PromptDialog } from '@/shared/components/ui/confirm-dial
 import { DetailList, EmptyState, Panel, StatBand } from '@/shared/components/ui/misc';
 import { FarmerInsightsCard, FarmerLocationsAndParcels } from './farmer-intelligence-panels';
 import { api } from '@/core/api/client';
-import { canWrite, isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { dueLabel, formatDate } from '@/core/utils/format';
+import { farmerQueries } from '@/features/farmers/api/farmers.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 /** Farmer 360 profile view showing household, land, crops, intelligence, parcels, payout info and DPDP governance. */
 export function FarmerDetailView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { data: user } = useSession();
-  const { data: f, isLoading, error } = useApi<FarmerDetail>(['farmer', id], `/farmers/${id}`);
+  const { data: f, isLoading, error } = useQuery(farmerQueries.detail(id));
 
   const [account, setAccount] = useState<string | null>(null);
   const [revealOpen, setRevealOpen] = useState(false);
@@ -54,18 +56,18 @@ export function FarmerDetailView() {
   const withdrawConsent = useApiMutation(
     (reason: string) => api.post(`/farmers/${id}/consent-withdraw`, { reason }),
     {
-      invalidate: [['farmer', id], ['farmers']],
+      invalidate: writes.farmer(),
       success: 'Consent withdrawn (DPDP logged)',
       onSuccess: () => setWithdrawOpen(false),
     },
   );
   const erasePii = useApiMutation(() => api.post(`/farmers/${id}/erase`, {}), {
-    invalidate: [['farmer', id], ['farmers']],
+    invalidate: writes.farmerErase(),
     success: 'Farmer PII anonymised',
     onSuccess: () => setEraseOpen(false),
   });
   const archive = useApiMutation(() => api.delete(`/farmers/${id}`), {
-    invalidate: [['farmers'], ['overview']],
+    invalidate: writes.farmer(),
     success: 'Farmer archived',
     onSuccess: () => {
       setArchiveOpen(false);

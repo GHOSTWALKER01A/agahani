@@ -9,7 +9,6 @@ import {
   formatNumber,
   humanize,
   type FpoListItem,
-  type Paginated,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button, ButtonLink } from '@/shared/components/ui/button';
@@ -19,10 +18,11 @@ import { EmptyState, SearchInput } from '@/shared/components/ui/misc';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
 import { CsvImportSheet } from '@/features/import/components/csv-import-sheet';
 import { QualityBandBadge } from './fpo-quality-tab';
-import { canWrite, useApi, useSession } from '@/core/api/queries';
-import { qs } from '@/core/api/client';
+import { canWrite, useSession } from '@/core/api/queries';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
 import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
+import { fpoQueries } from '@/features/fpos/api/fpos.queries';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 const DEFAULTS = {
   search: '',
@@ -42,11 +42,10 @@ export function FposBoard() {
   const [importOpen, setImportOpen] = useState(false);
   const [f, set] = useUrlFilters(DEFAULTS);
   const onSort = useSortToggle(f, set);
-  const { data, isFetching, error } = useApi<Paginated<FpoListItem>>(
-    ['fpos', f],
-    `/fpos${qs({ ...f, pageSize: 25 })}`,
-    { placeholderData: (p) => p },
-  );
+  const { data, isFetching, error } = useQuery({
+    ...fpoQueries.list({ ...f, pageSize: 25 }),
+    placeholderData: keepPreviousData,
+  });
   const filtered = [
     'search',
     'stateCode',

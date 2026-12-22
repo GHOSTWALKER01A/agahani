@@ -19,6 +19,7 @@ import { Field } from '@/shared/components/ui/field';
 import { Segmented } from '@/shared/components/ui/segmented';
 import { api } from '@/core/api/client';
 import { useApiMutation } from '@/core/api/queries';
+import { writes } from '@/core/api/invalidation';
 
 interface ParcelEditorSheetProps {
   open: boolean;
@@ -80,7 +81,7 @@ export function ParcelEditorSheet({
             vertices,
           }),
     {
-      invalidate: [['farmer-parcels', farmerId], ['farmer-insights', farmerId], ['map-features']],
+      invalidate: writes.farmerLand(farmerId),
       success: 'Land boundary saved',
       onSuccess: () => {
         setVertices([]);

@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Mail } from 'lucide-react';
 import { RequestOtpSchema, VerifyOtpSchema, type SessionUser } from '@agahani/shared';
+import type { z } from 'zod';
 import { api, ApiError } from '@/core/api/client';
+import { sessionKeys } from '@/core/api/query-keys';
 import { safeNextPath } from '@/core/router/safe-next';
 import { Button } from '@/shared/components/ui/button';
 import { Field } from '@/shared/components/ui/field';
@@ -13,6 +15,8 @@ import { Input } from '@/shared/components/ui/input';
 import { Segmented } from '@/shared/components/ui/segmented';
 
 type Channel = 'EMAIL' | 'SMS';
+type RequestOtpBody = z.output<typeof RequestOtpSchema>;
+type VerifyOtpBody = z.output<typeof VerifyOtpSchema>;
 
 /** Two-step OTP sign-in form supporting email and Indian mobile authentication. */
 export function LoginForm() {
@@ -25,7 +29,6 @@ export function LoginForm() {
   const [step, setStep] = useState<'identify' | 'verify'>('identify');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   // The API's resend cooldown is per target, so the countdown only applies to the address or
   // number it was started for: switching to a different one must not stay blocked.
@@ -44,47 +47,58 @@ export function LoginForm() {
     if (step === 'verify') codeRef.current?.focus();
   }, [step]);
 
-  const sendCode = async (e?: FormEvent) => {
+  // The cooldown target travels with the request, so typing a different address while it is in
+  // flight can't attach the cooldown to the wrong one.
+  const requestOtp = useMutation({
+    mutationFn: ({ body }: { body: RequestOtpBody; target: string }) =>
+      api.post<{ message: string }>('/auth/otp/request', body),
+    onSuccess: (res, { target: sentTo }) => {
+      setNotice(res.message);
+      setStep('verify');
+      setCooldown(60);
+      setCooldownFor(sentTo);
+    },
+    onError: (err, { target: sentTo }) => {
+      if (err instanceof ApiError && err.retryAfter) {
+        setCooldown(err.retryAfter);
+        setCooldownFor(sentTo);
+      }
+      setError(err.message || 'Could not send the code');
+    },
+  });
+
+  const verifyOtp = useMutation({
+    mutationFn: (body: VerifyOtpBody) => api.post<{ user: SessionUser }>('/auth/otp/verify', body),
+    onSuccess: (res) => {
+      // Seed the session so the dashboard renders signed-in at once, without a /auth/me trip.
+      qc.setQueryData(sessionKeys.me(), res.user);
+      router.replace(safeNextPath(params.get('next'), window.location.origin));
+    },
+    onError: (err) => {
+      setError(err.message || 'Could not verify the code');
+      setCode('');
+    },
+  });
+
+  // Stays true through the redirect after a successful verify, so the form can't be resubmitted.
+  const busy = requestOtp.isPending || verifyOtp.isPending || verifyOtp.isSuccess;
+
+  const sendCode = (e?: FormEvent) => {
     e?.preventDefault();
     setError(null);
     const parsed = RequestOtpSchema.safeParse({ channel, identifier });
     if (!parsed.success)
       return setError(parsed.error.issues[0]?.message ?? 'Check what you entered');
-    setBusy(true);
-    try {
-      const res = await api.post<{ message: string }>('/auth/otp/request', parsed.data);
-      setNotice(res.message);
-      setStep('verify');
-      setCooldown(60);
-      setCooldownFor(target);
-    } catch (err) {
-      if (err instanceof ApiError && err.retryAfter) {
-        setCooldown(err.retryAfter);
-        setCooldownFor(target);
-      }
-      setError(err instanceof Error ? err.message : 'Could not send the code');
-    } finally {
-      setBusy(false);
-    }
+    requestOtp.mutate({ body: parsed.data, target });
   };
 
-  const verify = async (e: FormEvent) => {
+  const verify = (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     const parsed = VerifyOtpSchema.safeParse({ channel, identifier, code });
     if (!parsed.success)
       return setError(parsed.error.issues[0]?.message ?? 'Enter the 6-digit code');
-    setBusy(true);
-    try {
-      const res = await api.post<{ user: SessionUser }>('/auth/otp/verify', parsed.data);
-      qc.setQueryData(['me'], res.user);
-      router.replace(safeNextPath(params.get('next'), window.location.origin));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not verify the code');
-      setCode('');
-    } finally {
-      setBusy(false);
-    }
+    verifyOtp.mutate(parsed.data);
   };
 
   const isEmail = channel === 'EMAIL';

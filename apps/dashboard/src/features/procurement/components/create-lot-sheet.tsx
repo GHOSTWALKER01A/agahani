@@ -7,8 +7,6 @@ import {
   formatInr,
   formatNumber,
   type CreateProcurementLotInput,
-  type FarmerDetail,
-  type FpoDetail,
   type ProcurementLotItem,
 } from '@agahani/shared';
 import { Sheet } from '@/shared/components/ui/sheet';
@@ -17,8 +15,12 @@ import { Input, Select, Textarea } from '@/shared/components/ui/input';
 import { Field } from '@/shared/components/ui/field';
 import { api } from '@/core/api/client';
 import { zodFormResolver } from '@/core/utils/forms';
-import { useApi, useApiMutation } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
 import { FarmerPickerField, FpoPickerField } from '@/shared/components/forms/pickers';
+import { farmerQueries } from '@/features/farmers/api/farmers.queries';
+import { fpoQueries } from '@/features/fpos/api/fpos.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 interface CreateLotSheetProps {
   open: boolean;
@@ -52,15 +54,18 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
   const watched = useWatch({ control: form.control });
   // Pickers search the whole register, so the FPO band check reads the picked records' details
   // instead of a capped lookup list. The API enforces the same High-risk override rule.
-  const { data: selectedFarmer } = useApi<FarmerDetail>(
-    ['farmer', watched.farmerId],
-    watched.farmerId ? `/farmers/${watched.farmerId}` : null,
-  );
-  const effectiveFpoId = watched.fpoId || selectedFarmer?.fpo?.id || '';
-  const { data: selectedFpo, isFetching: checkingFpo } = useApi<FpoDetail>(
-    ['fpo', effectiveFpoId],
-    effectiveFpoId ? `/fpos/${effectiveFpoId}` : null,
-  );
+  // The schema's input type is loose (it coerces), so narrow the picked ids to strings.
+  const farmerId = typeof watched.farmerId === 'string' ? watched.farmerId : '';
+  const fpoId = typeof watched.fpoId === 'string' ? watched.fpoId : '';
+  const { data: selectedFarmer } = useQuery({
+    ...farmerQueries.detail(farmerId),
+    enabled: !!farmerId,
+  });
+  const effectiveFpoId = fpoId || selectedFarmer?.fpo?.id || '';
+  const { data: selectedFpo, isFetching: checkingFpo } = useQuery({
+    ...fpoQueries.detail(effectiveFpoId),
+    enabled: !!effectiveFpoId,
+  });
   const isRedBandFpo = selectedFpo?.qualityBand === 'HIGH_RISK';
 
   const preview = calculateProcurementSettlement({
@@ -77,13 +82,7 @@ export function CreateLotSheet({ open, onClose, stores, resourceTypes }: CreateL
     (values: CreateProcurementLotInput) =>
       api.post<ProcurementLotItem>('/procurement/lots', values),
     {
-      invalidate: [
-        ['procurement-lots'],
-        ['resource-types'],
-        ['stock-balances'],
-        ['assistance'],
-        ['overview'],
-      ],
+      invalidate: writes.procurement(),
       success: (res) => `Lot ${res.code} recorded (Batch ${res.batchCode ?? 'assigned'})`,
       onSuccess: () => {
         form.reset(LOT_DEFAULTS);

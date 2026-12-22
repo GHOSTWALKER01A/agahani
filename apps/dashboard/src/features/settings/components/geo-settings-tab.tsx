@@ -2,31 +2,24 @@
 
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
-import {
-  CreateMandiSchema,
-  REGION_LEVELS,
-  humanize,
-  type CollectionPointItem,
-  type MandiItem,
-  type RegionItem,
-} from '@agahani/shared';
+import { CreateMandiSchema, REGION_LEVELS, humanize } from '@agahani/shared';
 import { Button } from '@/shared/components/ui/button';
 import { Input, Select } from '@/shared/components/ui/input';
 import { Panel } from '@/shared/components/ui/misc';
-import { api, qs } from '@/core/api/client';
+import { api } from '@/core/api/client';
 import { zodFormResolver } from '@/core/utils/forms';
 import { STATE_OPTIONS } from '@/core/utils/options';
-import { useApi, useApiMutation } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { referenceQueries } from '@/features/settings/api/reference.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 type CreateMandiValues = z.input<typeof CreateMandiSchema>;
 
 export function GeoSettingsTab({ admin }: { admin: boolean }) {
-  const { data: regions } = useApi<RegionItem[]>(['regions'], `/regions${qs({ level: 'BLOCK' })}`);
-  const { data: mandis } = useApi<MandiItem[]>(['mandis'], '/mandis');
-  const { data: collectionPoints } = useApi<CollectionPointItem[]>(
-    ['collection-points'],
-    '/collection-points',
-  );
+  const { data: regions } = useQuery(referenceQueries.regions('BLOCK'));
+  const { data: mandis } = useQuery(referenceQueries.mandis());
+  const { data: collectionPoints } = useQuery(referenceQueries.collectionPoints());
 
   const form = useForm<CreateMandiValues>({
     resolver: zodFormResolver(CreateMandiSchema),
@@ -45,7 +38,7 @@ export function GeoSettingsTab({ admin }: { admin: boolean }) {
         '/regions/migrate-lgd',
       ),
     {
-      invalidate: [['regions']],
+      invalidate: writes.geography(),
       success: (r) =>
         `LGD linked ${r.matchedFarmers} farmers & ${r.matchedFpos} FPOs (${r.unmatchedFarmers} unmatched)`,
     },
@@ -54,7 +47,7 @@ export function GeoSettingsTab({ admin }: { admin: boolean }) {
   const addMandi = useApiMutation(
     (values: CreateMandiValues) => api.post('/mandis', CreateMandiSchema.parse(values)),
     {
-      invalidate: [['mandis']],
+      invalidate: writes.geography(),
       success: 'Mandi added',
       onSuccess: () =>
         form.reset({

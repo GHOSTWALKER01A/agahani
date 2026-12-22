@@ -11,32 +11,25 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import {
-  formatInrCompact,
-  formatNumber,
-  formatQty,
-  humanize,
-  type DashboardOverview,
-} from '@agahani/shared';
+import { formatInrCompact, formatNumber, formatQty, humanize } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { NetworkMap } from '@/features/network-map/components/network-map';
 import { ButtonLink } from '@/shared/components/ui/button';
 import { StatusBadge } from '@/shared/components/ui/badge';
 import { Panel, StatBand } from '@/shared/components/ui/misc';
 import { describeError } from '@/core/api/client';
-import { canWrite, useApi, useSession } from '@/core/api/queries';
+import { canWrite, useSession } from '@/core/api/queries';
 import { monthLabel, timeAgo } from '@/core/utils/format';
+import { dashboardQueries } from '@/features/overview/api/dashboard.queries';
+import { useQuery } from '@tanstack/react-query';
 
 /** Sourcing network overview: KPI summary band, interactive India network map, request charts and alerts. */
 export function OverviewBoard() {
   const { data: user } = useSession();
-  const { data, isLoading, error } = useApi<DashboardOverview>(
-    ['overview'],
-    '/dashboard/overview',
-    {
-      refetchInterval: 120_000,
-    },
-  );
+  const { data, isLoading, error } = useQuery({
+    ...dashboardQueries.overview(),
+    refetchInterval: 120_000,
+  });
 
   const k = data?.kpis;
   // A failed background refresh keeps showing the last figures; only a failed first load hides them.

@@ -9,6 +9,8 @@ export class ApiError extends Error {
     message: string,
     public readonly errors: FieldError[] = [],
     public readonly retryAfter?: number,
+    /** The API's x-request-id for this call: quote it when reporting a problem. */
+    public readonly requestId?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -40,6 +42,24 @@ function refreshSession(): Promise<boolean> {
       setTimeout(() => (refreshing = null), 0);
     });
   return refreshing;
+}
+
+let expiring = false;
+
+/**
+ * Ends the browser session after a refresh failed: one logout call and one redirect, however many
+ * requests hit a 401 at the same moment (each used to POST /auth/logout and set location.href).
+ */
+async function expireSession(): Promise<never> {
+  if (typeof window !== 'undefined' && window.location.pathname !== '/login' && !expiring) {
+    expiring = true;
+    await fetch('/backend/auth/logout', { method: 'POST', credentials: 'include' }).catch(
+      () => undefined,
+    );
+    const next = encodeURIComponent(window.location.pathname + window.location.search);
+    window.location.href = `/login?session_expired=1&next=${next}`;
+  }
+  throw new ApiError(401, 'Your session has expired. Sign in again.');
 }
 
 const NO_REFRESH = ['/auth/refresh', '/auth/otp/', '/auth/logout'];
@@ -75,14 +95,7 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
 
   if (res.status === 401 && !retried && !NO_REFRESH.some((p) => path.startsWith(p))) {
     if (await refreshSession()) return apiFetch<T>(path, { ...init, retried: true });
-    if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-      await fetch('/backend/auth/logout', { method: 'POST', credentials: 'include' }).catch(
-        () => undefined,
-      );
-      const next = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.href = `/login?session_expired=1&next=${next}`;
-    }
-    throw new ApiError(401, 'Your session has expired. Sign in again.');
+    return expireSession();
   }
 
   if (!res.ok) {
@@ -97,6 +110,7 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
       message ?? `Request failed (${res.status})`,
       body.errors ?? [],
       body.retryAfter,
+      res.headers.get('x-request-id') ?? undefined,
     );
   }
   if (res.status === 204) return undefined as T;
@@ -112,19 +126,18 @@ export async function downloadFile(
   const res = await fetch(`/backend${path}`, { credentials: 'include' });
   if (res.status === 401 && !retried) {
     if (await refreshSession()) return downloadFile(path, fallbackFilename, true);
-    if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-      await fetch('/backend/auth/logout', { method: 'POST', credentials: 'include' }).catch(
-        () => undefined,
-      );
-      const next = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.href = `/login?session_expired=1&next=${next}`;
-    }
-    throw new ApiError(401, 'Your session has expired. Sign in again.');
+    return expireSession();
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
     const message = Array.isArray(body.message) ? body.message[0] : body.message;
-    throw new ApiError(res.status, message ?? `Download failed (${res.status})`);
+    throw new ApiError(
+      res.status,
+      message ?? `Download failed (${res.status})`,
+      [],
+      undefined,
+      res.headers.get('x-request-id') ?? undefined,
+    );
   }
   const cd = res.headers.get('content-disposition') ?? '';
   const nameMatch = cd.match(/filename="?([^";]+)"?/i);

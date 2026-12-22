@@ -10,11 +10,10 @@ import {
   type AssistanceListItem,
   type AssistanceType,
   type CreateAssistanceData,
-  type FarmerDetail,
-  type FpoDetail,
 } from '@agahani/shared';
 import { api } from '@/core/api/client';
-import { useApi, useApiMutation, useResourceTypes } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { useResourceTypes } from '@/features/resources/api/resources.queries';
 import { applyServerErrors, zodFormResolver } from '@/core/utils/forms';
 import { todayInput } from '@/core/utils/format';
 import { OPT } from '@/core/utils/options';
@@ -32,6 +31,10 @@ import {
   TextareaField,
 } from '@/shared/components/forms/fields';
 import { FarmerPickerField, FpoPickerField } from '@/shared/components/forms/pickers';
+import { farmerQueries } from '@/features/farmers/api/farmers.queries';
+import { fpoQueries } from '@/features/fpos/api/fpos.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 export interface AssistancePrefill {
   farmerId?: string;
@@ -90,14 +93,14 @@ function AssistanceFormBody({ open, onClose, prefill = {}, onCreated }: Assistan
     resolver: zodFormResolver<FieldValues>(CreateAssistanceSchema),
     defaultValues: assistanceDefaults(prefill),
   });
-  const { data: farmer } = useApi<FarmerDetail>(
-    ['farmer', prefill.farmerId],
-    prefill.farmerId ? `/farmers/${prefill.farmerId}` : null,
-  );
-  const { data: fpo } = useApi<FpoDetail>(
-    ['fpo', prefill.fpoId],
-    prefill.fpoId ? `/fpos/${prefill.fpoId}` : null,
-  );
+  const { data: farmer } = useQuery({
+    ...farmerQueries.detail(prefill.farmerId ?? ''),
+    enabled: !!prefill.farmerId,
+  });
+  const { data: fpo } = useQuery({
+    ...fpoQueries.detail(prefill.fpoId ?? ''),
+    enabled: !!prefill.fpoId,
+  });
   const farmerInitial = useMemo(
     () => (farmer ? { id: farmer.id, label: fullName(farmer), sub: farmer.code } : null),
     [farmer],
@@ -133,14 +136,7 @@ function AssistanceFormBody({ open, onClose, prefill = {}, onCreated }: Assistan
   const create = useApiMutation(
     (body: CreateAssistanceData) => api.post<AssistanceListItem>('/assistance', body),
     {
-      invalidate: [
-        ['assistance'],
-        ['assistance-summary'],
-        ['overview'],
-        ['request'],
-        ['farmer'],
-        ['fpo'],
-      ],
+      invalidate: writes.assistance(),
       success: (a) => `${a.code} recorded`,
       onSuccess: (a) => {
         onClose();

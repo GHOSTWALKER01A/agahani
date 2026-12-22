@@ -8,7 +8,6 @@ import {
   StoreTransferSchema,
   formatNumber,
   formatQty,
-  type BatchGenealogyResult,
   type ResourceTypeItem,
   type StockBalanceItem,
 } from '@agahani/shared';
@@ -19,10 +18,14 @@ import { Field } from '@/shared/components/ui/field';
 import { Sheet } from '@/shared/components/ui/sheet';
 import { EmptyState, Panel } from '@/shared/components/ui/misc';
 import { DataTable, type Column } from '@/shared/components/ui/table';
-import { api, qs } from '@/core/api/client';
+import { api } from '@/core/api/client';
 import { formatDate } from '@/core/utils/format';
 import { zodFormResolver } from '@/core/utils/forms';
-import { useApi, useApiMutation, useStoresLookup } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { useStoresLookup } from '@/features/stores/api/stores.queries';
+import { resourceQueries } from '@/features/resources/api/resources.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 type StoreTransferValues = z.input<typeof StoreTransferSchema>;
 
@@ -36,10 +39,7 @@ export function StoreBalancesTab({
   const [storeId, setStoreId] = useState('');
   const [transferOpen, setTransferOpen] = useState(false);
   const { data: stores } = useStoresLookup();
-  const { data, isLoading, error } = useApi<StockBalanceItem[]>(
-    ['stock-balances', storeId],
-    `/resources/balances${qs({ storeId })}`,
-  );
+  const { data, isLoading, error } = useQuery(resourceQueries.balances(storeId));
 
   const columns: Column<StockBalanceItem>[] = [
     {
@@ -149,7 +149,7 @@ function StoreTransferSheet({
     // The resolver has already validated (and coerced) these values with StoreTransferSchema.
     (values: StoreTransferValues) => api.post('/resources/transfers', values),
     {
-      invalidate: [['stock-balances'], ['resource-types'], ['movements'], ['overview']],
+      invalidate: writes.resources(),
       success: 'Store transfer recorded',
       onSuccess: () => {
         form.reset(TRANSFER_DEFAULTS);
@@ -223,10 +223,11 @@ export function BatchGenealogyTab({ initialBatch }: { initialBatch?: string }) {
   const [draft, setDraft] = useState(initialBatch ?? '');
   const [queryBatch, setQueryBatch] = useState(initialBatch ?? '');
 
-  const { data, isFetching, error } = useApi<BatchGenealogyResult>(
-    ['batch-trace', queryBatch],
-    queryBatch.trim() ? `/resources/batches/${encodeURIComponent(queryBatch.trim())}/trace` : null,
-  );
+  const batchCode = queryBatch.trim();
+  const { data, isFetching, error } = useQuery({
+    ...resourceQueries.batchTrace(batchCode),
+    enabled: !!batchCode,
+  });
 
   return (
     <div className="space-y-5">

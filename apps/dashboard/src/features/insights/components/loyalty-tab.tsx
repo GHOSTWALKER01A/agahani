@@ -1,16 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { formatNumber, humanize, type SegmentSummaryResponse } from '@agahani/shared';
+import { formatNumber, humanize } from '@agahani/shared';
 import { EmptyState, Panel, StatBand } from '@/shared/components/ui/misc';
 import { describeError } from '@/core/api/client';
-import { useApi } from '@/core/api/queries';
+import { insightQueries } from '@/features/insights/api/insights.queries';
+import { useQuery } from '@tanstack/react-query';
 
 export function LoyaltySegmentsTab() {
-  const { data: segments, error } = useApi<SegmentSummaryResponse>(
-    ['insights-segments'],
-    '/insights/segments',
-  );
+  const { data: segments, error } = useQuery(insightQueries.segments());
 
   if (error && !segments)
     return <EmptyState title="Segments could not be loaded" body={describeError(error)} />;

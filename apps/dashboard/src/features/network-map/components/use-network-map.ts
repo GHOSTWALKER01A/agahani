@@ -7,12 +7,11 @@ import type {
   MapCityNode,
   MapDistrictNode,
   MapFarmerFeature,
-  MapFeaturesResponse,
   MapStateSummary,
   StateCode,
 } from '@agahani/shared';
 import { api, qs } from '@/core/api/client';
-import { canWrite, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { canWrite, useApiMutation, useSession } from '@/core/api/queries';
 import { useDebouncedValue } from '@/core/hooks/use-debounced-value';
 import {
   clampZoom,
@@ -29,6 +28,8 @@ import {
   type DistributionTab,
   type NetworkLayers,
 } from './network-map-constants';
+import { mapQueries } from '@/features/network-map/api/map.queries';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 export function useNetworkMap() {
   const { data: user } = useSession();
@@ -107,11 +108,11 @@ export function useNetworkMap() {
   }, [projection, settledK, settledX, settledY]);
 
   const featureParams = bbox ? { ...bbox, stateCode, district, city, segment, crop, status } : null;
-  const { data: features, isFetching } = useApi<MapFeaturesResponse>(
-    ['map-features', featureParams],
-    featureParams ? `/map/features${qs(featureParams)}` : null,
-    { placeholderData: (p) => p },
-  );
+  const { data: features, isFetching } = useQuery({
+    ...mapQueries.features(featureParams ?? {}),
+    enabled: !!featureParams,
+    placeholderData: keepPreviousData,
+  });
 
   // Select the farmer we flew to as soon as the new region's features include them.
   if (pendingFarmerId && features) {

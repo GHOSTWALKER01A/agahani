@@ -9,9 +9,7 @@ import {
   LEAD_STATUSES,
   humanize,
   sanitizeCsvCell,
-  type LeadAnalytics,
   type LeadItem,
-  type Paginated,
 } from '@agahani/shared';
 import { SpreadsheetConnector } from './spreadsheet-connector';
 import { Button } from '@/shared/components/ui/button';
@@ -20,9 +18,12 @@ import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { Select } from '@/shared/components/ui/input';
 import { EmptyState, Panel } from '@/shared/components/ui/misc';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
-import { api, describeError, qs, saveBlob } from '@/core/api/client';
+import { api, describeError, saveBlob } from '@/core/api/client';
 import { formatDate, localDateInput } from '@/core/utils/format';
-import { useApi, useApiMutation } from '@/core/api/queries';
+import { useApiMutation } from '@/core/api/queries';
+import { leadQueries } from '@/features/leads/api/leads.queries';
+import { writes } from '@/core/api/invalidation';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 export const LEAD_OPS_DEFAULTS = {
   tab: 'leads',
@@ -47,22 +48,24 @@ export function LeadsTab({
 }) {
   const [pendingErase, setPendingErase] = useState<LeadItem | null>(null);
 
-  const { data, isFetching, error } = useApi<Paginated<LeadItem>>(
-    ['leads', f],
-    `/leads${qs({ status: f.status, source: f.source, serviceable: f.serviceable, page: f.page, pageSize: 25 })}`,
-    { placeholderData: (p) => p },
-  );
-  const { data: analytics, error: analyticsError } = useApi<LeadAnalytics>(
-    ['lead-analytics'],
-    '/leads/analytics',
-  );
+  const { data, isFetching, error } = useQuery({
+    ...leadQueries.list({
+      status: f.status,
+      source: f.source,
+      serviceable: f.serviceable,
+      page: f.page,
+      pageSize: 25,
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const { data: analytics, error: analyticsError } = useQuery(leadQueries.analytics());
 
   const updateStatus = useApiMutation(
     ({ id, status }: { id: string; status: string }) => api.patch(`/leads/${id}`, { status }),
-    { invalidate: [['leads'], ['lead-analytics'], ['lead-sync-status']], success: 'Lead updated' },
+    { invalidate: writes.lead(), success: 'Lead updated' },
   );
   const eraseLead = useApiMutation((id: string) => api.delete(`/leads/${id}`), {
-    invalidate: [['leads'], ['lead-analytics'], ['lead-sync-status']],
+    invalidate: writes.lead(),
     success: 'Lead erased (DPDP logged)',
     onSuccess: () => setPendingErase(null),
   });

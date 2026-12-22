@@ -16,6 +16,7 @@ import { api } from '@/core/api/client';
 import { formatDate } from '@/core/utils/format';
 import { zodFormResolver } from '@/core/utils/forms';
 import { useApiMutation } from '@/core/api/queries';
+import { writes } from '@/core/api/invalidation';
 
 const RatesFormSchema = z.object({
   whatsappCostPerMsgInr: z.coerce.number().min(0).max(50),
@@ -54,7 +55,7 @@ export function ScoringSettingsTab({
           autoApprovePriceAlert: Boolean(values.autoApprovePriceAlert),
         }),
       ),
-    { invalidate: [['settings']], success: 'Settings updated' },
+    { invalidate: writes.settings(), success: 'Settings updated' },
   );
 
   return (

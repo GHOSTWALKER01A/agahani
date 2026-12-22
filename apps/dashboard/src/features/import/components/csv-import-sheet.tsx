@@ -9,6 +9,7 @@ import { Textarea } from '@/shared/components/ui/input';
 import { Badge } from '@/shared/components/ui/badge';
 import { api } from '@/core/api/client';
 import { useApiMutation } from '@/core/api/queries';
+import { writes } from '@/core/api/invalidation';
 
 interface CsvImportSheetProps {
   open: boolean;
@@ -67,7 +68,7 @@ function CsvImportBody({ onClose, entity, title }: CsvImportSheetProps) {
         csvText: text,
       }),
     {
-      invalidate: [[entity], ['overview'], ['fpos', 'lookup']],
+      invalidate: entity === 'farmers' ? writes.farmer() : writes.fpo(),
       success: (res) => `Imported ${res.importedCount} record(s) (${res.skippedCount} skipped)`,
       onSuccess: (res) => setCommitted(res),
     },

@@ -4,15 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ExternalLink, LoaderCircle } from 'lucide-react';
-import {
-  STATE_NAME,
-  formatInr,
-  formatNumber,
-  fullName,
-  humanize,
-  maskTail,
-  type FpoDetail,
-} from '@agahani/shared';
+import { STATE_NAME, formatInr, formatNumber, fullName, humanize, maskTail } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button, ButtonLink } from '@/shared/components/ui/button';
 import { Badge, StatusBadge } from '@/shared/components/ui/badge';
@@ -20,8 +12,11 @@ import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { DetailList, EmptyState, Panel, StatBand } from '@/shared/components/ui/misc';
 import { FpoQualityPanel, QualityBandBadge } from './fpo-quality-tab';
 import { api } from '@/core/api/client';
-import { canWrite, isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { canWrite, isAdmin, useApiMutation, useSession } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
+import { fpoQueries } from '@/features/fpos/api/fpos.queries';
+import { writes } from '@/core/api/invalidation';
+import { useQuery } from '@tanstack/react-query';
 
 const yes = (b: boolean) => (b ? 'Yes' : 'No');
 
@@ -29,11 +24,11 @@ export function FpoDetailView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { data: user } = useSession();
-  const { data: f, isLoading, error } = useApi<FpoDetail>(['fpo', id], `/fpos/${id}`);
+  const { data: f, isLoading, error } = useQuery(fpoQueries.detail(id));
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   const archive = useApiMutation(() => api.delete(`/fpos/${id}`), {
-    invalidate: [['fpos'], ['overview']],
+    invalidate: writes.fpo(),
     success: 'FPO archived',
     onSuccess: () => router.push('/fpos'),
   });

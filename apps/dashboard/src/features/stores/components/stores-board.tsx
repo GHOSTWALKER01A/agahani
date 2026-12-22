@@ -1,13 +1,7 @@
 'use client';
 
 import { Suspense, useState } from 'react';
-import {
-  STATE_NAME,
-  formatNumber,
-  humanize,
-  type Paginated,
-  type StoreItem,
-} from '@agahani/shared';
+import { STATE_NAME, formatNumber, humanize, type StoreItem } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button } from '@/shared/components/ui/button';
 import { StatusBadge } from '@/shared/components/ui/badge';
@@ -15,12 +9,13 @@ import { Select } from '@/shared/components/ui/input';
 import { EmptyState, SearchInput } from '@/shared/components/ui/misc';
 import { PageSkeleton } from '@/shared/components/ui/skeletons';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
-import { isAdmin, useApi, useSession } from '@/core/api/queries';
-import { qs } from '@/core/api/client';
+import { isAdmin, useSession } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
 import { useUrlFilters } from '@/core/router/url-state';
 import { StoreForm } from './store-form';
+import { storeQueries } from '@/features/stores/api/stores.queries';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 const DEFAULTS = { search: '', status: '', type: '', stateCode: '', page: '1' };
 
@@ -28,11 +23,10 @@ function StoresContent() {
   const { data: user } = useSession();
   const [f, set] = useUrlFilters(DEFAULTS);
   const [editing, setEditing] = useState<StoreItem | null | undefined>(undefined);
-  const { data, isFetching, error } = useApi<Paginated<StoreItem>>(
-    ['stores', f],
-    `/stores${qs({ ...f, pageSize: 25, sortBy: 'status', sortOrder: 'asc' })}`,
-    { placeholderData: (p) => p },
-  );
+  const { data, isFetching, error } = useQuery({
+    ...storeQueries.list({ ...f, pageSize: 25, sortBy: 'status', sortOrder: 'asc' }),
+    placeholderData: keepPreviousData,
+  });
   const admin = isAdmin(user);
 
   const columns: Column<StoreItem>[] = [
