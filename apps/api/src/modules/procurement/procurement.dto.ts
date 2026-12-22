@@ -2,12 +2,9 @@ import { createZodDto } from 'nestjs-zod';
 import {
   CreateProcurementLotSchema,
   ProcurementQuerySchema,
-  PROCUREMENT_PAYOUT_STATUSES,
+  UpdatePayoutStatusSchema,
 } from '@agahani/shared';
-import { z } from 'zod';
 
 export class CreateProcurementLotDto extends createZodDto(CreateProcurementLotSchema) {}
 export class ProcurementQueryDto extends createZodDto(ProcurementQuerySchema) {}
-export class UpdatePayoutStatusDto extends createZodDto(
-  z.object({ payoutStatus: z.enum(PROCUREMENT_PAYOUT_STATUSES) }),
-) {}
+export class UpdatePayoutStatusDto extends createZodDto(UpdatePayoutStatusSchema) {}

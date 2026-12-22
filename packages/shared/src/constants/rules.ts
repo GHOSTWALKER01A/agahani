@@ -1,5 +1,11 @@
 import type {
-  AssistanceNature, AssistanceType, LandholdingClass, Priority, RequestStatus, StockMovementType, Unit,
+  AssistanceNature,
+  AssistanceType,
+  LandholdingClass,
+  Priority,
+  RequestStatus,
+  StockMovementType,
+  Unit,
 } from '../enums';
 
 export const ACRES_PER_HECTARE = 2.47105;
@@ -23,7 +29,10 @@ export const REQUEST_SLA_HOURS: Record<Priority, number> = {
 };
 
 export const OPEN_REQUEST_STATUSES: readonly RequestStatus[] = [
-  'OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS', 'ON_HOLD',
+  'OPEN',
+  'ACKNOWLEDGED',
+  'IN_PROGRESS',
+  'ON_HOLD',
 ];
 
 /** Allowed status moves. Anything not listed is rejected by the API. */
@@ -38,7 +47,11 @@ export const REQUEST_STATUS_TRANSITIONS: Record<RequestStatus, readonly RequestS
 };
 
 /** Statuses that need a written note when entered. */
-export const STATUSES_REQUIRING_NOTE: readonly RequestStatus[] = ['RESOLVED', 'REJECTED', 'ON_HOLD'];
+export const STATUSES_REQUIRING_NOTE: readonly RequestStatus[] = [
+  'RESOLVED',
+  'REJECTED',
+  'ON_HOLD',
+];
 
 /** Default nature for each assistance type (the form pre-selects it; staff can override). */
 export const ASSISTANCE_TYPE_NATURE: Record<AssistanceType, AssistanceNature> = {
@@ -111,8 +124,11 @@ export interface ProcurementSettlementResult {
  * - Moisture above 12% and foreign matter above 1% reduce payable weight (capped at 40%).
  * - Agahani farmer premium above mandi modal is tracked transparently as PRICE_PREMIUM aid.
  */
-export function calculateProcurementSettlement(input: ProcurementSettlementInput): ProcurementSettlementResult {
-  const grossKg = Number.isFinite(input.grossWeightKg) && input.grossWeightKg > 0 ? input.grossWeightKg : 0;
+export function calculateProcurementSettlement(
+  input: ProcurementSettlementInput,
+): ProcurementSettlementResult {
+  const grossKg =
+    Number.isFinite(input.grossWeightKg) && input.grossWeightKg > 0 ? input.grossWeightKg : 0;
   const moisture = Number.isFinite(input.moisturePct) ? Math.max(0, input.moisturePct) : 12;
   const fm = Number.isFinite(input.foreignMatterPct) ? Math.max(0, input.foreignMatterPct) : 0;
 
@@ -121,16 +137,28 @@ export function calculateProcurementSettlement(input: ProcurementSettlementInput
   const deductionRatio = Math.min(0.4, (excessMoisturePct + excessFmPct) / 100);
   const netWeightKg = Math.round(grossKg * (1 - deductionRatio) * 1000) / 1000;
 
-  const modal = Number.isFinite(input.mandiModalPerQtl) && input.mandiModalPerQtl > 0 ? input.mandiModalPerQtl : 0;
-  const premium = Number.isFinite(input.agahaniPremiumPerQtl) && input.agahaniPremiumPerQtl > 0 ? input.agahaniPremiumPerQtl : 0;
+  const modal =
+    Number.isFinite(input.mandiModalPerQtl) && input.mandiModalPerQtl > 0
+      ? input.mandiModalPerQtl
+      : 0;
+  const premium =
+    Number.isFinite(input.agahaniPremiumPerQtl) && input.agahaniPremiumPerQtl > 0
+      ? input.agahaniPremiumPerQtl
+      : 0;
   const ratePerKg = (modal + premium) / 100;
 
   const grossWithoutDeduction = grossKg * ratePerKg;
   const grossAmountInr = Math.round(netWeightKg * ratePerKg * 100) / 100;
-  const qualityDeductionInr = Math.max(0, Math.round((grossWithoutDeduction - grossAmountInr) * 100) / 100);
-  const creditDeductedInr = Math.min(grossAmountInr, Math.max(0, Number(input.deductCreditInr || 0)));
+  const qualityDeductionInr = Math.max(
+    0,
+    Math.round((grossWithoutDeduction - grossAmountInr) * 100) / 100,
+  );
+  const creditDeductedInr = Math.min(
+    grossAmountInr,
+    Math.max(0, Number(input.deductCreditInr || 0)),
+  );
   const netPayableInr = Math.round((grossAmountInr - creditDeductedInr) * 100) / 100;
-  const farmerBenefitInr = Math.round(((netWeightKg / 100) * premium) * 100) / 100;
+  const farmerBenefitInr = Math.round((netWeightKg / 100) * premium * 100) / 100;
 
   return {
     netWeightKg,

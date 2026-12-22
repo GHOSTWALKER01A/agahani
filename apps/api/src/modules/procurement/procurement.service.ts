@@ -1,17 +1,23 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { calculateProcurementSettlement, type ProcurementLotItem } from '@agahani/shared';
-import { PrismaService } from '../../prisma/prisma.service';
-import { CodeService } from '../../common/utils/code.service';
-import { paginate, skipTake } from '../../common/utils/pagination';
+import { PrismaService } from '../../core/database/prisma.service';
+import { CodeService } from '../../core/utils/code.service';
+import { paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import type { CreateProcurementLotDto, ProcurementQueryDto, UpdatePayoutStatusDto } from './procurement.dto';
+import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
+import { ProcurementRepository } from './procurement.repository';
+import type {
+  CreateProcurementLotDto,
+  ProcurementQueryDto,
+  UpdatePayoutStatusDto,
+} from './procurement.dto';
 
 @Injectable()
 export class ProcurementService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly repo: ProcurementRepository,
     private readonly codes: CodeService,
     private readonly activity: ActivityService,
   ) {}
@@ -109,32 +115,38 @@ export class ProcurementService {
     }
 
     const totalRatePerQtl = dto.mandiModalPerQtl + dto.agahaniPremiumPerQtl;
-    const { netWeightKg, qualityDeductionInr, grossAmountInr, creditDeductedInr, netPayableInr, farmerBenefitInr, ratePerKg } =
-      calculateProcurementSettlement({
-        grossWeightKg: dto.grossWeightKg,
-        moisturePct: dto.moisturePct,
-        foreignMatterPct: dto.foreignMatterPct,
-        mandiModalPerQtl: dto.mandiModalPerQtl,
-        agahaniPremiumPerQtl: dto.agahaniPremiumPerQtl,
-        deductCreditInr: dto.deductCreditInr,
-      });
+    const {
+      netWeightKg,
+      qualityDeductionInr,
+      grossAmountInr,
+      creditDeductedInr,
+      netPayableInr,
+      farmerBenefitInr,
+      ratePerKg,
+    } = calculateProcurementSettlement({
+      grossWeightKg: dto.grossWeightKg,
+      moisturePct: dto.moisturePct,
+      foreignMatterPct: dto.foreignMatterPct,
+      mandiModalPerQtl: dto.mandiModalPerQtl,
+      agahaniPremiumPerQtl: dto.agahaniPremiumPerQtl,
+      deductCreditInr: dto.deductCreditInr,
+    });
 
     return this.prisma.$transaction(async (tx) => {
       const lotCode = await this.codes.procurementLot(tx);
       const batchCode = await this.codes.batch(tx);
+      const lockedRt = await this.repo.lockResourceTypeForUpdate(tx, dto.resourceTypeId);
 
-      const locked = await tx.$queryRaw<{ id: string; currentStock: number; avgCostInr: number | null; unit: string }[]>`
-        SELECT id, "currentStock"::float AS "currentStock", "avgCostInr"::float AS "avgCostInr", unit::text AS unit
-        FROM resource_types WHERE id = ${dto.resourceTypeId} FOR UPDATE`;
-      const lockedRt = locked[0];
-      if (!lockedRt) throw new NotFoundException('Resource type missing');
-
-      const movementQty = lockedRt.unit === 'QUINTAL' ? Math.round((netWeightKg / 100) * 1000) / 1000 : netWeightKg;
-      const unitCostInr = lockedRt.unit === 'QUINTAL' ? totalRatePerQtl : Math.round(ratePerKg * 100) / 100;
+      const movementQty =
+        lockedRt.unit === 'QUINTAL' ? Math.round((netWeightKg / 100) * 1000) / 1000 : netWeightKg;
+      const unitCostInr =
+        lockedRt.unit === 'QUINTAL' ? totalRatePerQtl : Math.round(ratePerKg * 100) / 100;
       const newBalance = Math.round((lockedRt.currentStock + movementQty) * 1000) / 1000;
       const newAvgCost =
         newBalance > 0
-          ? ((lockedRt.currentStock * (lockedRt.avgCostInr ?? unitCostInr)) + movementQty * unitCostInr) / newBalance
+          ? (lockedRt.currentStock * (lockedRt.avgCostInr ?? unitCostInr) +
+              movementQty * unitCostInr) /
+            newBalance
           : unitCostInr;
 
       const batch = await tx.batch.create({
@@ -176,7 +188,9 @@ export class ProcurementService {
       });
 
       await tx.stockBalance.upsert({
-        where: { resourceTypeId_storeId: { resourceTypeId: dto.resourceTypeId, storeId: dto.storeId } },
+        where: {
+          resourceTypeId_storeId: { resourceTypeId: dto.resourceTypeId, storeId: dto.storeId },
+        },
         create: { resourceTypeId: dto.resourceTypeId, storeId: dto.storeId, quantity: movementQty },
         update: { quantity: { increment: movementQty } },
       });
@@ -246,7 +260,12 @@ export class ProcurementService {
           entityId: lot.id,
           action: 'CREATED',
           summary: `Procured ${netWeightKg} kg (${lotCode} · batch ${batchCode}), net payable ₹${netPayableInr.toLocaleString('en-IN')}`,
-          meta: { lotCode, batchCode, mandiModalPerQtl: dto.mandiModalPerQtl, agahaniPremiumPerQtl: dto.agahaniPremiumPerQtl },
+          meta: {
+            lotCode,
+            batchCode,
+            mandiModalPerQtl: dto.mandiModalPerQtl,
+            agahaniPremiumPerQtl: dto.agahaniPremiumPerQtl,
+          },
         },
         tx,
       );
@@ -256,10 +275,15 @@ export class ProcurementService {
   }
 
   async updatePayoutStatus(id: string, dto: UpdatePayoutStatusDto, actor: AuthUser) {
-    const existing = await this.prisma.procurementLot.findUnique({ where: { id }, select: { id: true, code: true, payoutStatus: true } });
+    const existing = await this.prisma.procurementLot.findUnique({
+      where: { id },
+      select: { id: true, code: true, payoutStatus: true },
+    });
     if (!existing) throw new NotFoundException('Procurement lot not found');
     if (existing.payoutStatus === 'PAID') {
-      throw new BadRequestException('Paid procurement lots are locked and cannot change payout status');
+      throw new BadRequestException(
+        'Paid procurement lots are locked and cannot change payout status',
+      );
     }
     if (existing.payoutStatus === 'APPROVED' && dto.payoutStatus === 'PENDING') {
       throw new BadRequestException('Approved payouts cannot revert to PENDING');

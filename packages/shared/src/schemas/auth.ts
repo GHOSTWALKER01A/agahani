@@ -9,8 +9,10 @@ export function normalizeIdentifier(channel: 'EMAIL' | 'SMS', raw: string): stri
 }
 
 const identifierIssue = (channel: 'EMAIL' | 'SMS', identifier: string): string | null => {
-  if (channel === 'SMS' && !MOBILE_REGEX.test(identifier)) return 'Enter a 10-digit Indian mobile number';
-  if (channel === 'EMAIL' && !z.email().safeParse(identifier).success) return 'Enter a valid email address';
+  if (channel === 'SMS' && !MOBILE_REGEX.test(identifier))
+    return 'Enter a 10-digit Indian mobile number';
+  if (channel === 'EMAIL' && !z.email().safeParse(identifier).success)
+    return 'Enter a valid email address';
   return null;
 };
 
@@ -30,7 +32,10 @@ export const VerifyOtpSchema = z
   .object({
     channel: z.enum(OTP_CHANNELS),
     identifier: z.string().trim().min(3).max(254),
-    code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'Enter the 6-digit code'),
   })
   .transform((d) => ({ ...d, identifier: normalizeIdentifier(d.channel, d.identifier) }));
 export type VerifyOtpInput = z.input<typeof VerifyOtpSchema>;
@@ -42,8 +47,12 @@ const UserBaseSchema = z.object({
   role: z.enum(ROLES),
 });
 
-export const CreateUserSchema = UserBaseSchema.extend({ role: z.enum(ROLES).default('FIELD_OFFICER') });
+export const CreateUserSchema = UserBaseSchema.extend({
+  role: z.enum(ROLES).default('FIELD_OFFICER'),
+});
 export type CreateUserInput = z.input<typeof CreateUserSchema>;
 
-export const UpdateUserSchema = UserBaseSchema.partial().extend({ isActive: z.boolean().optional() });
+export const UpdateUserSchema = UserBaseSchema.partial().extend({
+  isActive: z.boolean().optional(),
+});
 export type UpdateUserInput = z.input<typeof UpdateUserSchema>;

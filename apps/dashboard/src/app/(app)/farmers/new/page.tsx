@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { PageHeader } from '@/components/layout/page-header';
-import { FarmerForm } from '@/components/farmers/farmer-form';
+import { PageHeader } from '@/shared/components/layout/page-header';
+import { FarmerForm } from '@/features/farmers/components/farmer-form';
 
 export const metadata: Metadata = { title: 'Add farmer' };
 

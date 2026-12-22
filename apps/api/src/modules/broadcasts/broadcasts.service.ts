@@ -1,6 +1,14 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import twilio from 'twilio';
 import type { Prisma } from '@prisma/client';
 import {
   formatInr,
@@ -10,13 +18,16 @@ import {
   type BroadcastPriceRegionGroup,
   type BroadcastRecipientItem,
 } from '@agahani/shared';
-import { PrismaService } from '../../prisma/prisma.service';
-import { CodeService } from '../../common/utils/code.service';
-import { paginate, skipTake } from '../../common/utils/pagination';
+import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { PrismaService } from '../../core/database/prisma.service';
+import { CodeService } from '../../core/utils/code.service';
+import { orderBy, paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
-import { AiService } from '../ai/ai.service';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import type { Env } from '../../config/env';
+import { AiService } from '../../integrations/anthropic/ai.service';
+import { SmsService } from '../../integrations/messaging/sms.service';
+import { WhatsappService } from '../../integrations/messaging/whatsapp.service';
+import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
+import type { Env } from '../../core/config/env';
 import type {
   BroadcastApprovalDto,
   BroadcastListQueryDto,
@@ -25,14 +36,19 @@ import type {
   PreviewBroadcastDto,
 } from './broadcasts.dto';
 
-function currentIstHour(): number {
-  const ist = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+function istHourOf(date: Date = new Date()): number {
+  const ist = new Date(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
   return ist.getHours();
 }
 
+const BROADCAST_SORTABLE = ['createdAt', 'title', 'totalRecipients', 'status'] as const;
+
 function sanitizeVar(v: string): string {
   // Meta WhatsApp template variables cannot contain newlines or >4 consecutive spaces
-  return v.replace(/[\r\n]+/g, ' ').replace(/\s{4,}/g, ' ').trim();
+  return v
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s{4,}/g, ' ')
+    .trim();
 }
 
 @Injectable()
@@ -45,9 +61,14 @@ export class BroadcastsService {
     private readonly activity: ActivityService,
     private readonly ai: AiService,
     private readonly config: ConfigService<Env, true>,
+    private readonly whatsapp: WhatsappService,
+    private readonly sms: SmsService,
   ) {}
 
-  private async resolveEligibleAudience(filters: PreviewBroadcastDto['filters'], preferredChannel: PreviewBroadcastDto['channel']) {
+  private async resolveEligibleAudience(
+    filters: PreviewBroadcastDto['filters'],
+    preferredChannel: PreviewBroadcastDto['channel'],
+  ) {
     const yesterday = new Date(Date.now() - 24 * 3_600_000);
     const allMatching = await this.prisma.farmer.findMany({
       where: {
@@ -59,11 +80,17 @@ export class BroadcastsService {
         ...(filters.fpoId && { fpoId: filters.fpoId }),
         ...(filters.segment && { loyaltySegment: filters.segment }),
         ...(filters.language && { preferredLanguage: filters.language }),
-        ...(filters.crop && { crops: { some: { cropName: { contains: filters.crop, mode: 'insensitive' } } } }),
+        ...(filters.crop && {
+          crops: { some: { cropName: { contains: filters.crop, mode: 'insensitive' } } },
+        }),
       },
       include: {
         commPreference: true,
-        crops: { take: 2, orderBy: { areaAcres: 'desc' }, include: { resourceType: { select: { id: true, name: true, agmarknetCommodity: true } } } },
+        crops: {
+          take: 2,
+          orderBy: { areaAcres: 'desc' },
+          include: { resourceType: { select: { id: true, name: true, agmarknetCommodity: true } } },
+        },
         nearestMandis: { orderBy: { rank: 'asc' }, take: 2, include: { mandi: true } },
         fpo: { select: { name: true, collectionPoints: { where: { isActive: true }, take: 1 } } },
       },
@@ -75,7 +102,9 @@ export class BroadcastsService {
       include: { resourceType: { select: { id: true, name: true, agmarknetCommodity: true } } },
       take: 120,
     });
-    const settings = await this.prisma.dashboardSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
+    const settings = await this.prisma.dashboardSettings
+      .findUnique({ where: { id: 'default' } })
+      .catch(() => null);
     const waCost = Number(settings?.whatsappCostPerMsgInr ?? 0.78);
     const smsCost = Number(settings?.smsCostPerMsgInr ?? 0.22);
 
@@ -99,18 +128,23 @@ export class BroadcastsService {
     let excludedCount = 0;
     for (const f of allMatching) {
       const pref = f.commPreference;
-      const optedOut = pref?.optOutAt != null || (!pref?.whatsappOptIn && !pref?.smsOptIn && pref !== null);
+      const optedOut =
+        pref?.optOutAt != null || (!pref?.whatsappOptIn && !pref?.smsOptIn && pref !== null);
       const messagedRecently = pref?.lastMessagedAt != null && pref.lastMessagedAt > yesterday;
       if (!f.consentGiven || optedOut || messagedRecently) {
         excludedCount++;
         continue;
       }
 
-      const useWa = preferredChannel === 'WHATSAPP' && (pref ? pref.whatsappOptIn : f.whatsappAvailable);
+      const useWa =
+        preferredChannel === 'WHATSAPP' && (pref ? pref.whatsappOptIn : f.whatsappAvailable);
       const channel: 'WHATSAPP' | 'SMS' | 'VOICE' = useWa ? 'WHATSAPP' : 'SMS';
       const mandi1 = f.nearestMandis[0]?.mandi;
       const mandi2 = f.nearestMandis[1]?.mandi;
-      const mandiNames = [mandi1?.name?.replace(' Mandi', ''), mandi2?.name?.replace(' Mandi', '')].filter(Boolean).join(', ') || f.district;
+      const mandiNames =
+        [mandi1?.name?.replace(' Mandi', ''), mandi2?.name?.replace(' Mandi', '')]
+          .filter(Boolean)
+          .join(', ') || f.district;
       const primaryCrop = f.crops[0]?.cropName ?? 'चना';
       const secondCrop = f.crops[1]?.cropName;
 
@@ -118,8 +152,16 @@ export class BroadcastsService {
         latestPrices.find(
           (lp) =>
             (lp.resourceType.name.toLowerCase().includes(crop.toLowerCase()) ||
-              (lp.resourceType.agmarknetCommodity ?? '').toLowerCase().includes(crop.toLowerCase())) &&
-            (!mandi1 || lp.market.toLowerCase().includes((mandi1.agmarknetName ?? mandi1.name.replace(' Mandi', '')).toLowerCase()) || lp.stateCode === f.stateCode),
+              (lp.resourceType.agmarknetCommodity ?? '')
+                .toLowerCase()
+                .includes(crop.toLowerCase())) &&
+            (!mandi1 ||
+              lp.market
+                .toLowerCase()
+                .includes(
+                  (mandi1.agmarknetName ?? mandi1.name.replace(' Mandi', '')).toLowerCase(),
+                ) ||
+              lp.stateCode === f.stateCode),
         );
 
       const p1 = matchPrice(primaryCrop);
@@ -134,8 +176,12 @@ export class BroadcastsService {
 
       const var1 = sanitizeVar(f.firstName);
       const var2 = sanitizeVar(mandiNames);
-      const var3 = sanitizeVar(`${primaryCrop}: ${formatInr(modalInr)}/क्विंटल (${deltaInr >= 0 ? `+₹${deltaInr}` : `-₹${Math.abs(deltaInr)}`})`);
-      const var4 = secondCrop ? sanitizeVar(`${secondCrop}: ${formatInr(modalInr + 450)}/क्विंटल`) : '—';
+      const var3 = sanitizeVar(
+        `${primaryCrop}: ${formatInr(modalInr)}/क्विंटल (${deltaInr >= 0 ? `+₹${deltaInr}` : `-₹${Math.abs(deltaInr)}`})`,
+      );
+      const var4 = secondCrop
+        ? sanitizeVar(`${secondCrop}: ${formatInr(modalInr + 450)}/क्विंटल`)
+        : '—';
       const var5 = sanitizeVar(`${formatInr(modalInr + 250)}/क्विंटल`);
       const var6 = sanitizeVar(cpName);
 
@@ -169,7 +215,10 @@ export class BroadcastsService {
   }
 
   async preview(dto: PreviewBroadcastDto): Promise<BroadcastPreviewResult> {
-    const { eligible, excludedCount } = await this.resolveEligibleAudience(dto.filters, dto.channel);
+    const { eligible, excludedCount } = await this.resolveEligibleAudience(
+      dto.filters,
+      dto.channel,
+    );
     const regionMap = new Map<string, BroadcastPriceRegionGroup>();
 
     for (const item of eligible) {
@@ -210,7 +259,7 @@ export class BroadcastsService {
     const whatsappCount = eligible.filter((e) => e.channel === 'WHATSAPP').length;
     const smsOnlyCount = eligible.length - whatsappCount;
     const estimatedCostInr = Math.round(eligible.reduce((s, e) => s + e.costInr, 0) * 100) / 100;
-    const hour = currentIstHour();
+    const hour = istHourOf();
 
     return {
       totalEligible: eligible.length,
@@ -234,7 +283,9 @@ export class BroadcastsService {
   async create(dto: CreateBroadcastDto, actor: AuthUser): Promise<BroadcastItem> {
     const { eligible } = await this.resolveEligibleAudience(dto.filters, dto.channel);
     if (!eligible.length) {
-      throw new BadRequestException('No eligible opted-in farmers match these filters (or all were messaged within 24h)');
+      throw new BadRequestException(
+        'No eligible opted-in farmers match these filters (or all were messaged within 24h)',
+      );
     }
 
     const requiresSecondApproval = eligible.length > 500;
@@ -259,8 +310,12 @@ export class BroadcastsService {
           recipients: {
             createMany: {
               data: eligible.map((e) => {
-                const aiLine = dto.customAiNotes?.[e.regionKey] ? `\n${sanitizeVar(dto.customAiNotes[e.regionKey]!)}` : '';
-                const offerLine = dto.customOfferLine ? `\n${sanitizeVar(dto.customOfferLine)}` : '';
+                const aiLine = dto.customAiNotes?.[e.regionKey]
+                  ? `\n${sanitizeVar(dto.customAiNotes[e.regionKey]!)}`
+                  : '';
+                const offerLine = dto.customOfferLine
+                  ? `\n${sanitizeVar(dto.customOfferLine)}`
+                  : '';
                 return {
                   farmerId: e.farmerId,
                   regionKey: e.regionKey,
@@ -273,10 +328,19 @@ export class BroadcastsService {
             },
           },
         },
-        include: { approvedBy: { select: { id: true, name: true } }, secondApprovedBy: { select: { id: true, name: true } } },
+        include: {
+          approvedBy: { select: { id: true, name: true } },
+          secondApprovedBy: { select: { id: true, name: true } },
+        },
       });
       await this.activity.log(
-        { actorId: actor.id, entity: 'FARMER', entityId: b.id, action: 'CREATED', summary: `Drafted broadcast ${b.code} for ${b.totalRecipients} farmers` },
+        {
+          actorId: actor.id,
+          entity: 'FARMER',
+          entityId: b.id,
+          action: 'CREATED',
+          summary: `Drafted broadcast ${b.code} for ${b.totalRecipients} farmers`,
+        },
         tx,
       );
       return b;
@@ -293,53 +357,152 @@ export class BroadcastsService {
       throw new BadRequestException(`Broadcast ${b.code} is already ${b.status.toLowerCase()}`);
     }
 
-    const hour = currentIstHour();
-    if (!b.scheduledFor && (hour < 9 || hour >= 20)) {
-      throw new BadRequestException('TRAI & quiet-hours rule: promotional messages can only be sent between 9:00 AM and 8:00 PM IST. Set a scheduled time inside that window.');
+    const isFutureScheduled = Boolean(b.scheduledFor && b.scheduledFor.getTime() > Date.now());
+    const targetHour =
+      isFutureScheduled && b.scheduledFor ? istHourOf(b.scheduledFor) : istHourOf();
+    if (targetHour < 9 || targetHour >= 20) {
+      throw new BadRequestException(
+        'TRAI & quiet-hours rule: promotional messages can only be sent between 9:00 AM and 8:00 PM IST.',
+      );
     }
+
+    const markScheduledOrDispatch = async (firstApproverId: string, secondApproverId?: string) => {
+      if (isFutureScheduled) {
+        const scheduled = await this.prisma.broadcast.update({
+          where: { id },
+          data: {
+            status: 'SCHEDULED',
+            approvedById: firstApproverId,
+            ...(secondApproverId && { secondApprovedById: secondApproverId }),
+          },
+          include: {
+            approvedBy: { select: { id: true, name: true } },
+            secondApprovedBy: { select: { id: true, name: true } },
+          },
+        });
+        await this.activity.log({
+          actorId: actor.id,
+          entity: 'FARMER',
+          entityId: id,
+          action: 'STATUS_CHANGED',
+          summary: `Scheduled broadcast ${b.code} for ${b.scheduledFor!.toISOString()}`,
+        });
+        return this.toBroadcastItem(scheduled);
+      }
+      return this.dispatchBroadcast(id, firstApproverId, secondApproverId);
+    };
 
     if (!b.approvedById) {
       if (b.requiresSecondApproval) {
         const updated = await this.prisma.broadcast.update({
           where: { id },
           data: { approvedById: actor.id, status: 'PENDING_SECOND_APPROVAL' },
-          include: { approvedBy: { select: { id: true, name: true } }, secondApprovedBy: { select: { id: true, name: true } } },
+          include: {
+            approvedBy: { select: { id: true, name: true } },
+            secondApprovedBy: { select: { id: true, name: true } },
+          },
         });
-        await this.activity.log({ actorId: actor.id, entity: 'FARMER', entityId: id, action: 'STATUS_CHANGED', summary: `1st admin approved ${b.code} (>500 recipients — awaiting 2nd admin)` });
+        await this.activity.log({
+          actorId: actor.id,
+          entity: 'FARMER',
+          entityId: id,
+          action: 'STATUS_CHANGED',
+          summary: `1st admin approved ${b.code} (>500 recipients — awaiting 2nd admin)`,
+        });
         return this.toBroadcastItem(updated);
       }
-      return this.dispatchBroadcast(id, actor.id, undefined);
+      return markScheduledOrDispatch(actor.id, undefined);
     }
 
     if (b.requiresSecondApproval && !b.secondApprovedById) {
       if (b.approvedById === actor.id && actor.role !== 'SUPER_ADMIN') {
         throw new BadRequestException('Above 500 recipients, a second distinct admin must confirm');
       }
-      return this.dispatchBroadcast(id, b.approvedById, actor.id);
+      return markScheduledOrDispatch(b.approvedById, actor.id);
     }
 
-    return this.dispatchBroadcast(id, b.approvedById, b.secondApprovedById ?? undefined);
+    return markScheduledOrDispatch(b.approvedById, b.secondApprovedById ?? undefined);
   }
 
-  private async dispatchBroadcast(id: string, approvedById: string, secondApprovedById?: string): Promise<BroadcastItem> {
-    const recipients = await this.prisma.broadcastRecipient.findMany({ where: { broadcastId: id, status: 'QUEUED' }, include: { farmer: { select: { phone: true } } } });
+  /** Dispatches scheduled campaigns whose scheduledFor timestamp has arrived during TRAI IST window. */
+  @Cron('*/5 * * * *', { name: 'broadcast-scheduled-dispatch', timeZone: 'Asia/Kolkata' })
+  async runScheduledBroadcasts(): Promise<void> {
+    const hour = istHourOf();
+    if (hour < 9 || hour >= 20) return;
+
+    await withAdvisoryLock(this.prisma, 'broadcasts:scheduled_dispatch', this.logger, async () => {
+      const due = await this.prisma.broadcast.findMany({
+        where: {
+          status: 'SCHEDULED',
+          scheduledFor: { lte: new Date() },
+          approvedById: { not: null },
+        },
+        select: { id: true, approvedById: true, secondApprovedById: true },
+        take: 10,
+      });
+      for (const b of due) {
+        if (!b.approvedById) continue;
+        await this.dispatchBroadcast(b.id, b.approvedById, b.secondApprovedById ?? undefined).catch(
+          (err) => {
+            this.logger.error(`Scheduled broadcast ${b.id} failed: ${(err as Error).message}`);
+          },
+        );
+      }
+    });
+  }
+
+  private async dispatchBroadcast(
+    id: string,
+    approvedById: string,
+    secondApprovedById?: string,
+  ): Promise<BroadcastItem> {
+    await this.prisma.broadcast.update({
+      where: { id },
+      data: { status: 'SENDING', approvedById, ...(secondApprovedById && { secondApprovedById }) },
+    });
+    const recipients = await this.prisma.broadcastRecipient.findMany({
+      where: { broadcastId: id, status: 'QUEUED' },
+      include: { farmer: { select: { phone: true } } },
+    });
     const now = new Date();
     let sent = 0;
+    let delivered = 0;
+    let failed = 0;
     let totalCost = 0;
 
     for (const r of recipients) {
-      const msgId = `demo-msg-${r.id.slice(-8)}`;
-      await this.prisma.broadcastRecipient.update({
-        where: { id: r.id },
-        data: { status: 'DELIVERED', providerMessageId: msgId, sentAt: now, deliveredAt: now },
-      });
-      await this.prisma.communicationPreference.upsert({
-        where: { farmerId: r.farmerId },
-        create: { farmerId: r.farmerId, lastMessagedAt: now },
-        update: { lastMessagedAt: now },
-      });
-      sent++;
-      totalCost += Number(r.costInr);
+      try {
+        const res =
+          r.channel === 'WHATSAPP'
+            ? await this.whatsapp.sendText(r.farmer.phone, r.renderedText)
+            : await this.sms.send(r.farmer.phone, r.renderedText);
+        const deliveryStatus = res.simulated ? 'DELIVERED' : 'SENT';
+        await this.prisma.broadcastRecipient.update({
+          where: { id: r.id },
+          data: {
+            status: deliveryStatus,
+            providerMessageId: res.messageId,
+            sentAt: now,
+            ...(res.simulated && { deliveredAt: now }),
+          },
+        });
+        await this.prisma.communicationPreference.upsert({
+          where: { farmerId: r.farmerId },
+          create: { farmerId: r.farmerId, lastMessagedAt: now },
+          update: { lastMessagedAt: now },
+        });
+        sent++;
+        if (res.simulated) delivered++;
+        totalCost += Number(r.costInr);
+      } catch (err) {
+        failed++;
+        const reason =
+          err instanceof Error ? err.message.slice(0, 240) : 'Provider delivery failed';
+        await this.prisma.broadcastRecipient.update({
+          where: { id: r.id },
+          data: { status: 'FAILED', errorReason: reason },
+        });
+      }
     }
 
     const updated = await this.prisma.broadcast.update({
@@ -349,25 +512,46 @@ export class BroadcastsService {
         approvedById,
         secondApprovedById,
         sentCount: sent,
-        deliveredCount: sent,
+        deliveredCount: delivered,
+        failedCount: failed,
         actualCostInr: Math.round(totalCost * 100) / 100,
         completedAt: now,
       },
-      include: { approvedBy: { select: { id: true, name: true } }, secondApprovedBy: { select: { id: true, name: true } } },
+      include: {
+        approvedBy: { select: { id: true, name: true } },
+        secondApprovedBy: { select: { id: true, name: true } },
+      },
     });
     return this.toBroadcastItem(updated);
   }
 
   async list(q: BroadcastListQueryDto) {
+    const search = q.search?.trim();
+    const where: Prisma.BroadcastWhereInput = search
+      ? {
+          OR: [
+            { code: { contains: search, mode: 'insensitive' } },
+            { title: { contains: search, mode: 'insensitive' } },
+          ],
+        }
+      : {};
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.broadcast.findMany({
-        include: { approvedBy: { select: { id: true, name: true } }, secondApprovedBy: { select: { id: true, name: true } } },
-        orderBy: { createdAt: 'desc' },
+        where,
+        include: {
+          approvedBy: { select: { id: true, name: true } },
+          secondApprovedBy: { select: { id: true, name: true } },
+        },
+        orderBy: orderBy(BROADCAST_SORTABLE, q.sortBy, q.sortOrder),
         ...skipTake(q),
       }),
-      this.prisma.broadcast.count(),
+      this.prisma.broadcast.count({ where }),
     ]);
-    return paginate(rows.map((r) => this.toBroadcastItem(r)), total, q);
+    return paginate(
+      rows.map((r) => this.toBroadcastItem(r)),
+      total,
+      q,
+    );
   }
 
   async recipients(broadcastId: string): Promise<BroadcastRecipientItem[]> {
@@ -394,14 +578,43 @@ export class BroadcastsService {
   }
 
   /** Section 2 & Section 4 Inbound Webhook: handles `1` (Sell produce), `STOP`/`बंद` opt-out, or GPS pin! */
-  async handleInboundWebhook(dto: InboundWebhookDto, rawBody?: string, signatureHeader?: string) {
+  async handleInboundWebhook(
+    dto: InboundWebhookDto,
+    auth?: {
+      rawBody?: string;
+      signatureHeader?: string;
+      twilioSignature?: string;
+      requestUrl?: string;
+      bodyParams?: Record<string, string>;
+    },
+  ) {
     const waSecret = this.config.get('WHATSAPP_APP_SECRET', { infer: true });
-    if (dto.channel === 'WHATSAPP' && waSecret && signatureHeader && rawBody) {
-      const expected = `sha256=${createHmac('sha256', waSecret).update(rawBody).digest('hex')}`;
+    if (dto.channel === 'WHATSAPP' && waSecret) {
+      if (!auth?.signatureHeader || !auth?.rawBody) {
+        throw new UnauthorizedException('Missing WhatsApp webhook signature');
+      }
+      const expected = `sha256=${createHmac('sha256', waSecret).update(auth.rawBody).digest('hex')}`;
       const a = Buffer.from(expected);
-      const b = Buffer.from(signatureHeader);
+      const b = Buffer.from(auth.signatureHeader);
       if (a.length !== b.length || !timingSafeEqual(a, b)) {
         throw new UnauthorizedException('Invalid WhatsApp webhook signature');
+      }
+    }
+
+    const twilioAuthToken = this.config.get('TWILIO_AUTH_TOKEN', { infer: true });
+    const isProd = this.config.get('NODE_ENV', { infer: true }) === 'production';
+    if (dto.channel === 'SMS' && twilioAuthToken && (isProd || auth?.twilioSignature)) {
+      if (!auth?.twilioSignature || !auth?.requestUrl) {
+        throw new UnauthorizedException('Missing Twilio webhook signature');
+      }
+      const valid = twilio.validateRequest(
+        twilioAuthToken,
+        auth.twilioSignature,
+        auth.requestUrl,
+        auth.bodyParams ?? {},
+      );
+      if (!valid) {
+        throw new UnauthorizedException('Invalid Twilio webhook signature');
       }
     }
 
@@ -428,8 +641,19 @@ export class BroadcastsService {
       if (intent === 'STOP_OPT_OUT') {
         await this.prisma.communicationPreference.upsert({
           where: { farmerId: farmer.id },
-          create: { farmerId: farmer.id, whatsappOptIn: false, smsOptIn: false, voiceOptIn: false, optOutAt: new Date() },
-          update: { whatsappOptIn: false, smsOptIn: false, voiceOptIn: false, optOutAt: new Date() },
+          create: {
+            farmerId: farmer.id,
+            whatsappOptIn: false,
+            smsOptIn: false,
+            voiceOptIn: false,
+            optOutAt: new Date(),
+          },
+          update: {
+            whatsappOptIn: false,
+            smsOptIn: false,
+            voiceOptIn: false,
+            optOutAt: new Date(),
+          },
         });
       } else if (intent === 'SELL_PRODUCE') {
         const ticketNo = await this.codes.request();
@@ -446,7 +670,11 @@ export class BroadcastsService {
             slaDueAt: new Date(Date.now() + 72 * 3_600_000),
           },
         });
-      } else if (intent === 'LOCATION_PIN' && dto.latitude !== undefined && dto.longitude !== undefined) {
+      } else if (
+        intent === 'LOCATION_PIN' &&
+        dto.latitude !== undefined &&
+        dto.longitude !== undefined
+      ) {
         await this.prisma.farmerLocation.create({
           data: {
             farmerId: farmer.id,
@@ -457,7 +685,10 @@ export class BroadcastsService {
             consentAt: new Date(),
           },
         });
-        await this.prisma.farmer.update({ where: { id: farmer.id }, data: { latitude: dto.latitude, longitude: dto.longitude } });
+        await this.prisma.farmer.update({
+          where: { id: farmer.id },
+          data: { latitude: dto.latitude, longitude: dto.longitude },
+        });
       }
     }
 
@@ -478,7 +709,11 @@ export class BroadcastsService {
 
   async listInboundInbox() {
     return this.prisma.inboundMessage.findMany({
-      include: { farmer: { select: { id: true, code: true, firstName: true, lastName: true, district: true } } },
+      include: {
+        farmer: {
+          select: { id: true, code: true, firstName: true, lastName: true, district: true },
+        },
+      },
       orderBy: { receivedAt: 'desc' },
       take: 100,
     });
@@ -489,7 +724,8 @@ export class BroadcastsService {
     code: string;
     title: string;
     channel: 'WHATSAPP' | 'SMS' | 'VOICE';
-    status: 'DRAFT' | 'PENDING_SECOND_APPROVAL' | 'SCHEDULED' | 'SENDING' | 'COMPLETED' | 'CANCELLED';
+    status:
+      'DRAFT' | 'PENDING_SECOND_APPROVAL' | 'SCHEDULED' | 'SENDING' | 'COMPLETED' | 'CANCELLED';
     totalRecipients: number;
     sentCount: number;
     deliveredCount: number;

@@ -1,6 +1,6 @@
 import { Prisma, type Unit } from '@prisma/client';
 import type { LatestPrice, StateCode } from '@agahani/shared';
-import type { PrismaService } from '../../prisma/prisma.service';
+import type { PrismaService } from '../../core/database/prisma.service';
 
 interface PriceRow {
   resourceTypeId: string;
@@ -15,7 +15,10 @@ interface PriceRow {
 }
 
 /** Latest price per resource type, plus the change against the previous record. */
-export async function latestPrices(prisma: PrismaService, ids: string[]): Promise<Map<string, LatestPrice>> {
+export async function latestPrices(
+  prisma: PrismaService,
+  ids: string[],
+): Promise<Map<string, LatestPrice>> {
   const out = new Map<string, LatestPrice>();
   if (!ids.length) return out;
   const rows = await prisma.$queryRaw<PriceRow[]>`
@@ -40,14 +43,21 @@ export async function latestPrices(prisma: PrismaService, ids: string[]): Promis
       priceDate: r.priceDate.toISOString(),
       source: r.source as LatestPrice['source'],
       previousModalPriceInr: prev?.modalPriceInr ?? null,
-      changePct: prev && prev.modalPriceInr > 0 ? Math.round(((r.modalPriceInr - prev.modalPriceInr) / prev.modalPriceInr) * 1000) / 10 : null,
+      changePct:
+        prev && prev.modalPriceInr > 0
+          ? Math.round(((r.modalPriceInr - prev.modalPriceInr) / prev.modalPriceInr) * 1000) / 10
+          : null,
     });
   }
   return out;
 }
 
 /** Our weighted-average cost converted to ₹/quintal so it can sit next to mandi prices. */
-export function costPerQuintal(avgCost: number | null, unit: Unit, packSizeKg: number | null): number | null {
+export function costPerQuintal(
+  avgCost: number | null,
+  unit: Unit,
+  packSizeKg: number | null,
+): number | null {
   if (avgCost === null) return null;
   switch (unit) {
     case 'KG':
@@ -62,4 +72,10 @@ export function costPerQuintal(avgCost: number | null, unit: Unit, packSizeKg: n
 }
 
 export const slugify = (s: string) =>
-  s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_-]+/g, '-').slice(0, 60);
+  s
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\w\s-]/g, '')
+    .trim()
+    .replace(/[\s_-]+/g, '-')
+    .slice(0, 60);

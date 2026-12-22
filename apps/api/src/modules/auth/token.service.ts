@@ -3,12 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { CookieOptions, Response } from 'express';
 import type { User } from '@prisma/client';
-import type { Env } from '../../config/env';
-import { PrismaService } from '../../prisma/prisma.service';
-import { CryptoService } from '../../common/utils/crypto.service';
+import { ACCESS_COOKIE, REFRESH_COOKIE } from '../../core/security/auth-cookies';
+import type { Env } from '../../core/config/env';
+import { PrismaService } from '../../core/database/prisma.service';
+import { CryptoService } from '../../core/security/crypto.service';
 
-export const ACCESS_COOKIE = 'agh_at';
-export const REFRESH_COOKIE = 'agh_rt';
+export { ACCESS_COOKIE, REFRESH_COOKIE };
 
 interface ClientInfo {
   ip?: string;
@@ -35,7 +35,12 @@ export class TokenService {
   }
 
   private async signAccess(user: Pick<User, 'id' | 'role' | 'name' | 'email'>) {
-    return this.jwt.signAsync({ sub: user.id, role: user.role, name: user.name, email: user.email });
+    return this.jwt.signAsync({
+      sub: user.id,
+      role: user.role,
+      name: user.name,
+      email: user.email,
+    });
   }
 
   /** Creates a session, sets both cookies. */
@@ -70,7 +75,10 @@ export class TokenService {
     }
 
     if (session.revokedAt) {
-      await this.prisma.session.updateMany({ where: { userId: session.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await this.prisma.session.updateMany({
+        where: { userId: session.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
       this.clear(res);
       throw new UnauthorizedException('This session was already used. Sign in again.');
     }
@@ -91,7 +99,10 @@ export class TokenService {
           expiresAt: new Date(Date.now() + days * 86_400_000),
         },
       });
-      await tx.session.update({ where: { id: session.id }, data: { revokedAt: new Date(), replacedById: next.id } });
+      await tx.session.update({
+        where: { id: session.id },
+        data: { revokedAt: new Date(), replacedById: next.id },
+      });
     });
     await this.setCookies(res, await this.signAccess(session.user), nextRefresh);
     return session.user;
@@ -107,8 +118,14 @@ export class TokenService {
 
   private async setCookies(res: Response, access: string, refresh: string) {
     const base = this.cookieBase();
-    res.cookie(ACCESS_COOKIE, access, { ...base, maxAge: this.config.get('JWT_ACCESS_TTL_SECONDS', { infer: true }) * 1000 });
-    res.cookie(REFRESH_COOKIE, refresh, { ...base, maxAge: this.config.get('REFRESH_TTL_DAYS', { infer: true }) * 86_400_000 });
+    res.cookie(ACCESS_COOKIE, access, {
+      ...base,
+      maxAge: this.config.get('JWT_ACCESS_TTL_SECONDS', { infer: true }) * 1000,
+    });
+    res.cookie(REFRESH_COOKIE, refresh, {
+      ...base,
+      maxAge: this.config.get('REFRESH_TTL_DAYS', { infer: true }) * 86_400_000,
+    });
   }
 
   clear(res: Response) {

@@ -1,9 +1,14 @@
 import { Body, Controller, Get, Header, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ADMINS, Roles, WRITERS } from '../../common/decorators/roles.decorator';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { ADMINS, Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
+import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { AssistanceService } from './assistance.service';
-import { AssistanceQueryDto, CreateAssistanceDto, RecordRepaymentDto, UpdateAssistanceDto } from './assistance.dto';
+import {
+  AssistanceQueryDto,
+  CreateAssistanceDto,
+  RecordRepaymentDto,
+  UpdateAssistanceDto,
+} from './assistance.dto';
 
 @ApiTags('assistance')
 @Controller('assistance')

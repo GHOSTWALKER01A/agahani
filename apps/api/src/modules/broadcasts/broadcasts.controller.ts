@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { Public } from '../../common/decorators/public.decorator';
-import { ADMINS, Roles, WRITERS } from '../../common/decorators/roles.decorator';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../core/security/decorators/public.decorator';
+import { ADMINS, Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
+import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { BroadcastsService } from './broadcasts.service';
 import {
   BroadcastApprovalDto,
@@ -38,7 +38,11 @@ export class BroadcastsController {
 
   @Roles(...ADMINS)
   @Post('broadcasts/:id/approve')
-  approve(@Param('id') id: string, @Body() dto: BroadcastApprovalDto, @CurrentUser() user: AuthUser) {
+  approve(
+    @Param('id') id: string,
+    @Body() dto: BroadcastApprovalDto,
+    @CurrentUser() user: AuthUser,
+  ) {
     return this.svc.approve(id, dto, user);
   }
 
@@ -57,16 +61,32 @@ export class BroadcastsController {
   @HttpCode(200)
   whatsappWebhook(
     @Body() dto: InboundWebhookDto,
-    @Req() req: Request,
+    @Req() req: Request & { rawBody?: Buffer },
     @Headers('x-hub-signature-256') signature?: string,
   ) {
-    return this.svc.handleInboundWebhook({ ...dto, channel: 'WHATSAPP' }, JSON.stringify(req.body ?? {}), signature);
+    const rawBody = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(req.body ?? {});
+    return this.svc.handleInboundWebhook(
+      { ...dto, channel: 'WHATSAPP' },
+      { rawBody, signatureHeader: signature },
+    );
   }
 
   @Public()
   @Post('webhooks/sms')
   @HttpCode(200)
-  smsWebhook(@Body() dto: InboundWebhookDto) {
-    return this.svc.handleInboundWebhook({ ...dto, channel: 'SMS' });
+  smsWebhook(
+    @Body() dto: InboundWebhookDto,
+    @Req() req: Request,
+    @Headers('x-twilio-signature') twilioSignature?: string,
+  ) {
+    const requestUrl = `${req.protocol}://${req.get('host') ?? ''}${req.originalUrl}`;
+    const bodyParams = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+      string,
+      string
+    >;
+    return this.svc.handleInboundWebhook(
+      { ...dto, channel: 'SMS' },
+      { twilioSignature, requestUrl, bodyParams },
+    );
   }
 }

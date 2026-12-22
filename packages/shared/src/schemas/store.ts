@@ -2,8 +2,17 @@ import { z } from 'zod';
 import { STORE_STATUSES, STORE_TYPES } from '../enums';
 import { INDIA_BOUNDS } from '../constants/indian-states';
 import {
-  PaginationQuerySchema, optionalDate, optionalEnum, optionalIndianMobile, optionalNumber,
-  optionalPincode, optionalStateCode, optionalText, requiredNumber, requiredText, stateCode,
+  PaginationQuerySchema,
+  optionalDate,
+  optionalEnum,
+  optionalIndianMobile,
+  optionalNumber,
+  optionalPincode,
+  optionalStateCode,
+  optionalText,
+  requiredNumber,
+  requiredText,
+  stateCode,
 } from './common';
 
 export const StoreBaseSchema = z.object({
@@ -28,7 +37,11 @@ export const StoreBaseSchema = z.object({
 
 export const CreateStoreSchema = StoreBaseSchema.superRefine((d, ctx) => {
   if (d.status === 'OPERATIONAL' && !d.openedOn) {
-    ctx.addIssue({ code: 'custom', path: ['openedOn'], message: 'Add the opening date for operational stores' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['openedOn'],
+      message: 'Add the opening date for operational stores',
+    });
   }
 });
 export type CreateStoreInput = z.input<typeof CreateStoreSchema>;

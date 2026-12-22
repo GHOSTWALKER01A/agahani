@@ -12,7 +12,7 @@ Items that need a person to verify or decide before real farmer data goes in.
 
 ## Messaging
 - [ ] SMTP sender domain has SPF, DKIM and DMARC, or sign-in codes land in spam.
-- [ ] Twilio: create a **Verify** service for OTPs (handles India DLT). For farmer status SMS (`NOTIFY_FARMERS_SMS=true`), register the sender ID and the bilingual template in `notifications/templates.ts` on a DLT portal first.
+- [ ] Twilio: create a **Verify** service for OTPs (handles India DLT). For farmer status SMS (`NOTIFY_FARMERS_SMS=true`), register the sender ID and the bilingual template in `apps/api/src/integrations/messaging/templates.ts` on a DLT portal first.
 
 ## Legal and compliance (see the Agahani legal playbook)
 - [ ] DPDP Act 2023: consent wording in the farmer wizard reviewed by counsel; a process for farmers to ask for correction or deletion.

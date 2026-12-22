@@ -1,12 +1,28 @@
 import { z } from 'zod';
 import {
-  DELIVERY_FREQUENCIES, DELIVERY_ZONE_STATUSES, ENQUIRY_KINDS, ENQUIRY_STATUSES,
-  LAB_REPORT_STATUSES, LEAD_SOURCES, LEAD_STATUSES, REVIEW_SOURCES, REVIEW_STATUSES,
+  DELIVERY_FREQUENCIES,
+  DELIVERY_ZONE_STATUSES,
+  ENQUIRY_KINDS,
+  ENQUIRY_STATUSES,
+  LAB_REPORT_STATUSES,
+  LEAD_SOURCES,
+  LEAD_STATUSES,
+  REVIEW_SOURCES,
+  REVIEW_STATUSES,
 } from '../enums';
 import {
-  PaginationQuerySchema, emptyToUndefined, indianMobile, optionalDate, optionalEmail,
-  optionalEnum, optionalIndianMobile, optionalNumber, optionalStateCode, optionalText,
-  requiredNumber, requiredText,
+  PaginationQuerySchema,
+  emptyToUndefined,
+  indianMobile,
+  optionalDate,
+  optionalEmail,
+  optionalEnum,
+  optionalIndianMobile,
+  optionalNumber,
+  optionalStateCode,
+  optionalText,
+  requiredNumber,
+  requiredText,
 } from './common';
 
 export const PUBLIC_PRODUCT_SLUGS = [
@@ -23,7 +39,9 @@ export type PublicProductSlug = (typeof PUBLIC_PRODUCT_SLUGS)[number];
 const pincodeRequired = () =>
   z.preprocess(
     (v) => (typeof v === 'string' ? v.replace(/\s+/g, '') : v),
-    z.string({ message: 'Enter your 6-digit pincode' }).regex(/^[1-9]\d{5}$/, 'Enter a valid 6-digit Indian pincode'),
+    z
+      .string({ message: 'Enter your 6-digit pincode' })
+      .regex(/^[1-9]\d{5}$/, 'Enter a valid 6-digit Indian pincode'),
   );
 
 export const CreateEnquirySchema = z.object({
@@ -70,7 +88,9 @@ export const CreateLeadSchema = z.object({
   name: requiredText(80, 2),
   mobile: indianMobile(),
   email: optionalEmail(),
-  contactConsent: z.boolean().refine((v) => v === true, { message: 'Please confirm Agahani may contact you about this request' }),
+  contactConsent: z.boolean().refine((v) => v === true, {
+    message: 'Please confirm Agahani may contact you about this request',
+  }),
   whatsappConsent: z.boolean().default(false),
   source: z.enum(LEAD_SOURCES).default('POPUP'),
   utmSource: optionalText(120),
@@ -99,7 +119,11 @@ export const FooterSubscribeSchema = z
     const isMobile = /^[6-9]\d{9}$/.test(cleaned);
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.contact.trim());
     if (!isMobile && !isEmail) {
-      ctx.addIssue({ code: 'custom', path: ['contact'], message: 'Enter a 10-digit Indian mobile number or a valid email' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contact'],
+        message: 'Enter a 10-digit Indian mobile number or a valid email',
+      });
     }
   });
 export type FooterSubscribeInput = z.input<typeof FooterSubscribeSchema>;
@@ -117,7 +141,10 @@ export const UpdateLeadSchema = z.object({
 export const LeadQuerySchema = PaginationQuerySchema.extend({
   status: optionalEnum(LEAD_STATUSES),
   source: optionalEnum(LEAD_SOURCES),
-  serviceable: z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : undefined), z.boolean().optional()),
+  serviceable: z.preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : undefined),
+    z.boolean().optional(),
+  ),
 });
 
 export const DeliveryZoneSchema = z.object({
@@ -212,4 +239,16 @@ export const CreateFarmerStorySchema = z.object({
   consentSigned: z.boolean().default(false),
   isPublished: z.boolean().default(false),
   sortOrder: optionalNumber({ min: 0, max: 1000, int: true }),
+});
+
+export const SPREADSHEET_PROVIDERS = ['GOOGLE_SHEETS', 'MICROSOFT_365', 'LOCAL_XLSX'] as const;
+export type SpreadsheetProvider = (typeof SPREADSHEET_PROVIDERS)[number];
+
+export const UpdateLeadSheetConfigSchema = z.object({
+  provider: z.enum(SPREADSHEET_PROVIDERS).optional(),
+  sheetUrl: z.string().max(400).optional(),
+  sheetId: z.string().max(180).optional(),
+  sheetTab: z.string().min(1).max(60).optional(),
+  ms365TableName: z.string().min(1).max(80).optional(),
+  autoSnapshotXlsx: z.boolean().optional(),
 });

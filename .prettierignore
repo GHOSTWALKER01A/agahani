@@ -1,0 +1,11 @@
+node_modules
+.next
+.next-verify
+.test-dist
+dist
+out
+coverage
+exports
+.turbo
+pnpm-lock.yaml
+apps/api/prisma/migrations

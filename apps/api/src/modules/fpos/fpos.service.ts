@@ -8,13 +8,15 @@ import {
   type BulkImportPreviewResult,
   type BulkImportRowPreview,
 } from '@agahani/shared';
-import { PrismaService } from '../../prisma/prisma.service';
-import { CryptoService } from '../../common/utils/crypto.service';
-import { CodeService } from '../../common/utils/code.service';
-import { parseCsvRows } from '../../common/utils/csv';
-import { orderBy, paginate, skipTake } from '../../common/utils/pagination';
+import { PrismaService } from '../../core/database/prisma.service';
+import { CryptoService } from '../../core/security/crypto.service';
+import { buildEncryptedBankFields } from '../../core/utils/bank-fields';
+import { CodeService } from '../../core/utils/code.service';
+import { parseCsvRows } from '../../core/utils/csv';
+import { orderBy, paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
+import { FposRepository } from './fpos.repository';
 import type { BulkFpoImportDto, CreateFpoDto, FpoQueryDto, UpdateFpoDto } from './fpos.dto';
 
 export const FPO_LIST_SELECT = {
@@ -47,15 +49,11 @@ const SORTABLE = ['createdAt', 'name', 'totalMembers', 'district', 'code'] as co
 export class FposService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly repo: FposRepository,
     private readonly crypto: CryptoService,
     private readonly codes: CodeService,
     private readonly activity: ActivityService,
   ) {}
-
-  private bankFields(accountNumber?: string) {
-    if (accountNumber === undefined) return {};
-    return { bankAccountEnc: this.crypto.encrypt(accountNumber), bankAccountLast4: accountNumber.slice(-4) };
-  }
 
   async create(dto: CreateFpoDto, actor: AuthUser) {
     const { resourceTypeIds, bankAccountNumber, ...rest } = dto;
@@ -65,12 +63,21 @@ export class FposService {
         data: {
           ...rest,
           code,
-          ...this.bankFields(bankAccountNumber),
+          ...buildEncryptedBankFields(this.crypto, bankAccountNumber),
           resourceTypes: { connect: resourceTypeIds.map((id) => ({ id })) },
         },
         select: FPO_LIST_SELECT,
       });
-      await this.activity.log({ actorId: actor.id, entity: 'FPO', entityId: fpo.id, action: 'CREATED', summary: `Registered ${fpo.name} (${fpo.district})` }, tx);
+      await this.activity.log(
+        {
+          actorId: actor.id,
+          entity: 'FPO',
+          entityId: fpo.id,
+          action: 'CREATED',
+          summary: `Registered ${fpo.name} (${fpo.district})`,
+        },
+        tx,
+      );
       return fpo;
     });
   }
@@ -99,7 +106,12 @@ export class FposService {
       }),
     };
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.fpo.findMany({ where, select: FPO_LIST_SELECT, orderBy: orderBy(SORTABLE, q.sortBy, q.sortOrder), ...skipTake(q) }),
+      this.prisma.fpo.findMany({
+        where,
+        select: FPO_LIST_SELECT,
+        orderBy: orderBy(SORTABLE, q.sortBy, q.sortOrder),
+        ...skipTake(q),
+      }),
       this.prisma.fpo.count({ where }),
     ]);
     return paginate(items, total, q);
@@ -113,7 +125,15 @@ export class FposService {
         relationshipManager: { select: { id: true, name: true } },
         farmers: {
           where: { deletedAt: null },
-          select: { id: true, code: true, firstName: true, lastName: true, village: true, totalLandAcres: true, status: true },
+          select: {
+            id: true,
+            code: true,
+            firstName: true,
+            lastName: true,
+            village: true,
+            totalLandAcres: true,
+            status: true,
+          },
           orderBy: { firstName: 'asc' },
           take: 50,
         },
@@ -121,16 +141,16 @@ export class FposService {
     });
     if (!fpo) throw new NotFoundException('FPO not found');
 
-    const [linkedFarmers, openRequests, assistance, supplied] = await Promise.all([
+    const [linkedFarmers, openRequests, assistance, suppliedQuantityKg] = await Promise.all([
       this.prisma.farmer.count({ where: { fpoId: id, deletedAt: null } }),
-      this.prisma.farmerRequest.count({ where: { fpoId: id, status: { in: [...OPEN_REQUEST_STATUSES] } } }),
-      this.prisma.assistanceRecord.aggregate({ where: { fpoId: id, status: { not: 'CANCELLED' } }, _sum: { amountInr: true } }),
-      this.prisma.$queryRaw<{ kg: number }[]>`
-        SELECT COALESCE(SUM(sm."quantity" * CASE rt."unit"
-          WHEN 'KG' THEN 1 WHEN 'QUINTAL' THEN 100 WHEN 'TONNE' THEN 1000
-          ELSE COALESCE(rt."packSizeKg", 0) END), 0)::float AS kg
-        FROM stock_movements sm JOIN resource_types rt ON rt.id = sm."resourceTypeId"
-        WHERE sm."sourceFpoId" = ${id} AND sm."type" = 'INWARD_FPO'`,
+      this.prisma.farmerRequest.count({
+        where: { fpoId: id, status: { in: [...OPEN_REQUEST_STATUSES] } },
+      }),
+      this.prisma.assistanceRecord.aggregate({
+        where: { fpoId: id, status: { not: 'CANCELLED' } },
+        _sum: { amountInr: true },
+      }),
+      this.repo.getSuppliedQuantityKg(id),
     ]);
 
     const { bankAccountEnc: _enc, ...rest } = fpo;
@@ -140,13 +160,16 @@ export class FposService {
         linkedFarmers,
         openRequests,
         assistanceValueInr: Number(assistance._sum.amountInr ?? 0),
-        suppliedQuantityKg: Number(supplied[0]?.kg ?? 0),
+        suppliedQuantityKg,
       },
     };
   }
 
   async update(id: string, dto: UpdateFpoDto, actor: AuthUser) {
-    const existing = await this.prisma.fpo.findFirst({ where: { id, deletedAt: null }, select: { id: true, partnershipStatus: true } });
+    const existing = await this.prisma.fpo.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, partnershipStatus: true },
+    });
     if (!existing) throw new NotFoundException('FPO not found');
     const { resourceTypeIds, bankAccountNumber, clearFields, ...rest } = dto;
     const cleared = Object.fromEntries(clearFields.map((f) => [f, null]));
@@ -155,18 +178,23 @@ export class FposService {
       data: {
         ...rest,
         ...cleared,
-        ...this.bankFields(bankAccountNumber),
-        ...(resourceTypeIds && { resourceTypes: { set: resourceTypeIds.map((rid) => ({ id: rid })) } }),
+        ...buildEncryptedBankFields(this.crypto, bankAccountNumber),
+        ...(resourceTypeIds && {
+          resourceTypes: { set: resourceTypeIds.map((rid) => ({ id: rid })) },
+        }),
       } as Prisma.FpoUncheckedUpdateInput,
       select: FPO_LIST_SELECT,
     });
-    const statusChanged = rest.partnershipStatus && rest.partnershipStatus !== existing.partnershipStatus;
+    const statusChanged =
+      rest.partnershipStatus && rest.partnershipStatus !== existing.partnershipStatus;
     await this.activity.log({
       actorId: actor.id,
       entity: 'FPO',
       entityId: id,
       action: statusChanged ? 'STATUS_CHANGED' : 'UPDATED',
-      summary: statusChanged ? `${fpo.name} moved to ${fpo.partnershipStatus.toLowerCase().replace(/_/g, ' ')}` : `Updated ${fpo.name}`,
+      summary: statusChanged
+        ? `${fpo.name} moved to ${fpo.partnershipStatus.toLowerCase().replace(/_/g, ' ')}`
+        : `Updated ${fpo.name}`,
     });
     return fpo;
   }
@@ -174,16 +202,71 @@ export class FposService {
   async remove(id: string, actor: AuthUser) {
     const fpo = await this.prisma.fpo.findFirst({ where: { id, deletedAt: null } });
     if (!fpo) throw new NotFoundException('FPO not found');
-    await this.prisma.fpo.update({ where: { id }, data: { deletedAt: new Date(), partnershipStatus: 'ENDED' } });
-    await this.activity.log({ actorId: actor.id, entity: 'FPO', entityId: id, action: 'DELETED', summary: `Archived ${fpo.name}` });
+    await this.prisma.fpo.update({
+      where: { id },
+      data: { deletedAt: new Date(), partnershipStatus: 'ENDED' },
+    });
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'FPO',
+      entityId: id,
+      action: 'DELETED',
+      summary: `Archived ${fpo.name}`,
+    });
     return { ok: true };
   }
 
   fpoImportTemplate(): string {
-    const cols = ['name', 'shortName', 'legalForm', 'cin', 'block', 'district', 'stateCode', 'chairpersonName', 'chairpersonPhone', 'totalMembers', 'primaryCommodities', 'partnershipStatus'];
-    const hi = ['एफपीओ का नाम (अनिवार्य)', 'संक्षिप्त नाम', 'कानूनी रूप (PRODUCER_COMPANY)', 'CIN 21 अक्षर', 'प्रखंड (अनिवार्य)', 'जिला (अनिवार्य)', 'राज्य कोड जैसे JH या BR', 'अध्यक्ष का नाम (अनिवार्य)', 'अध्यक्ष मोबाइल 10 अंक (अनिवार्य)', 'कुल सदस्य संख्या', 'मुख्य फसलें (| से अलग जैसे Chana|Arhar)', 'स्थिति (PROSPECT/SAMPLING/ACTIVE)'];
-    const sample = ['Garhwa Kisan Producer Company Ltd', 'GKPCL', 'PRODUCER_COMPANY', 'U01100JH2021PTC016432', 'Garhwa', 'Garhwa', 'JH', 'Ramesh Yadav', '9876543210', '620', 'Chana|Arhar|Paddy', 'SAMPLING'];
-    return '\uFEFF' + [cols.join(','), hi.map(sanitizeCsvCell).join(','), sample.map(sanitizeCsvCell).join(',')].join('\n');
+    const cols = [
+      'name',
+      'shortName',
+      'legalForm',
+      'cin',
+      'block',
+      'district',
+      'stateCode',
+      'chairpersonName',
+      'chairpersonPhone',
+      'totalMembers',
+      'primaryCommodities',
+      'partnershipStatus',
+    ];
+    const hi = [
+      'एफपीओ का नाम (अनिवार्य)',
+      'संक्षिप्त नाम',
+      'कानूनी रूप (PRODUCER_COMPANY)',
+      'CIN 21 अक्षर',
+      'प्रखंड (अनिवार्य)',
+      'जिला (अनिवार्य)',
+      'राज्य कोड जैसे JH या BR',
+      'अध्यक्ष का नाम (अनिवार्य)',
+      'अध्यक्ष मोबाइल 10 अंक (अनिवार्य)',
+      'कुल सदस्य संख्या',
+      'मुख्य फसलें (| से अलग जैसे Chana|Arhar)',
+      'स्थिति (PROSPECT/SAMPLING/ACTIVE)',
+    ];
+    const sample = [
+      'Garhwa Kisan Producer Company Ltd',
+      'GKPCL',
+      'PRODUCER_COMPANY',
+      'U01100JH2021PTC016432',
+      'Garhwa',
+      'Garhwa',
+      'JH',
+      'Ramesh Yadav',
+      '9876543210',
+      '620',
+      'Chana|Arhar|Paddy',
+      'SAMPLING',
+    ];
+    return (
+      '\uFEFF' +
+      [
+        cols.join(','),
+        hi.map(sanitizeCsvCell).join(','),
+        sample.map(sanitizeCsvCell).join(','),
+      ].join('\n')
+    );
   }
 
   private parseFpoRow(raw: Record<string, string>) {
@@ -219,15 +302,32 @@ export class FposService {
     const previews: BulkImportRowPreview[] = rows.map((r) => {
       const parsed = this.parseFpoRow(r.values);
       if (!parsed.success) {
-        const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).slice(0, 2).join('; ');
-        return { rowNumber: r.rowNumber, status: 'INVALID', summary: r.values.name || `Row ${r.rowNumber}`, reason: msg };
+        const msg = parsed.error.issues
+          .map((i) => `${i.path.join('.')}: ${i.message}`)
+          .slice(0, 2)
+          .join('; ');
+        return {
+          rowNumber: r.rowNumber,
+          status: 'INVALID',
+          summary: r.values.name || `Row ${r.rowNumber}`,
+          reason: msg,
+        };
       }
       const cin = parsed.data.cin;
       if (cin && (existingCin.has(cin) || seenCin.has(cin))) {
-        return { rowNumber: r.rowNumber, status: 'DUPLICATE', summary: `${parsed.data.name} (${cin})`, reason: 'CIN already registered' };
+        return {
+          rowNumber: r.rowNumber,
+          status: 'DUPLICATE',
+          summary: `${parsed.data.name} (${cin})`,
+          reason: 'CIN already registered',
+        };
       }
       if (cin) seenCin.add(cin);
-      return { rowNumber: r.rowNumber, status: 'READY', summary: `${parsed.data.name} · ${parsed.data.district}, ${parsed.data.stateCode}` };
+      return {
+        rowNumber: r.rowNumber,
+        status: 'READY',
+        summary: `${parsed.data.name} · ${parsed.data.district}, ${parsed.data.stateCode}`,
+      };
     });
 
     return {
@@ -244,7 +344,9 @@ export class FposService {
   async commitFpoImport(dto: BulkFpoImportDto, actor: AuthUser): Promise<BulkImportCommitResult> {
     const { rows } = parseCsvRows(dto.csvText);
     const preview = await this.previewFpoImport(dto);
-    const readyNumbers = new Set(preview.rows.filter((r) => r.status === 'READY').map((r) => r.rowNumber));
+    const readyNumbers = new Set(
+      preview.rows.filter((r) => r.status === 'READY').map((r) => r.rowNumber),
+    );
 
     return this.prisma.$transaction(async (tx) => {
       let imported = 0;
@@ -267,19 +369,29 @@ export class FposService {
           duplicateRows: preview.duplicateCount,
           invalidRows: preview.invalidCount,
           importedRows: imported,
-          errors: preview.rows.filter((r) => r.status !== 'READY') as unknown as Prisma.InputJsonValue,
+          errors: preview.rows.filter(
+            (r) => r.status !== 'READY',
+          ) as unknown as Prisma.InputJsonValue,
           importedById: actor.id,
         },
       });
-      await this.activity.log({
-        actorId: actor.id,
-        entity: 'FPO',
-        entityId: log.id,
-        action: 'CREATED',
-        summary: `CSV imported ${imported} FPO(s) from ${dto.fileName}`,
-      }, tx);
+      await this.activity.log(
+        {
+          actorId: actor.id,
+          entity: 'FPO',
+          entityId: log.id,
+          action: 'CREATED',
+          summary: `CSV imported ${imported} FPO(s) from ${dto.fileName}`,
+        },
+        tx,
+      );
 
-      return { entity: 'FPO', importedCount: imported, skippedCount: preview.totalRows - imported, importLogId: log.id };
+      return {
+        entity: 'FPO',
+        importedCount: imported,
+        skippedCount: preview.totalRows - imported,
+        importLogId: log.id,
+      };
     });
   }
 }

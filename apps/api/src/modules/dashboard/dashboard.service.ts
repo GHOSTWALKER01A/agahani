@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  OPEN_REQUEST_STATUSES, stockHealth, type DashboardOverview, type StateCode,
-} from '@agahani/shared';
-import { buildXlsxWorkbook } from '../../common/utils/xlsx';
-import { PrismaService } from '../../prisma/prisma.service';
+import { stockHealth, type DashboardOverview, type StateCode } from '@agahani/shared';
+import { buildXlsxWorkbook } from '../../core/utils/xlsx';
+import { PrismaService } from '../../core/database/prisma.service';
 import { LeadSyncService } from '../public/lead-sync.service';
-import { PublicService } from '../public/public.service';
+import { PublicLeadsService } from '../public/public.leads.service';
+import { DashboardRepository } from './dashboard.repository';
 
 const SEVERITY = { OUT: 0, CRITICAL: 1, LOW: 2, OK: 3 } as const;
 
@@ -15,98 +14,49 @@ const SEVERITY = { OUT: 0, CRITICAL: 1, LOW: 2, OK: 3 } as const;
 export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly repo: DashboardRepository,
     private readonly leadSync: LeadSyncService,
-    private readonly publicSvc: PublicService,
+    private readonly leadsSvc: PublicLeadsService,
   ) {}
 
   async overview(): Promise<DashboardOverview> {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const open = [...OPEN_REQUEST_STATUSES];
-    const p = this.prisma;
 
     const [
-      farmersTotal, farmersActive, farmersWomen, farmersNew, farmersGi,
-      fposTotal, fposPartners, fposPipeline, fpoMembers,
-      storesOperational, storesUpcoming,
-      reqOpen, reqUrgent, reqOverdue, reqResolvedMonth, avgRes,
-      economic, inKind, helped, repayable,
-      surplus, types,
-      farmersByState, fposByState, storesByState, openByState, assistanceByState,
-      storePoints, fpoPoints, trend, byCategory, activity,
-    ] = await Promise.all([
-      p.farmer.count({ where: { deletedAt: null } }),
-      p.farmer.count({ where: { deletedAt: null, status: 'ACTIVE' } }),
-      p.farmer.count({ where: { deletedAt: null, gender: 'FEMALE' } }),
-      p.farmer.count({ where: { deletedAt: null, createdAt: { gte: monthStart } } }),
-      p.farmer.count({ where: { deletedAt: null, giAuthorisedUser: true } }),
-      p.fpo.count({ where: { deletedAt: null } }),
-      p.fpo.count({ where: { deletedAt: null, partnershipStatus: { in: ['MOU_SIGNED', 'ACTIVE'] } } }),
-      p.fpo.count({ where: { deletedAt: null, partnershipStatus: { in: ['PROSPECT', 'IN_DISCUSSION', 'SAMPLING'] } } }),
-      p.fpo.aggregate({ where: { deletedAt: null, partnershipStatus: { in: ['MOU_SIGNED', 'ACTIVE'] } }, _sum: { totalMembers: true } }),
-      p.store.count({ where: { deletedAt: null, status: 'OPERATIONAL' } }),
-      p.store.count({ where: { deletedAt: null, status: { in: ['PLANNED', 'UNDER_SETUP'] } } }),
-      p.farmerRequest.count({ where: { status: { in: open } } }),
-      p.farmerRequest.count({ where: { status: { in: open }, priority: 'URGENT' } }),
-      p.farmerRequest.count({ where: { status: { in: open }, slaDueAt: { lt: now } } }),
-      p.farmerRequest.count({ where: { status: { in: ['RESOLVED', 'CLOSED'] }, resolvedAt: { gte: monthStart } } }),
-      p.$queryRaw<{ hours: number | null }[]>`
-        SELECT AVG(EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt")) / 3600)::float AS hours
-        FROM farmer_requests
-        WHERE "resolvedAt" IS NOT NULL AND "status" IN ('RESOLVED', 'CLOSED') AND "resolvedAt" >= now() - interval '90 days'`,
-      p.assistanceRecord.aggregate({ where: { nature: 'ECONOMIC', status: { not: 'CANCELLED' } }, _sum: { amountInr: true } }),
-      p.assistanceRecord.aggregate({ where: { nature: 'IN_KIND', status: { not: 'CANCELLED' } }, _sum: { amountInr: true } }),
-      p.$queryRaw<{ n: number }[]>`SELECT COUNT(DISTINCT "farmerId")::int AS n FROM assistance_records WHERE "status" <> 'CANCELLED'`,
-      p.assistanceRecord.aggregate({
-        where: { isRepayable: true, status: { not: 'CANCELLED' }, repaymentStatus: { notIn: ['REPAID', 'WRITTEN_OFF'] } },
-        _sum: { amountInr: true, amountRepaidInr: true },
-      }),
-      p.farmerCrop.aggregate({ where: { farmer: { deletedAt: null } }, _sum: { marketableSurplusQuintal: true } }),
-      p.resourceType.findMany({
-        where: { isActive: true },
-        select: { id: true, code: true, name: true, unit: true, currentStock: true, requiredQuantity: true, reorderLevel: true, avgCostInr: true, standardCostInr: true },
-      }),
-      p.farmer.groupBy({ by: ['stateCode'], where: { deletedAt: null }, _count: { _all: true } }),
-      p.fpo.groupBy({ by: ['stateCode'], where: { deletedAt: null }, _count: { _all: true } }),
-      p.store.groupBy({ by: ['stateCode'], where: { deletedAt: null, status: { not: 'CLOSED' } }, _count: { _all: true } }),
-      p.$queryRaw<{ stateCode: string; n: number }[]>`
-        SELECT COALESCE(f."stateCode", fp."stateCode") AS "stateCode", COUNT(*)::int AS n
-        FROM farmer_requests r
-        LEFT JOIN farmers f ON f.id = r."farmerId"
-        LEFT JOIN fpos fp ON fp.id = r."fpoId"
-        WHERE r."status" IN ('OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS', 'ON_HOLD')
-        GROUP BY 1`,
-      p.$queryRaw<{ stateCode: string; amount: number }[]>`
-        SELECT COALESCE(f."stateCode", fp."stateCode") AS "stateCode", COALESCE(SUM(a."amountInr"), 0)::float AS amount
-        FROM assistance_records a
-        LEFT JOIN farmers f ON f.id = a."farmerId"
-        LEFT JOIN fpos fp ON fp.id = a."fpoId"
-        WHERE a."status" <> 'CANCELLED'
-        GROUP BY 1`,
-      p.store.findMany({
-        where: { deletedAt: null, status: { not: 'CLOSED' } },
-        select: { id: true, code: true, name: true, type: true, status: true, city: true, stateCode: true, latitude: true, longitude: true },
-      }),
-      p.fpo.findMany({
-        where: { deletedAt: null, latitude: { not: null }, longitude: { not: null }, partnershipStatus: { not: 'ENDED' } },
-        select: { id: true, code: true, name: true, partnershipStatus: true, district: true, stateCode: true, totalMembers: true, latitude: true, longitude: true },
-      }),
-      p.$queryRaw<{ month: string; opened: number; resolved: number }[]>`
-        WITH months AS (
-          SELECT generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') AS m
-        )
-        SELECT to_char(m.m, 'YYYY-MM') AS month,
-          (SELECT COUNT(*)::int FROM farmer_requests r WHERE date_trunc('month', r."createdAt") = m.m) AS opened,
-          (SELECT COUNT(*)::int FROM farmer_requests r WHERE r."resolvedAt" IS NOT NULL AND r."status" IN ('RESOLVED', 'CLOSED')
-             AND date_trunc('month', r."resolvedAt") = m.m) AS resolved
-        FROM months m ORDER BY m.m`,
-      p.farmerRequest.groupBy({ by: ['category'], where: { status: { in: open } }, _count: { _all: true } }),
-      p.activityLog.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 12,
-        select: { id: true, entity: true, entityId: true, action: true, summary: true, createdAt: true, actor: { select: { id: true, name: true } } },
-      }),
-    ]);
+      farmersTotal,
+      farmersActive,
+      farmersWomen,
+      farmersNew,
+      farmersGi,
+      fposTotal,
+      fposPartners,
+      fposPipeline,
+      fpoMembers,
+      storesOperational,
+      storesUpcoming,
+      reqOpen,
+      reqUrgent,
+      reqOverdue,
+      reqResolvedMonth,
+      avgRes,
+      economic,
+      inKind,
+      helped,
+      repayable,
+      surplus,
+      types,
+      farmersByState,
+      fposByState,
+      storesByState,
+      openByState,
+      assistanceByState,
+      storePoints,
+      fpoPoints,
+      trend,
+      byCategory,
+      activity,
+    ] = await this.repo.fetchOverviewQueries(now, monthStart);
 
     // Stock
     const typed = types.map((t) => {
@@ -114,42 +64,76 @@ export class DashboardService {
       const required = Number(t.requiredQuantity);
       const reorder = Number(t.reorderLevel);
       return {
-        id: t.id, code: t.code, name: t.name, unit: t.unit,
-        currentStock: current, requiredQuantity: required, reorderLevel: reorder,
+        id: t.id,
+        code: t.code,
+        name: t.name,
+        unit: t.unit,
+        currentStock: current,
+        requiredQuantity: required,
+        reorderLevel: reorder,
         health: stockHealth(current, reorder, required),
         value: current * Number(t.avgCostInr ?? t.standardCostInr ?? 0),
       };
     });
-    const alerts = typed.filter((t) => t.health !== 'OK').sort((a, b) => SEVERITY[a.health] - SEVERITY[b.health]);
+    const alerts = typed
+      .filter((t) => t.health !== 'OK')
+      .sort((a, b) => SEVERITY[a.health] - SEVERITY[b.health]);
 
     // States
     const states = new Map<string, DashboardOverview['states'][number]>();
     const row = (code: string) => {
       const c = code.trim();
-      if (!states.has(c)) states.set(c, { stateCode: c as StateCode, farmers: 0, fpos: 0, stores: 0, openRequests: 0, assistanceInr: 0 });
+      if (!states.has(c))
+        states.set(c, {
+          stateCode: c as StateCode,
+          farmers: 0,
+          fpos: 0,
+          stores: 0,
+          openRequests: 0,
+          assistanceInr: 0,
+        });
       return states.get(c)!;
     };
     farmersByState.forEach((r) => (row(r.stateCode).farmers = r._count._all));
     fposByState.forEach((r) => (row(r.stateCode).fpos = r._count._all));
     storesByState.forEach((r) => (row(r.stateCode).stores = r._count._all));
     openByState.filter((r) => r.stateCode).forEach((r) => (row(r.stateCode).openRequests = r.n));
-    assistanceByState.filter((r) => r.stateCode).forEach((r) => (row(r.stateCode).assistanceInr = r.amount));
+    assistanceByState
+      .filter((r) => r.stateCode)
+      .forEach((r) => (row(r.stateCode).assistanceInr = r.amount));
 
     return {
       generatedAt: now.toISOString(),
       kpis: {
-        farmers: { total: farmersTotal, active: farmersActive, women: farmersWomen, newThisMonth: farmersNew, giAuthorised: farmersGi },
-        fpos: { total: fposTotal, partners: fposPartners, members: fpoMembers._sum.totalMembers ?? 0, inPipeline: fposPipeline },
+        farmers: {
+          total: farmersTotal,
+          active: farmersActive,
+          women: farmersWomen,
+          newThisMonth: farmersNew,
+          giAuthorised: farmersGi,
+        },
+        fpos: {
+          total: fposTotal,
+          partners: fposPartners,
+          members: fpoMembers._sum.totalMembers ?? 0,
+          inPipeline: fposPipeline,
+        },
         stores: { operational: storesOperational, upcoming: storesUpcoming },
         requests: {
-          open: reqOpen, urgent: reqUrgent, overdue: reqOverdue, resolvedThisMonth: reqResolvedMonth,
+          open: reqOpen,
+          urgent: reqUrgent,
+          overdue: reqOverdue,
+          resolvedThisMonth: reqResolvedMonth,
           avgResolutionHours: avgRes[0]?.hours ? Math.round(avgRes[0].hours) : null,
         },
         assistance: {
           economicInr: Number(economic._sum.amountInr ?? 0),
           inKindValueInr: Number(inKind._sum.amountInr ?? 0),
           farmersHelped: helped[0]?.n ?? 0,
-          outstandingInr: Math.max(0, Number(repayable._sum.amountInr ?? 0) - Number(repayable._sum.amountRepaidInr ?? 0)),
+          outstandingInr: Math.max(
+            0,
+            Number(repayable._sum.amountInr ?? 0) - Number(repayable._sum.amountRepaidInr ?? 0),
+          ),
         },
         resources: {
           alerts: alerts.length,
@@ -157,13 +141,27 @@ export class DashboardService {
           sourcingPotentialQuintal: Number(surplus._sum.marketableSurplusQuintal ?? 0),
         },
       },
-      states: [...states.values()].sort((a, b) => b.farmers + b.fpos * 10 - (a.farmers + a.fpos * 10)),
+      states: [...states.values()].sort(
+        (a, b) => b.farmers + b.fpos * 10 - (a.farmers + a.fpos * 10),
+      ),
       map: {
-        stores: storePoints.map((s) => ({ ...s, stateCode: s.stateCode as StateCode, latitude: Number(s.latitude), longitude: Number(s.longitude) })),
-        fpos: fpoPoints.map((f) => ({ ...f, stateCode: f.stateCode as StateCode, latitude: Number(f.latitude), longitude: Number(f.longitude) })),
+        stores: storePoints.map((s) => ({
+          ...s,
+          stateCode: s.stateCode as StateCode,
+          latitude: Number(s.latitude),
+          longitude: Number(s.longitude),
+        })),
+        fpos: fpoPoints.map((f) => ({
+          ...f,
+          stateCode: f.stateCode as StateCode,
+          latitude: Number(f.latitude),
+          longitude: Number(f.longitude),
+        })),
       },
       requestTrend: trend,
-      requestsByCategory: byCategory.map((c) => ({ category: c.category, open: c._count._all })).sort((a, b) => b.open - a.open),
+      requestsByCategory: byCategory
+        .map((c) => ({ category: c.category, open: c._count._all }))
+        .sort((a, b) => b.open - a.open),
       stockAlerts: alerts.slice(0, 8).map(({ value: _v, ...a }) => a),
       recentActivity: activity.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() })),
     };
@@ -192,10 +190,18 @@ export class DashboardService {
       labReportsCount,
     ] = await Promise.all([
       this.overview(),
-      this.publicSvc.leadAnalytics(),
+      this.leadsSvc.leadAnalytics(),
       this.leadSync.getSyncStatus(),
-      p.farmer.groupBy({ by: ['loyaltySegment'], where: { deletedAt: null }, _count: { _all: true } }),
-      p.farmer.groupBy({ by: ['supportNeed'], where: { deletedAt: null, supportNeed: { not: null } }, _count: { _all: true } }),
+      p.farmer.groupBy({
+        by: ['loyaltySegment'],
+        where: { deletedAt: null },
+        _count: { _all: true },
+      }),
+      p.farmer.groupBy({
+        by: ['supportNeed'],
+        where: { deletedAt: null, supportNeed: { not: null } },
+        _count: { _all: true },
+      }),
       p.procurementLot.findMany({
         orderBy: { createdAt: 'asc' },
         select: {
@@ -241,8 +247,14 @@ export class DashboardService {
     ]);
 
     // Aggregate procurement by month and commodity
-    const procByMonth = new Map<string, { month: string; weightQtl: number; grossInr: number; netPayableInr: number; lots: number }>();
-    const procByCrop = new Map<string, { commodity: string; weightQtl: number; grossInr: number; lots: number }>();
+    const procByMonth = new Map<
+      string,
+      { month: string; weightQtl: number; grossInr: number; netPayableInr: number; lots: number }
+    >();
+    const procByCrop = new Map<
+      string,
+      { commodity: string; weightQtl: number; grossInr: number; lots: number }
+    >();
     let totalWeightQtl = 0;
     let totalProcGrossInr = 0;
     let paidLots = 0;
@@ -256,7 +268,13 @@ export class DashboardService {
       if (lot.payoutStatus === 'PAID') paidLots += 1;
 
       const m = lot.createdAt.toISOString().slice(0, 7);
-      const mb = procByMonth.get(m) ?? { month: m, weightQtl: 0, grossInr: 0, netPayableInr: 0, lots: 0 };
+      const mb = procByMonth.get(m) ?? {
+        month: m,
+        weightQtl: 0,
+        grossInr: 0,
+        netPayableInr: 0,
+        lots: 0,
+      };
       mb.weightQtl = Number((mb.weightQtl + qtl).toFixed(2));
       mb.grossInr = Math.round(mb.grossInr + gross);
       mb.netPayableInr = Math.round(mb.netPayableInr + net);
@@ -282,12 +300,22 @@ export class DashboardService {
       leads: {
         analytics: leadAnalytics,
         sheetStatus,
-        zones: { total: zonesTotal, live: zonesLive, waitlistZones: Math.max(0, zonesTotal - zonesLive) },
+        zones: {
+          total: zonesTotal,
+          live: zonesLive,
+          waitlistZones: Math.max(0, zonesTotal - zonesLive),
+        },
         labReportsCount,
       },
       farmers: {
-        loyaltySegments: loyaltySegments.map((s) => ({ segment: s.loyaltySegment, count: s._count._all })),
-        supportBreakdown: supportBreakdown.map((s) => ({ level: s.supportNeed ?? 'NONE', count: s._count._all })),
+        loyaltySegments: loyaltySegments.map((s) => ({
+          segment: s.loyaltySegment,
+          count: s._count._all,
+        })),
+        supportBreakdown: supportBreakdown.map((s) => ({
+          level: s.supportNeed ?? 'NONE',
+          count: s._count._all,
+        })),
       },
       procurement: {
         totalLots: procurementLots.length,
@@ -366,20 +394,90 @@ export class DashboardService {
         headers: ['Domain', 'Metric', 'Value', 'Notes'],
         columnBands: [0, 1, 3, 5],
         rows: [
-          ['Landing Page', 'Total Leads Captured', leadsTelemetry.analytics.summary.total, 'Website popup & waitlist'],
-          ['Landing Page', 'Serviceable Leads', leadsTelemetry.analytics.summary.serviceable, `${leadsTelemetry.analytics.summary.serviceablePct}% serviceable rate`],
-          ['Landing Page', 'Waitlist Leads', leadsTelemetry.analytics.summary.waitlist, 'Outside live delivery pincodes'],
-          ['Landing Page', 'Active Delivery Zones', leadsTelemetry.zones.live, `${leadsTelemetry.zones.total} total configured`],
-          ['Landing Page', 'Spreadsheet Provider', leadsTelemetry.sheetStatus.provider, leadsTelemetry.sheetStatus.sheetWebUrl ?? 'Local OOXML .xlsx'],
-          ['Farmers', 'Registered Farmers', overview.kpis.farmers.total, `${overview.kpis.farmers.women} women · ${overview.kpis.farmers.giAuthorised} GI authorised`],
-          ['FPOs', 'Partner FPOs', overview.kpis.fpos.partners, `${overview.kpis.fpos.members} member farmers`],
-          ['Stores', 'Operational Hubs', overview.kpis.stores.operational, `${overview.kpis.stores.upcoming} upcoming`],
-          ['Procurement', 'Total Lots Procured', procurement.totalLots, `${procurement.paidLots} paid out`],
-          ['Procurement', 'Total Net Weight (Qtl)', procurement.totalWeightQtl, `Gross ₹${procurement.totalGrossInr}`],
-          ['Assistance', 'Total Disbursed (INR)', assistance.disbursedInr, `Repaid ₹${assistance.repaidInr}`],
-          ['Inventory', 'Stock Valuation (INR)', overview.kpis.resources.stockValueInr, `${overview.kpis.resources.alerts} low/critical alerts`],
-          ['Requests', 'Open Service Requests', overview.kpis.requests.open, `${overview.kpis.requests.overdue} overdue SLA`],
-          ['AI Operations', 'AI Spend Last 30d (INR)', ai.spendInr30d, `${ai.calls30d} calls · ${ai.tokens30d} tokens`],
+          [
+            'Landing Page',
+            'Total Leads Captured',
+            leadsTelemetry.analytics.summary.total,
+            'Website popup & waitlist',
+          ],
+          [
+            'Landing Page',
+            'Serviceable Leads',
+            leadsTelemetry.analytics.summary.serviceable,
+            `${leadsTelemetry.analytics.summary.serviceablePct}% serviceable rate`,
+          ],
+          [
+            'Landing Page',
+            'Waitlist Leads',
+            leadsTelemetry.analytics.summary.waitlist,
+            'Outside live delivery pincodes',
+          ],
+          [
+            'Landing Page',
+            'Active Delivery Zones',
+            leadsTelemetry.zones.live,
+            `${leadsTelemetry.zones.total} total configured`,
+          ],
+          [
+            'Landing Page',
+            'Spreadsheet Provider',
+            leadsTelemetry.sheetStatus.provider,
+            leadsTelemetry.sheetStatus.sheetWebUrl ?? 'Local OOXML .xlsx',
+          ],
+          [
+            'Farmers',
+            'Registered Farmers',
+            overview.kpis.farmers.total,
+            `${overview.kpis.farmers.women} women · ${overview.kpis.farmers.giAuthorised} GI authorised`,
+          ],
+          [
+            'FPOs',
+            'Partner FPOs',
+            overview.kpis.fpos.partners,
+            `${overview.kpis.fpos.members} member farmers`,
+          ],
+          [
+            'Stores',
+            'Operational Hubs',
+            overview.kpis.stores.operational,
+            `${overview.kpis.stores.upcoming} upcoming`,
+          ],
+          [
+            'Procurement',
+            'Total Lots Procured',
+            procurement.totalLots,
+            `${procurement.paidLots} paid out`,
+          ],
+          [
+            'Procurement',
+            'Total Net Weight (Qtl)',
+            procurement.totalWeightQtl,
+            `Gross ₹${procurement.totalGrossInr}`,
+          ],
+          [
+            'Assistance',
+            'Total Disbursed (INR)',
+            assistance.disbursedInr,
+            `Repaid ₹${assistance.repaidInr}`,
+          ],
+          [
+            'Inventory',
+            'Stock Valuation (INR)',
+            overview.kpis.resources.stockValueInr,
+            `${overview.kpis.resources.alerts} low/critical alerts`,
+          ],
+          [
+            'Requests',
+            'Open Service Requests',
+            overview.kpis.requests.open,
+            `${overview.kpis.requests.overdue} overdue SLA`,
+          ],
+          [
+            'AI Operations',
+            'AI Spend Last 30d (INR)',
+            ai.spendInr30d,
+            `${ai.calls30d} calls · ${ai.tokens30d} tokens`,
+          ],
         ],
       },
       {
@@ -419,7 +517,9 @@ export class DashboardService {
           l.serviceable ? 'Yes' : 'No',
           Array.isArray(l.products)
             ? (l.products as { slug?: string; monthlyQuantity?: number; unit?: string }[])
-                .map((x) => (x.monthlyQuantity ? `${x.slug} ${x.monthlyQuantity} ${x.unit ?? 'kg'}` : x.slug))
+                .map((x) =>
+                  x.monthlyQuantity ? `${x.slug} ${x.monthlyQuantity} ${x.unit ?? 'kg'}` : x.slug,
+                )
                 .join('; ')
             : '',
           l.frequency ?? '',
@@ -431,7 +531,14 @@ export class DashboardService {
       {
         name: 'Pincode Demand',
         columnBands: [2, 2, 2, 0, 3, 5],
-        headers: ['Pincode', 'City', 'Locality', 'Total Leads', 'Serviceable Leads', 'Waitlist Leads'],
+        headers: [
+          'Pincode',
+          'City',
+          'Locality',
+          'Total Leads',
+          'Serviceable Leads',
+          'Waitlist Leads',
+        ],
         rows: leadsTelemetry.analytics.pincodeDemand.map((d) => [
           d.pincode,
           d.city,
@@ -444,7 +551,17 @@ export class DashboardService {
       {
         name: 'Delivery Zones',
         columnBands: [2, 2, 2, 2, 5, 4, 4, 3, 3],
-        headers: ['Pincode', 'Locality', 'City', 'State', 'Status', 'Delivery Days', 'Order Cutoff', 'Min Order (INR)', 'Fee (INR)'],
+        headers: [
+          'Pincode',
+          'Locality',
+          'City',
+          'State',
+          'Status',
+          'Delivery Days',
+          'Order Cutoff',
+          'Min Order (INR)',
+          'Fee (INR)',
+        ],
         rows: zones.map((z) => [
           z.pincode,
           z.locality,
@@ -460,7 +577,22 @@ export class DashboardService {
       {
         name: 'Farmers',
         columnBands: [0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 5, 5, 5, 5],
-        headers: ['Code', 'Name', 'Gender', 'Phone', 'Village', 'Block', 'District', 'State', 'Land (Acres)', 'FPO', 'Loyalty Segment', 'Loyalty Score', 'Support Need', 'Status'],
+        headers: [
+          'Code',
+          'Name',
+          'Gender',
+          'Phone',
+          'Village',
+          'Block',
+          'District',
+          'State',
+          'Land (Acres)',
+          'FPO',
+          'Loyalty Segment',
+          'Loyalty Score',
+          'Support Need',
+          'Status',
+        ],
         rows: farmers.map((f) => [
           f.code,
           [f.firstName, f.lastName].filter(Boolean).join(' '),
@@ -481,7 +613,18 @@ export class DashboardService {
       {
         name: 'FPOs',
         columnBands: [0, 1, 1, 2, 2, 5, 3, 3, 4, 3],
-        headers: ['Code', 'Name', 'Legal Form', 'District', 'State', 'Partnership', 'Members', 'Women Members', 'Commodities', 'Supply Capacity (Qtl)'],
+        headers: [
+          'Code',
+          'Name',
+          'Legal Form',
+          'District',
+          'State',
+          'Partnership',
+          'Members',
+          'Women Members',
+          'Commodities',
+          'Supply Capacity (Qtl)',
+        ],
         rows: fpos.map((f) => [
           f.code,
           f.name,
@@ -498,7 +641,20 @@ export class DashboardService {
       {
         name: 'Procurement Lots',
         columnBands: [0, 0, 2, 2, 1, 1, 3, 3, 3, 3, 3, 5],
-        headers: ['Lot Code', 'Date', 'Commodity', 'Store', 'Farmer', 'FPO', 'Net Weight (Kg)', 'Mandi Rate (/Qtl)', 'Premium (/Qtl)', 'Gross (INR)', 'Net Payable (INR)', 'Payout Status'],
+        headers: [
+          'Lot Code',
+          'Date',
+          'Commodity',
+          'Store',
+          'Farmer',
+          'FPO',
+          'Net Weight (Kg)',
+          'Mandi Rate (/Qtl)',
+          'Premium (/Qtl)',
+          'Gross (INR)',
+          'Net Payable (INR)',
+          'Payout Status',
+        ],
         rows: lots.map((lot) => [
           lot.code,
           lot.createdAt.toISOString().slice(0, 10),
@@ -517,18 +673,48 @@ export class DashboardService {
       {
         name: 'Stock & Resources',
         columnBands: [0, 1, 1, 3, 3, 3, 3, 5],
-        headers: ['Code', 'Name', 'Unit', 'Current Stock', 'Reorder Level', 'Required Qty', 'Avg Cost (INR)', 'Health'],
+        headers: [
+          'Code',
+          'Name',
+          'Unit',
+          'Current Stock',
+          'Reorder Level',
+          'Required Qty',
+          'Avg Cost (INR)',
+          'Health',
+        ],
         rows: stocks.map((s) => {
           const cur = Number(s.currentStock);
           const reo = Number(s.reorderLevel);
           const req = Number(s.requiredQuantity);
-          return [s.code, s.name, s.unit, cur, reo, req, Number(s.avgCostInr ?? s.standardCostInr ?? 0), stockHealth(cur, reo, req)];
+          return [
+            s.code,
+            s.name,
+            s.unit,
+            cur,
+            reo,
+            req,
+            Number(s.avgCostInr ?? s.standardCostInr ?? 0),
+            stockHealth(cur, reo, req),
+          ];
         }),
       },
       {
         name: 'Broadcasts',
         columnBands: [0, 1, 4, 5, 3, 2, 2, 2, 5, 3, 0],
-        headers: ['Code', 'Title', 'Channel', 'Status', 'Recipients', 'Delivered', 'Read', 'Replies', 'Failed', 'Cost (INR)', 'Created'],
+        headers: [
+          'Code',
+          'Title',
+          'Channel',
+          'Status',
+          'Recipients',
+          'Delivered',
+          'Read',
+          'Replies',
+          'Failed',
+          'Cost (INR)',
+          'Created',
+        ],
         rows: broadcasts.map((b) => [
           b.code,
           b.title,

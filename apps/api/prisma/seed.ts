@@ -5,8 +5,8 @@
  * Demo FPO names, prices and registration numbers are illustrative only.
  */
 import { PrismaClient, Prisma, type Season, type StockMovementType } from '@prisma/client';
-import { createCipheriv, randomBytes } from 'node:crypto';
 import {
+  CANONICAL_PRODUCTS,
   DEFAULT_EXPANSION_WEIGHTS,
   DEFAULT_LOCAL_LAND_UNITS,
   DEFAULT_LOYALTY_WEIGHTS,
@@ -16,6 +16,7 @@ import {
   REQUEST_SLA_HOURS,
   STOCK_DIRECTION,
 } from '@agahani/shared';
+import { encryptFieldCiphertext } from '../src/core/security/crypto.service';
 
 const prisma = new PrismaClient();
 
@@ -36,11 +37,7 @@ const yymm = (d: Date) => `${String(d.getFullYear()).slice(2)}${pad(d.getMonth()
 function encrypt(plain: string) {
   const keyB64 = process.env.FIELD_ENCRYPTION_KEY;
   if (!keyB64) return null;
-  const key = Buffer.from(keyB64, 'base64');
-  const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', key, iv);
-  const ct = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
-  return ['v1', iv.toString('base64url'), c.getAuthTag().toString('base64url'), ct.toString('base64url')].join('.');
+  return encryptFieldCiphertext(plain, Buffer.from(keyB64, 'base64'), 'v1');
 }
 
 // ---------- admin ----------
@@ -57,18 +54,17 @@ async function seedAdmin() {
 }
 
 // ---------- catalogue ----------
-const PRODUCTS = [
-  { name: 'Everyday rice', nameHi: 'चावल', slug: 'everyday-rice', hsnCode: '1006', sortOrder: 1, description: 'Household rice; the acquisition product.' },
-  { name: 'Katarni rice', nameHi: 'कतरनी चावल', slug: 'katarni-rice', hsnCode: '1006', sortOrder: 2, description: 'Aromatic short-grain rice from Bhagalpur and Banka. GI claims need Authorised User registration.' },
-  { name: 'Chana dal', nameHi: 'चना दाल', slug: 'chana-dal', hsnCode: '0713', sortOrder: 3, description: 'Split desi chana.' },
-  { name: 'Tur dal', nameHi: 'अरहर दाल', slug: 'tur-dal', hsnCode: '0713', sortOrder: 4, description: 'Split arhar / pigeon pea.' },
-  { name: 'Besan', nameHi: 'बेसन', slug: 'besan', hsnCode: '1106', sortOrder: 5, description: 'Chana flour, milled in small batches.' },
-  { name: 'Sattu', nameHi: 'सत्तू', slug: 'sattu', hsnCode: '1106', sortOrder: 6, description: 'Roasted chana flour. Margin product.' },
-  { name: 'Makhana', nameHi: 'मखाना', slug: 'makhana', hsnCode: null, sortOrder: 7, description: 'Fox nut from Mithila ponds. Margin product. GI claims need Authorised User registration.' },
-] as const;
+const PRODUCTS = CANONICAL_PRODUCTS.map((p) => ({
+  name: p.giNameEn ?? p.nameEn,
+  nameHi: p.giNameHi ?? p.nameHi,
+  slug: p.slug,
+  hsnCode: p.hsnCode,
+  sortOrder: p.sortOrder,
+  description: p.description,
+}));
 
 type RT = {
-  product: (typeof PRODUCTS)[number]['slug'];
+  product: (typeof CANONICAL_PRODUCTS)[number]['slug'];
   name: string;
   nameHi?: string;
   variety?: string;

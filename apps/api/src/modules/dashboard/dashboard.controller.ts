@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { Roles, WRITERS } from '../../common/decorators/roles.decorator';
+import { Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
 import { DashboardService } from './dashboard.service';
 
 @ApiTags('dashboard')
@@ -23,8 +23,14 @@ export class DashboardController {
   async workspaceWorkbook(@Res({ passthrough: false }) res: Response) {
     const buf = await this.dashboard.buildWorkspaceWorkbookBuffer();
     const stamp = new Date().toISOString().slice(0, 10);
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename="agahani-master-workspace-${stamp}.xlsx"`);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="agahani-master-workspace-${stamp}.xlsx"`,
+    );
     res.setHeader('Cache-Control', 'no-store');
     res.send(buf);
   }

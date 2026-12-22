@@ -147,7 +147,10 @@ export function computeFarmerInsights(
     needPts += 2;
     supportReasons.push(`${input.landholdingClass.toLowerCase()} landholding`);
   }
-  const irrRatio = input.totalLandAcres > 0 && input.irrigatedLandAcres != null ? input.irrigatedLandAcres / input.totalLandAcres : 0;
+  const irrRatio =
+    input.totalLandAcres > 0 && input.irrigatedLandAcres != null
+      ? input.irrigatedLandAcres / input.totalLandAcres
+      : 0;
   if (irrRatio < 0.35) {
     needPts += 2;
     supportReasons.push('low irrigation coverage (<35%)');
@@ -174,7 +177,9 @@ export function computeFarmerInsights(
   const clamp100 = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
   const supplyRatio =
-    input.estimatedMarketableSurplusKg > 0 ? input.soldLastTwoSeasonsKg / input.estimatedMarketableSurplusKg : null;
+    input.estimatedMarketableSurplusKg > 0
+      ? input.soldLastTwoSeasonsKg / input.estimatedMarketableSurplusKg
+      : null;
   const supplyShareScore = supplyRatio !== null ? clamp100(supplyRatio * 100) : null;
 
   const consistencyScore =
@@ -183,34 +188,74 @@ export function computeFarmerInsights(
       : null;
 
   const commitmentScore =
-    input.committedKg > 0 ? clamp100((input.deliveredAgainstCommitmentKg / input.committedKg) * 100) : null;
+    input.committedKg > 0
+      ? clamp100((input.deliveredAgainstCommitmentKg / input.committedKg) * 100)
+      : null;
 
   const qualityScore =
-    input.totalLotsCount > 0 ? clamp100((input.passedIntakeLotsCount / input.totalLotsCount) * 100) : null;
+    input.totalLotsCount > 0
+      ? clamp100((input.passedIntakeLotsCount / input.totalLotsCount) * 100)
+      : null;
 
   const repaymentScore =
-    input.tookCredit && input.repaymentsOnTimeRatio !== null ? clamp100(input.repaymentsOnTimeRatio * 100) : null;
+    input.tookCredit && input.repaymentsOnTimeRatio !== null
+      ? clamp100(input.repaymentsOnTimeRatio * 100)
+      : null;
 
   const engagementScore =
     input.totalLotsCount > 0 || input.engagementEventsCount > 0
       ? clamp100(Math.min(1, input.engagementEventsCount / 4) * 100)
       : null;
 
-  const rawParts: { key: keyof LoyaltyWeightsConfig; label: string; weight: number; score: number | null }[] = [
-    { key: 'supplyShare', label: 'Supply share', weight: weights.supplyShare, score: supplyShareScore },
-    { key: 'consistency', label: 'Consistency', weight: weights.consistency, score: consistencyScore },
-    { key: 'commitmentKept', label: 'Commitment kept', weight: weights.commitmentKept, score: commitmentScore },
+  const rawParts: {
+    key: keyof LoyaltyWeightsConfig;
+    label: string;
+    weight: number;
+    score: number | null;
+  }[] = [
+    {
+      key: 'supplyShare',
+      label: 'Supply share',
+      weight: weights.supplyShare,
+      score: supplyShareScore,
+    },
+    {
+      key: 'consistency',
+      label: 'Consistency',
+      weight: weights.consistency,
+      score: consistencyScore,
+    },
+    {
+      key: 'commitmentKept',
+      label: 'Commitment kept',
+      weight: weights.commitmentKept,
+      score: commitmentScore,
+    },
     { key: 'quality', label: 'Quality pass rate', weight: weights.quality, score: qualityScore },
-    { key: 'repayment', label: 'On-time credit repayment', weight: weights.repayment, score: repaymentScore },
-    { key: 'engagement', label: 'Messaging & training engagement', weight: weights.engagement, score: engagementScore },
+    {
+      key: 'repayment',
+      label: 'On-time credit repayment',
+      weight: weights.repayment,
+      score: repaymentScore,
+    },
+    {
+      key: 'engagement',
+      label: 'Messaging & training engagement',
+      weight: weights.engagement,
+      score: engagementScore,
+    },
   ];
 
   const availableWeightSum = rawParts.reduce((s, p) => (p.score !== null ? s + p.weight : s), 0);
-  const lowConfidence = rawParts.filter((p) => p.score === null).length >= 3 || input.totalLotsCount === 0;
+  const lowConfidence =
+    rawParts.filter((p) => p.score === null).length >= 3 || input.totalLotsCount === 0;
 
   let weightedTotal = 0;
   const parts: LoyaltyScorePart[] = rawParts.map((p) => {
-    const effectiveWeight = availableWeightSum > 0 && p.score !== null ? Math.round((p.weight / availableWeightSum) * 1000) / 10 : 0;
+    const effectiveWeight =
+      availableWeightSum > 0 && p.score !== null
+        ? Math.round((p.weight / availableWeightSum) * 1000) / 10
+        : 0;
     if (p.score !== null && availableWeightSum > 0) {
       weightedTotal += p.score * (p.weight / availableWeightSum);
     }
@@ -245,7 +290,7 @@ export function normaliseQualityUnit(value: number, fromUnit: string, targetUnit
   if (f === 'ppb' && (t === 'µg/kg' || t === 'ug/kg' || t === 'mcg/kg')) return value;
   if (f === 'ppm' && (t === 'mg/kg' || t === 'mg/l')) return value;
   if (f === 'ppm' && (t === 'µg/kg' || t === 'ug/kg')) return value * 1000;
-  if (f === 'ppb' && (t === 'mg/kg')) return value / 1000;
+  if (f === 'ppb' && t === 'mg/kg') return value / 1000;
   if ((f === 'g/100g' || f === 'g per 100 g') && t === '%') return value;
   if (f === 'mg/100g' && t === '%') return value / 100;
   return value;
@@ -335,7 +380,13 @@ export interface ExpansionPlaceMetrics {
 export interface ScoredExpansionPlace extends ExpansionPlaceMetrics {
   totalScore: number;
   confidencePct: number;
-  breakdown: { key: string; scaledScore: number; weightedContribution: number; weight: number; missing: boolean }[];
+  breakdown: {
+    key: string;
+    scaledScore: number;
+    weightedContribution: number;
+    weight: number;
+    missing: boolean;
+  }[];
 }
 
 export function scoreWhereNextPlaces(
@@ -347,8 +398,12 @@ export function scoreWhereNextPlaces(
 
   const bounds: Record<string, { min: number; max: number }> = {};
   for (const k of keys) {
-    const vals = places.map((p) => p.indicators[k]?.value).filter((v): v is number => v !== undefined);
-    bounds[k] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : { min: 0, max: 1 };
+    const vals = places
+      .map((p) => p.indicators[k]?.value)
+      .filter((v): v is number => v !== undefined);
+    bounds[k] = vals.length
+      ? { min: Math.min(...vals), max: Math.max(...vals) }
+      : { min: 0, max: 1 };
   }
 
   return places
@@ -369,7 +424,13 @@ export function scoreWhereNextPlaces(
         const scaledScore = span > 0 ? Math.round(((entry.value - b.min) / span) * 100) : 50;
         const weightedContribution = (scaledScore * w) / 100;
         rawSum += scaledScore * w;
-        return { key: k, scaledScore, weightedContribution: Math.round(weightedContribution * 10) / 10, weight: w, missing: false };
+        return {
+          key: k,
+          scaledScore,
+          weightedContribution: Math.round(weightedContribution * 10) / 10,
+          weight: w,
+          missing: false,
+        };
       });
 
       const totalScore = availWeight > 0 ? Math.round(rawSum / availWeight) : 0;

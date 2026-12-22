@@ -1,11 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { humanize } from '@agahani/shared';
-import { PrismaService } from '../../prisma/prisma.service';
-import { CodeService } from '../../common/utils/code.service';
-import { orderBy, paginate, skipTake } from '../../common/utils/pagination';
+import { PrismaService } from '../../core/database/prisma.service';
+import { CodeService } from '../../core/utils/code.service';
+import { orderBy, paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
 import type { CreateStoreDto, StoreQueryDto, UpdateStoreDto } from './stores.dto';
 
 const SORTABLE = ['createdAt', 'name', 'city', 'openedOn', 'status'] as const;
@@ -22,7 +22,16 @@ export class StoresService {
     return this.prisma.$transaction(async (tx) => {
       const code = await this.codes.store(dto.stateCode, tx);
       const store = await tx.store.create({ data: { ...dto, code } });
-      await this.activity.log({ actorId: actor.id, entity: 'STORE', entityId: store.id, action: 'CREATED', summary: `Added ${humanize(store.type).toLowerCase()} ${store.name}, ${store.city}` }, tx);
+      await this.activity.log(
+        {
+          actorId: actor.id,
+          entity: 'STORE',
+          entityId: store.id,
+          action: 'CREATED',
+          summary: `Added ${humanize(store.type).toLowerCase()} ${store.name}, ${store.city}`,
+        },
+        tx,
+      );
       return store;
     });
   }
@@ -43,7 +52,11 @@ export class StoresService {
       }),
     };
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.store.findMany({ where, orderBy: orderBy(SORTABLE, q.sortBy, q.sortOrder), ...skipTake(q) }),
+      this.prisma.store.findMany({
+        where,
+        orderBy: orderBy(SORTABLE, q.sortBy, q.sortOrder),
+        ...skipTake(q),
+      }),
       this.prisma.store.count({ where }),
     ]);
     return paginate(items, total, q);
@@ -64,15 +77,26 @@ export class StoresService {
       entity: 'STORE',
       entityId: id,
       action: statusChanged ? 'STATUS_CHANGED' : 'UPDATED',
-      summary: statusChanged ? `${store.name} is now ${humanize(store.status).toLowerCase()}` : `Updated ${store.name}`,
+      summary: statusChanged
+        ? `${store.name} is now ${humanize(store.status).toLowerCase()}`
+        : `Updated ${store.name}`,
     });
     return store;
   }
 
   async remove(id: string, actor: AuthUser) {
     const store = await this.findOne(id);
-    await this.prisma.store.update({ where: { id }, data: { deletedAt: new Date(), status: 'CLOSED' } });
-    await this.activity.log({ actorId: actor.id, entity: 'STORE', entityId: id, action: 'DELETED', summary: `Archived ${store.name}` });
+    await this.prisma.store.update({
+      where: { id },
+      data: { deletedAt: new Date(), status: 'CLOSED' },
+    });
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'STORE',
+      entityId: id,
+      action: 'DELETED',
+      summary: `Archived ${store.name}`,
+    });
     return { ok: true };
   }
 }

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ADMINS, Roles, WRITERS } from '../../common/decorators/roles.decorator';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { ADMINS, Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
+import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { InsightsService } from './insights.service';
 import {
   AskInsightsDto,
@@ -36,6 +36,7 @@ export class InsightsController {
     return this.insights.saveScenario(dto, user);
   }
 
+  @Roles(...WRITERS)
   @Post('insights/ask')
   ask(@Body() dto: AskInsightsDto) {
     return this.insights.askWhereNext(dto);

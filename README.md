@@ -4,100 +4,113 @@ Sourcing dashboard, public website and API for **Agahani**: fresh-milled staples
 
 | App | Stack | Port | What it is |
 |---|---|---|---|
-| `apps/api` | NestJS 11, Prisma 6, Supabase Postgres, nestjs-zod | 4000 | REST API, auth, business rules, cron jobs |
-| `apps/dashboard` | Next.js 16, React 19, Tailwind 4, TanStack Query, React Hook Form | 3001 | Internal dashboard for the sourcing team |
-| `apps/web` | Next.js 16, Tailwind 4 | 3000 | Public site agahani.in, store list, partner enquiry form |
-| `packages/shared` | Zod 4, TypeScript | — | **One source of truth**: Zod schemas, enums, rules and types used by all three apps |
+| `apps/api` | NestJS 11, Prisma 6, Supabase Postgres, nestjs-zod | 4000 | Modular REST API, OTP auth, DPDP controls, crons |
+| `apps/dashboard` | Next.js 16, React 19, Tailwind 4, TanStack Query, React Hook Form | 3001 | Internal dashboard for the sourcing & ops team |
+| `apps/web` | Next.js 16, React 19, Tailwind 4, React Hook Form | 3000 | Public site agahani.in, `/tests` NABL batch portal, farmer directory & lead funnel |
+| `packages/shared` | Zod 4, TypeScript | — | **One source of truth**: Zod schemas, enums, geo data, rules and domain types |
 
-The same Zod schema validates a farmer in the dashboard form (React Hook Form + `zodResolver`) and in the API (`createZodDto` + global `ZodValidationPipe`), so the browser and server can never disagree about what a valid farmer is.
+The same Zod schema validates inputs in both React Hook Form (`@hookform/resolvers/zod`) on the Next.js frontends and `createZodDto` + `ZodValidationPipe` in the NestJS API, keeping validation identical across client and server.
 
-## Dashboard tabs
+## Dashboard routes
 
 | Tab | What it does |
 |---|---|
-| **Home** | KPI band; interactive India map shaded by farmers, FPOs, open requests or assistance, with Agahani stores (squares) and FPOs (circles), filled = live, hollow = pipeline; state drill-down; request trend; what farmers are asking for; stock alerts; activity feed |
-| **Farmers** | Filterable list (state, status, landholding class, gender, GI) and a six-step **Add farmer** wizard: personal & contact → address & GPS → land & farming → crops & marketable surplus → assets, bank & schemes → FPO, GI & DPDP consent. Draft autosave (never stores Aadhaar, PAN or bank digits). Profile page with totals, crops, requests and assistance |
-| **FPOs** | Registration wizard: identity (CIN, GSTIN, FSSAI, scheme) → office & catchment → leadership → members & capital → commodities, resource types & infrastructure → bank, GI & partnership stage (Prospect → In discussion → Sampling → MoU signed → Active). Detail page with linked farmers and quantity supplied |
-| **Requests** | Issues and requirements raised by farmers or FPOs, with response targets by priority (urgent 24 h, high 72 h, medium 7 d, low 14 d), allowed status transitions only, assignment, comments, timeline, optional bilingual SMS to the farmer, and "Record assistance" straight from a request |
-| **Assistance audit** | Everything delivered: in-kind (seed, fertiliser), economic (input credit, advances, price premiums, assured procurement) and services (training, soil tests, scheme help). Repayable credit with repayments (cash, UPI, bank, or adjusted against produce), second-person verification, daily overdue flagging, 12-month chart, CSV export for auditors |
-| **Resource audit** | Products → resource types (raw / processed / packed). Stock position grouped by product: in stock, required, quantity to add, coverage, health. **Add product** and **Add resource type** buttons. Stock ledger with row-locked balances, weighted-average cost, batch codes and milling dates. Market price board by type ID: latest mandi modal ₹/qtl, change, our cost per quintal, 60-day sparkline, 90-day history, optional daily Agmarknet sync |
-| **Stores** | Kadma, Sonari and future stores, milling units and warehouses; each appears on the home map |
-| **Team** | Staff accounts and roles: super admin, admin, field officer, viewer (read-only) |
+| **Home (`/`)** | KPI band, interactive India map (farmer/FPO/request/assistance shading + stores & FPO pins), state drill-down, request trends, resource coverage, stock alerts and activity feed |
+| **Farmers (`/farmers`)** | Filterable registry, 6-step Add/Edit Farmer wizard with draft autosave, field parcel boundaries, DPDP consent withdrawal & data-subject requests, Aadhaar/bank masking with audited reveal |
+| **FPOs (`/fpos`)** | Partner FPO directory, 6-step onboarding & edit flow, catchment districts, commodity links, GI user status and partnership stages |
+| **Requests (`/requests`)** | Issue/requirement queue with SLA countdowns, strict status transitions, assignments, bilingual SMS updates and one-click assistance creation |
+| **Assistance (`/assistance`)** | In-kind, input credit, advances and services audit; second-person verification; repayments; automated overdue flagging and CSV export |
+| **Procurement (`/procurement`)** | Lot weighing/grading arrival calculator, quality tolerance inspection, price overrides and payout tracking |
+| **Resources (`/resources`)** | Product catalogue, raw/processed/packed stock ledger (`SELECT … FOR UPDATE`), transfers, batch genealogy trace, milling dates and mandi price history (manual + Agmarknet) |
+| **Leads & Web (`/leads`)** | Household delivery leads, Google Sheets / Microsoft 365 / XLSX spreadsheet sync config, delivery zones, NABL lab reports and published household reviews / farmer stories |
+| **Insights (`/insights`)** | Where-next expansion recommendations (area indicators import), loyalty scorecard and national crop price & cluster analytics |
+| **Broadcasts (`/broadcasts`)** | Bilingual WhatsApp & SMS price advisory composer, preview and scheduled dispatch |
+| **Stores (`/stores`)** | Kadma, Sonari and planned stores, mills and warehouses |
+| **Workspace (`/workspace`)** | Unified workbook import/preview and regional data analytics |
+| **Settings (`/settings`)** | Mandi hubs, partner labs, quality limits and risk-scoring threshold controls |
+| **Team (`/team`)** | Staff directory and role management (`SUPER_ADMIN`, `ADMIN`, `FIELD_OFFICER`, `VIEWER`) |
 
-Sign-in is passwordless: a 6-digit code by **email (Nodemailer)** or **SMS (Twilio)**.
+Sign-in is passwordless: a 6-digit code by **email (Nodemailer)** or **SMS (Twilio Verify / Programmable Messaging)**.
 
-## Folder structure
+## Folder structure ("Letsgo" feature-module layout)
 
 ```
 agahani/
 ├── apps/
-│   ├── api/                         NestJS API
+│   ├── api/                             NestJS API
 │   │   ├── prisma/
-│   │   │   ├── schema.prisma        18 models, 40 enums
-│   │   │   └── seed.ts              admin + realistic demo network
+│   │   │   ├── schema.prisma            56 models, 67 enums
+│   │   │   └── seed.ts                  admin + demo sourcing network
+│   │   ├── tests/                       security.test.ts, api-modules.test.ts
 │   │   └── src/
-│   │       ├── main.ts              helmet, cookies, CORS, Swagger at /api/docs
-│   │       ├── app.module.ts        global Zod pipe, JWT + roles guards, throttler, filters
-│   │       ├── config/env.ts        Zod-validated environment
-│   │       ├── prisma/              PrismaService
-│   │       ├── common/              guards, decorators, filters, Decimal interceptor,
-│   │       │                        AES-256-GCM crypto, human-readable code generator
-│   │       └── modules/
-│   │           ├── auth/            OTP (email + SMS), refresh-token rotation
-│   │           ├── notifications/   MailService (Nodemailer), SmsService (Twilio Verify / Messaging)
-│   │           ├── users/  farmers/  fpos/  requests/  assistance/
-│   │           ├── resources/       products, types, stock ledger, prices, Agmarknet sync
-│   │           ├── stores/  dashboard/  public/  activity/  health/
-│   │           └── <module>/        each: *.module.ts, *.controller.ts, *.service.ts, *.dto.ts
-│   ├── dashboard/                   Next.js dashboard
-│   │   ├── public/geo/india-states.json
+│   │       ├── main.ts                  helmet, cookies, CORS, Swagger at /api/docs
+│   │       ├── app.module.ts            global Zod pipe, JWT + roles guards, throttler, filters
+│   │       ├── core/                    config (env), database (PrismaService, advisory locks),
+│   │       │                            http (filters, interceptors, pagination), security, utils
+│   │       ├── integrations/            agmarknet/, anthropic/, google-routes/, messaging/, spreadsheets/
+│   │       └── modules/                 activity/, assistance/, auth/, broadcasts/, dashboard/, farmers/,
+│   │                                    fpos/, geography/, health/, insights/, procurement/, public/,
+│   │                                    quality/, requests/, resources/, stores/, users/
+│   ├── dashboard/                       Next.js ops dashboard (`@agahani/dashboard`)
+│   │   ├── tests/dashboard.test.ts      unit tests for core helpers, query keys & URL state
 │   │   └── src/
-│   │       ├── proxy.ts             route guard (Next 16 "proxy", formerly middleware)
-│   │       ├── app/login/           email / mobile OTP sign-in
-│   │       ├── app/(app)/           home, farmers, fpos, requests, assistance, resources, stores, team
-│   │       ├── components/          ui/, forms/ (fields, pickers, wizard), layout/, map/, per-domain forms
-│   │       └── lib/                 API client with silent refresh, queries, URL-synced filters
-│   └── web/                         Public website
-├── packages/shared/src/
-│   ├── enums.ts                     every enum (mirrors Prisma)
-│   ├── schemas/                     Zod: common, auth, farmer, fpo, request, assistance, resource, store, public
-│   ├── constants/                   36 states/UTs, 724 districts, labels, business rules (SLA, transitions, stock health)
-│   ├── types.ts                     API response shapes
-│   └── utils/format.ts              ₹ Indian grouping, lakh/crore, quantities
-├── docs/                            ARCHITECTURE.md, GO-LIVE-CHECKLIST.md
-├── docker-compose.yml               optional local Postgres
+│   │       ├── proxy.ts                 session gate (Next 16 proxy middleware)
+│   │       ├── app/                     thin route shells (login + `(app)/*` tabs, error, loading)
+│   │       ├── core/                    api/ (client, queries, keys), auth/, router/, styles/, utils/
+│   │       ├── shared/                  components/ (ui/, forms/, layout/, map/ including GeoJSON map)
+│   │       └── features/                assistance/, auth/, broadcasts/, farmers/, fpos/, import/,
+│   │                                    insights/, leads/, network-map/, overview/, procurement/,
+│   │                                    requests/, resources/, settings/, stores/, team/, workspace/
+│   └── web/                             Public website agahani.in (`@agahani/web`)
+│       ├── tests/web.test.ts            unit tests for pincode serviceability, catalog, slides & geo
+│       └── src/
+│           ├── proxy.ts                 request security / routing proxy
+│           ├── app/                     thin routes (`/`, `/farmers`, `/tests`, `/tests/[batch]`, `/recipes/[slug]`, `/location/[token]`, `/privacy`)
+│           ├── core/                    api/ (public-api, site-provider), config/ (site), i18n/, utils/
+│           ├── shared/                  components/ (Modal, Icons, MithilaBand, SiteHeader, SiteFooter, FooterSubscribeBar)
+│           └── features/                catalog/, farmers-directory/, gallery-stores/, hero/, lab-reports/,
+│                                        leads/, location-share/, packaging/, reviews/, service-areas/
+├── packages/shared/
+│   ├── tests/shared.test.ts
+│   └── src/
+│       ├── enums.ts                     shared domain enums matching Prisma
+│       ├── constants/                   indian-states, districts, bihar-jharkhand-geo, labels, products, rules, scoring
+│       ├── schemas/                     Zod v4 DTOs & JSON blob schemas per domain
+│       ├── types/                       domain-split TypeScript contracts
+│       └── utils/                       format.ts, geo.ts
+├── docs/                                ARCHITECTURE.md, RUNBOOKS.md, GO-LIVE-CHECKLIST.md
 └── turbo.json, pnpm-workspace.yaml
 ```
 
 ## Getting started
 
-Requirements: Node 20.11+ (22 recommended), pnpm 10 (`corepack enable`), a Supabase project.
+Requirements: Node 20.11+ (22 recommended), pnpm 10 (`corepack enable`), Postgres / Supabase project.
 
 ```bash
 pnpm install
 
 # 1. Configure
-cp apps/api/.env.example apps/api/.env              # fill DATABASE_URL, DIRECT_URL, secrets
+cp apps/api/.env.example apps/api/.env
 cp apps/dashboard/.env.example apps/dashboard/.env.local
 cp apps/web/.env.example apps/web/.env.local
 
 #    Generate secrets:
 #    openssl rand -base64 48   → JWT_ACCESS_SECRET
 #    openssl rand -base64 24   → OTP_PEPPER
-#    openssl rand -base64 32   → FIELD_ENCRYPTION_KEY   (back this up: losing it makes bank numbers unreadable)
+#    openssl rand -base64 32   → FIELD_ENCRYPTION_KEY
 
 # 2. Database
-pnpm db:migrate          # creates tables in Supabase (uses DIRECT_URL)
-pnpm db:seed             # creates SEED_ADMIN_EMAIL as super admin (+ demo data if SEED_DEMO_DATA=true)
+pnpm db:migrate          # creates tables using DIRECT_URL
+pnpm db:seed             # creates SEED_ADMIN_EMAIL super admin (+ demo data when seeded)
 
 # 3. Run everything
 pnpm dev                 # api :4000, dashboard :3001, web :3000
 ```
 
-Open http://localhost:3001 and sign in with `SEED_ADMIN_EMAIL`. Without SMTP configured, in development the code is printed in the API console.
+Open `http://localhost:3001` and sign in with `SEED_ADMIN_EMAIL`. Without SMTP/Twilio configured in development, codes are logged cleanly by the API.
 
 ### Supabase connection strings
-In Supabase: **Project settings → Database → Connection string**.
+In Supabase: **Project settings → Database → Connection string**:
 - `DATABASE_URL`: the **transaction pooler** string (port 6543) with `?pgbouncer=true&connection_limit=1`, used by the running API.
 - `DIRECT_URL`: the **session / direct** string (port 5432), used only by `prisma migrate`.
 
@@ -105,21 +118,25 @@ In Supabase: **Project settings → Database → Connection string**.
 
 | Command | Does |
 |---|---|
-| `pnpm dev` | Runs all apps (shared package rebuilds on change) |
-| `pnpm dev:dashboard` | API + dashboard only |
-| `pnpm build` / `pnpm typecheck` | Through Turborepo, in dependency order |
-| `pnpm db:migrate` / `db:deploy` | Create a migration in dev / apply migrations in production |
-| `pnpm db:seed` / `db:studio` | Seed / open Prisma Studio |
+| `pnpm dev` | Runs API, dashboard and public web together |
+| `pnpm dev:dashboard` | Runs API + dashboard |
+| `pnpm dev:web` | Runs API + public website |
+| `pnpm typecheck` | Runs `tsc --noEmit` across all workspaces via Turborepo |
+| `pnpm test` | Runs unit tests across `@agahani/shared`, `@agahani/api`, `@agahani/dashboard` and `@agahani/web` |
+| `pnpm build` | Builds all workspaces in dependency order via Turborepo |
+| `pnpm format` / `pnpm format:check` | Formats / verifies Prettier style across all workspace source & test files |
+| `pnpm db:migrate` / `db:deploy` | Creates migrations in dev / applies migrations in production |
+| `pnpm db:seed` / `db:studio` | Seeds Postgres / opens Prisma Studio |
 
-API docs (Swagger, generated from the Zod DTOs): http://localhost:4000/api/docs
+API docs (Swagger, when `SWAGGER_ENABLED=true`): `http://localhost:4000/api/docs`
 
 ## How the pieces talk
 
-- The dashboard and website call the API through a same-origin proxy (`/backend/*` → `API_URL/api/v1/*`, see each `next.config.ts`). Auth cookies stay first-party and no CORS setup is needed for the dashboard.
-- Access token: 15-minute JWT in an httpOnly cookie. Refresh token: 7 days, rotated on every use, stored only as a SHA-256 hash; reusing an old one revokes every session for that user.
-- Prisma `Decimal` columns are returned as JSON numbers by a global interceptor.
+- Both Next.js apps proxy backend requests through `/backend/*` → `${API_URL}/api/v1/*` (`next.config.ts`). Auth cookies stay first-party (`agh_at` access cookie, `agh_rt` refresh cookie).
+- Access token: 15-minute JWT (`JWT_ACCESS_TTL_SECONDS`, default 900s). Refresh token: 7 days (`REFRESH_TTL_DAYS`), rotated on use; reuse of a rotated token revokes all active sessions for that user.
+- Prisma `Decimal` columns are serialized as JSON numbers by `DecimalInterceptor`.
 
-See **docs/ARCHITECTURE.md** for the full design and **docs/GO-LIVE-CHECKLIST.md** before launch.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RUNBOOKS.md](docs/RUNBOOKS.md), and [docs/GO-LIVE-CHECKLIST.md](docs/GO-LIVE-CHECKLIST.md).
 
 ## Map data
-State boundaries in `apps/dashboard/public/geo/india-states.json` are simplified from district boundaries derived from **DataMeet India** (CC BY 4.0), matching the extent of DataMeet's official-boundary India composite. Keep the attribution, and have the depiction checked against Survey of India boundaries before any public use.
+State boundaries in `apps/dashboard/public/geo/india-states.json` are simplified from district boundaries derived from **DataMeet India** (CC BY 4.0). Keep attribution and verify boundaries against Survey of India guidance before public display.

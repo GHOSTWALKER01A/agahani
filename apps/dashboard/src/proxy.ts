@@ -54,7 +54,10 @@ export function proxy(request: NextRequest) {
     if (pathname !== '/') url.searchParams.set('next', pathname + search);
     return applySecurityHeaders(NextResponse.redirect(url), requestId);
   }
-  return applySecurityHeaders(NextResponse.next({ request: { headers: requestHeaders } }), requestId);
+  return applySecurityHeaders(
+    NextResponse.next({ request: { headers: requestHeaders } }),
+    requestId,
+  );
 }
 
 export const config = {

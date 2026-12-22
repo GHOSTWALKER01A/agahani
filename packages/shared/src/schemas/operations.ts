@@ -3,6 +3,7 @@ import {
   DATA_SUBJECT_REQUEST_STATUSES,
   DATA_SUBJECT_REQUEST_TYPES,
   LANGUAGES,
+  PROCUREMENT_PAYOUT_STATUSES,
   SEASONS,
 } from '../enums';
 import {
@@ -36,7 +37,10 @@ export const UpdateDataSubjectRequestSchema = z.object({
 
 export const BulkCsvImportSchema = z.object({
   fileName: requiredText(160, 1).default('import.csv'),
-  csvText: z.string({ message: 'Upload a CSV file' }).min(5, 'CSV file is empty').max(2_000_000, 'CSV file exceeds 2 MB limit'),
+  csvText: z
+    .string({ message: 'Upload a CSV file' })
+    .min(5, 'CSV file is empty')
+    .max(2_000_000, 'CSV file exceeds 2 MB limit'),
 });
 
 export const CreateProcurementLotSchema = z
@@ -59,7 +63,11 @@ export const CreateProcurementLotSchema = z
   })
   .superRefine((d, ctx) => {
     if (!d.farmerId && !d.fpoId) {
-      ctx.addIssue({ code: 'custom', path: ['farmerId'], message: 'Select a farmer or an FPO for this lot' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['farmerId'],
+        message: 'Select a farmer or an FPO for this lot',
+      });
     }
   });
 export type CreateProcurementLotInput = z.input<typeof CreateProcurementLotSchema>;
@@ -81,11 +89,19 @@ export const StoreTransferSchema = z
   })
   .superRefine((d, ctx) => {
     if (d.fromStoreId === d.toStoreId) {
-      ctx.addIssue({ code: 'custom', path: ['toStoreId'], message: 'Destination store must be different from source store' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['toStoreId'],
+        message: 'Destination store must be different from source store',
+      });
     }
   });
 
 export const UpdateFarmerConsentMetaSchema = z.object({
   consentNoticeVersion: requiredText(20, 1).default('v1.0'),
   consentLanguage: z.enum(LANGUAGES).default('HINDI'),
+});
+
+export const UpdatePayoutStatusSchema = z.object({
+  payoutStatus: z.enum(PROCUREMENT_PAYOUT_STATUSES),
 });

@@ -1,0 +1,8 @@
+# Keep GitHub's language statistics about the product code (apps/*, packages/*).
+# AI-agent skill assets and docs stay in the repo but are not counted.
+.agents/**            linguist-vendored
+.github/skills/**     linguist-vendored
+.github/agents/**     linguist-vendored
+docs/**               linguist-documentation
+*.tsbuildinfo         linguist-generated
+pnpm-lock.yaml        linguist-generated

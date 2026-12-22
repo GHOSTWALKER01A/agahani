@@ -1,27 +1,45 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  STOCK_DIRECTION, humanize, stockHealth, type BatchGenealogyResult, type MarketBoardRow,
-  type ResourceTypeItem, type StockBalanceItem,
+  PublicLabResultsJsonSchema,
+  STOCK_DIRECTION,
+  UNIT_TO_KG,
+  humanize,
+  stockHealth,
+  type BatchGenealogyResult,
+  type MarketBoardRow,
+  type ResourceTypeItem,
+  type StockBalanceItem,
+  type Unit,
 } from '@agahani/shared';
-import { PrismaService } from '../../prisma/prisma.service';
-import { CodeService } from '../../common/utils/code.service';
-import { paginate, skipTake } from '../../common/utils/pagination';
+import { PrismaService } from '../../core/database/prisma.service';
+import { CodeService } from '../../core/utils/code.service';
+import { paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import { costPerQuintal, latestPrices, slugify } from './price.utils';
+import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
+import { costPerQuintal, slugify } from './price.utils';
+import { ResourcesRepository } from './resources.repository';
 import type {
-  CreateMarketPriceDto, CreateProductDto, CreateResourceTypeDto, CreateStockMovementDto,
-  MarketPriceQueryDto, ResourceTypeQueryDto, StockMovementQueryDto, StoreTransferDto,
-  UpdateProductDto, UpdateResourceTypeDto,
+  CreateMarketPriceDto,
+  CreateProductDto,
+  CreateResourceTypeDto,
+  CreateStockMovementDto,
+  MarketPriceQueryDto,
+  ResourceTypeQueryDto,
+  StockMovementQueryDto,
+  StoreTransferDto,
+  UpdateProductDto,
+  UpdateResourceTypeDto,
 } from './resources.dto';
 
-const n = (v: Prisma.Decimal | number | null | undefined) => (v === null || v === undefined ? null : Number(v));
+const n = (v: Prisma.Decimal | number | null | undefined) =>
+  v === null || v === undefined ? null : Number(v);
 
 @Injectable()
 export class ResourcesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly repo: ResourcesRepository,
     private readonly codes: CodeService,
     private readonly activity: ActivityService,
   ) {}
@@ -36,16 +54,34 @@ export class ResourcesService {
 
   async createProduct(dto: CreateProductDto, actor: AuthUser) {
     const product = await this.prisma.product.create({ data: { ...dto, slug: slugify(dto.name) } });
-    await this.activity.log({ actorId: actor.id, entity: 'RESOURCE', entityId: product.id, action: 'CREATED', summary: `Added product ${product.name}` });
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'RESOURCE',
+      entityId: product.id,
+      action: 'CREATED',
+      summary: `Added product ${product.name}`,
+    });
     return product;
   }
 
   updateProduct(id: string, dto: UpdateProductDto) {
-    return this.prisma.product.update({ where: { id }, data: { ...dto, ...(dto.name && { slug: slugify(dto.name) }) } });
+    return this.prisma.product.update({
+      where: { id },
+      data: { ...dto, ...(dto.name && { slug: slugify(dto.name) }) },
+    });
   }
 
   // ---------------- Resource types ----------------
-  async listTypes(q: ResourceTypeQueryDto): Promise<{ items: ResourceTypeItem[]; summary: { typeCount: number; stockValueInr: number; shortfallTypes: number; outOfStock: number; critical: number } }> {
+  async listTypes(q: ResourceTypeQueryDto): Promise<{
+    items: ResourceTypeItem[];
+    summary: {
+      typeCount: number;
+      stockValueInr: number;
+      shortfallTypes: number;
+      outOfStock: number;
+      critical: number;
+    };
+  }> {
     const search = q.search?.trim();
     const types = await this.prisma.resourceType.findMany({
       where: {
@@ -67,9 +103,13 @@ export class ResourcesService {
     });
     const ids = types.map((t) => t.id);
     const [prices, lastMoves] = await Promise.all([
-      latestPrices(this.prisma, ids),
+      this.repo.latestPricesByType(ids),
       ids.length
-        ? this.prisma.stockMovement.groupBy({ by: ['resourceTypeId'], where: { resourceTypeId: { in: ids } }, _max: { occurredAt: true } })
+        ? this.prisma.stockMovement.groupBy({
+            by: ['resourceTypeId'],
+            where: { resourceTypeId: { in: ids } },
+            _max: { occurredAt: true },
+          })
         : Promise.resolve([] as { resourceTypeId: string; _max: { occurredAt: Date | null } }[]),
     ]);
     const lastMoveMap = new Map(lastMoves.map((m) => [m.resourceTypeId, m._max.occurredAt]));
@@ -92,7 +132,8 @@ export class ResourcesService {
         requiredQuantity: required,
         reorderLevel: reorder,
         shortfall: Math.max(0, required - current),
-        coveragePct: required > 0 ? Math.min(100, Math.round((current / required) * 1000) / 10) : 100,
+        coveragePct:
+          required > 0 ? Math.min(100, Math.round((current / required) * 1000) / 10) : 100,
         health: stockHealth(current, reorder, required),
         avgCostInr: n(t.avgCostInr),
         standardCostInr: n(t.standardCostInr),
@@ -114,7 +155,9 @@ export class ResourcesService {
       items,
       summary: {
         typeCount: items.length,
-        stockValueInr: Math.round(items.reduce((s, i) => s + i.currentStock * (i.avgCostInr ?? i.standardCostInr ?? 0), 0)),
+        stockValueInr: Math.round(
+          items.reduce((s, i) => s + i.currentStock * (i.avgCostInr ?? i.standardCostInr ?? 0), 0),
+        ),
         shortfallTypes: items.filter((i) => i.shortfall > 0).length,
         outOfStock: items.filter((i) => i.health === 'OUT').length,
         critical: items.filter((i) => i.health === 'CRITICAL').length,
@@ -128,14 +171,29 @@ export class ResourcesService {
     return this.prisma.$transaction(async (tx) => {
       const code = await this.codes.resourceType(product.slug.replace(/-/g, ''), tx);
       const type = await tx.resourceType.create({ data: { ...dto, code } });
-      await this.activity.log({ actorId: actor.id, entity: 'RESOURCE', entityId: type.id, action: 'CREATED', summary: `Added resource type ${code}: ${type.name}` }, tx);
+      await this.activity.log(
+        {
+          actorId: actor.id,
+          entity: 'RESOURCE',
+          entityId: type.id,
+          action: 'CREATED',
+          summary: `Added resource type ${code}: ${type.name}`,
+        },
+        tx,
+      );
       return type;
     });
   }
 
   async updateType(id: string, dto: UpdateResourceTypeDto, actor: AuthUser) {
     const type = await this.prisma.resourceType.update({ where: { id }, data: dto });
-    await this.activity.log({ actorId: actor.id, entity: 'RESOURCE', entityId: id, action: 'UPDATED', summary: `Updated ${type.code}` });
+    await this.activity.log({
+      actorId: actor.id,
+      entity: 'RESOURCE',
+      entityId: id,
+      action: 'UPDATED',
+      summary: `Updated ${type.code}`,
+    });
     return type;
   }
 
@@ -144,37 +202,43 @@ export class ResourcesService {
     const direction = STOCK_DIRECTION[dto.type];
     return this.prisma.$transaction(async (tx) => {
       // Lock the row so concurrent movements can't produce a wrong balance.
-      const locked = await tx.$queryRaw<{ id: string; currentStock: number; avgCostInr: number | null; code: string; name: string; unit: string }[]>`
-        SELECT id, "currentStock"::float AS "currentStock", "avgCostInr"::float AS "avgCostInr", code, name, unit::text AS unit
-        FROM resource_types WHERE id = ${dto.resourceTypeId} FOR UPDATE`;
-      const type = locked[0];
-      if (!type) throw new NotFoundException('Resource type not found');
+      const type = await this.repo.lockResourceTypeForUpdate(tx, dto.resourceTypeId);
 
       const signed = direction * dto.quantity;
       const balance = Math.round((type.currentStock + signed) * 1000) / 1000;
       if (balance < 0) {
-        throw new BadRequestException(`Only ${type.currentStock} ${humanize(type.unit)} of ${type.name} in stock`);
+        throw new BadRequestException(
+          `Only ${type.currentStock} ${humanize(type.unit)} of ${type.name} in stock`,
+        );
       }
 
       let avgCost = type.avgCostInr;
       if (direction === 1 && dto.unitCostInr !== undefined) {
-        avgCost = type.currentStock > 0 && avgCost !== null
-          ? (type.currentStock * avgCost + dto.quantity * dto.unitCostInr) / (type.currentStock + dto.quantity)
-          : dto.unitCostInr;
+        avgCost =
+          type.currentStock > 0 && avgCost !== null
+            ? (type.currentStock * avgCost + dto.quantity * dto.unitCostInr) /
+              (type.currentStock + dto.quantity)
+            : dto.unitCostInr;
       }
 
       await tx.resourceType.update({
         where: { id: type.id },
-        data: { currentStock: balance, ...(avgCost !== null && { avgCostInr: Math.round(avgCost * 100) / 100 }) },
+        data: {
+          currentStock: balance,
+          ...(avgCost !== null && { avgCostInr: Math.round(avgCost * 100) / 100 }),
+        },
       });
 
       if (dto.storeId) {
         const existingStoreBal = await tx.stockBalance.findUnique({
           where: { resourceTypeId_storeId: { resourceTypeId: type.id, storeId: dto.storeId } },
         });
-        const nextStoreQty = Math.round((Number(existingStoreBal?.quantity ?? 0) + signed) * 1000) / 1000;
+        const nextStoreQty =
+          Math.round((Number(existingStoreBal?.quantity ?? 0) + signed) * 1000) / 1000;
         if (nextStoreQty < 0) {
-          throw new BadRequestException(`Only ${Number(existingStoreBal?.quantity ?? 0)} ${humanize(type.unit)} of ${type.name} in this location`);
+          throw new BadRequestException(
+            `Only ${Number(existingStoreBal?.quantity ?? 0)} ${humanize(type.unit)} of ${type.name} in this location`,
+          );
         }
         await tx.stockBalance.upsert({
           where: { resourceTypeId_storeId: { resourceTypeId: type.id, storeId: dto.storeId } },
@@ -184,6 +248,8 @@ export class ResourcesService {
       }
 
       if (dto.batchCode && direction === 1) {
+        const kgFactor = UNIT_TO_KG[type.unit as Unit] ?? type.packSizeKg ?? 1;
+        const quantityKg = Math.round(dto.quantity * kgFactor * 1000) / 1000;
         await tx.batch.upsert({
           where: { batchCode: dto.batchCode },
           create: {
@@ -193,7 +259,7 @@ export class ResourcesService {
             storeId: dto.storeId,
             farmerId: dto.sourceFarmerId,
             fpoId: dto.sourceFpoId,
-            quantityKg: dto.quantity,
+            quantityKg,
             millingDate: dto.millingDate,
             unitCostInr: dto.unitCostInr,
           },
@@ -214,7 +280,13 @@ export class ResourcesService {
         },
       });
       await this.activity.log(
-        { actorId: actor.id, entity: 'RESOURCE', entityId: type.id, action: 'STOCK_MOVED', summary: `${humanize(dto.type)}: ${dto.quantity} ${humanize(type.unit)} ${type.name} (balance ${balance})` },
+        {
+          actorId: actor.id,
+          entity: 'RESOURCE',
+          entityId: type.id,
+          action: 'STOCK_MOVED',
+          summary: `${humanize(dto.type)}: ${dto.quantity} ${humanize(type.unit)} ${type.name} (balance ${balance})`,
+        },
         tx,
       );
       return movement;
@@ -247,36 +319,40 @@ export class ResourcesService {
   /** Atomic paired transfer between two Agahani stores / milling units / warehouses. */
   async transferStock(dto: StoreTransferDto, actor: AuthUser) {
     return this.prisma.$transaction(async (tx) => {
-      const [lockedRt, fromStore, toStore] = await Promise.all([
-        tx.$queryRaw<{ id: string; name: string; unit: string; currentStock: number }[]>`
-          SELECT id, name, unit::text AS unit, "currentStock"::float AS "currentStock"
-          FROM resource_types WHERE id = ${dto.resourceTypeId} FOR UPDATE`,
+      const [rt, fromStore, toStore] = await Promise.all([
+        this.repo.lockResourceTypeForUpdate(tx, dto.resourceTypeId),
         tx.store.findFirst({ where: { id: dto.fromStoreId, deletedAt: null } }),
         tx.store.findFirst({ where: { id: dto.toStoreId, deletedAt: null } }),
       ]);
-      const rt = lockedRt[0];
-      if (!rt) throw new NotFoundException('Resource type not found');
-      if (!fromStore || !toStore) throw new BadRequestException('Select valid source and destination stores');
+      if (!fromStore || !toStore)
+        throw new BadRequestException('Select valid source and destination stores');
 
-      const lockedSrc = await tx.$queryRaw<{ id: string; quantity: number }[]>`
-        SELECT id, quantity::float AS quantity
-        FROM stock_balances
-        WHERE "resourceTypeId" = ${dto.resourceTypeId} AND "storeId" = ${dto.fromStoreId}
-        FOR UPDATE`;
-      const currentSrc = lockedSrc[0]?.quantity ?? 0;
-      if (currentSrc < dto.quantity) {
-        throw new BadRequestException(`${fromStore.name} has only ${currentSrc} ${humanize(rt.unit)} available`);
-      }
+      const currentSrc = await this.repo.lockStoreBalanceForUpdate(
+        tx,
+        dto.resourceTypeId,
+        dto.fromStoreId,
+        fromStore.name,
+        dto.quantity,
+        rt.unit,
+      );
 
       const nextSrc = Math.round((currentSrc - dto.quantity) * 1000) / 1000;
       await tx.stockBalance.update({
-        where: { resourceTypeId_storeId: { resourceTypeId: dto.resourceTypeId, storeId: dto.fromStoreId } },
+        where: {
+          resourceTypeId_storeId: { resourceTypeId: dto.resourceTypeId, storeId: dto.fromStoreId },
+        },
         data: { quantity: nextSrc },
       });
 
       await tx.stockBalance.upsert({
-        where: { resourceTypeId_storeId: { resourceTypeId: dto.resourceTypeId, storeId: dto.toStoreId } },
-        create: { resourceTypeId: dto.resourceTypeId, storeId: dto.toStoreId, quantity: dto.quantity },
+        where: {
+          resourceTypeId_storeId: { resourceTypeId: dto.resourceTypeId, storeId: dto.toStoreId },
+        },
+        create: {
+          resourceTypeId: dto.resourceTypeId,
+          storeId: dto.toStoreId,
+          quantity: dto.quantity,
+        },
         update: { quantity: { increment: dto.quantity } },
       });
 
@@ -354,7 +430,9 @@ export class ResourcesService {
     if (!batch) throw new NotFoundException(`Batch ${batchCode} not found`);
 
     const [lab, moves] = await Promise.all([
-      this.prisma.labReport.findFirst({ where: { batchCode: { equals: batch.batchCode, mode: 'insensitive' } } }),
+      this.prisma.labReport.findFirst({
+        where: { batchCode: { equals: batch.batchCode, mode: 'insensitive' } },
+      }),
       this.prisma.stockMovement.findMany({
         where: { batchCode: batch.batchCode, storeId: { not: null } },
         include: { store: { select: { id: true, name: true } } },
@@ -411,7 +489,7 @@ export class ResourcesService {
             reportNumber: lab.reportNumber,
             sampleDrawnOn: lab.sampleDrawnOn.toISOString().slice(0, 10),
             reportIssuedOn: lab.reportIssuedOn.toISOString().slice(0, 10),
-            results: (Array.isArray(lab.results) ? lab.results : []) as unknown as NonNullable<BatchGenealogyResult['labReport']>['results'],
+            results: PublicLabResultsJsonSchema.parse(lab.results),
             summaryEn: lab.summaryEn,
             summaryHi: lab.summaryHi,
             pdfUrl: lab.pdfUrl,
@@ -490,7 +568,17 @@ export class ResourcesService {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.marketPrice.findMany({
         where,
-        include: { resourceType: { select: { id: true, code: true, name: true, unit: true, product: { select: { name: true } } } } },
+        include: {
+          resourceType: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              unit: true,
+              product: { select: { name: true } },
+            },
+          },
+        },
         orderBy: [{ priceDate: 'desc' }, { createdAt: 'desc' }],
         ...skipTake(q),
       }),
@@ -503,20 +591,24 @@ export class ResourcesService {
   async marketBoard(): Promise<MarketBoardRow[]> {
     const types = await this.prisma.resourceType.findMany({
       where: { isActive: true },
-      select: { id: true, code: true, name: true, variety: true, stage: true, unit: true, packSizeKg: true, avgCostInr: true, product: { select: { name: true, sortOrder: true } } },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        variety: true,
+        stage: true,
+        unit: true,
+        packSizeKg: true,
+        avgCostInr: true,
+        product: { select: { name: true, sortOrder: true } },
+      },
       orderBy: [{ product: { sortOrder: 'asc' } }, { name: 'asc' }],
     });
     const ids = types.map((t) => t.id);
     const since = new Date(Date.now() - 60 * 86_400_000);
     const [latest, history] = await Promise.all([
-      latestPrices(this.prisma, ids),
-      ids.length
-        ? this.prisma.$queryRaw<{ resourceTypeId: string; priceDate: Date; modal: number }[]>`
-            SELECT "resourceTypeId", "priceDate", AVG("modalPriceInr")::float AS modal
-            FROM market_prices
-            WHERE "resourceTypeId" IN (${Prisma.join(ids)}) AND "priceDate" >= ${since}
-            GROUP BY 1, 2 ORDER BY 2`
-        : Promise.resolve([]),
+      this.repo.latestPricesByType(ids),
+      this.repo.modalPriceSeriesSince(ids, since),
     ]);
     return types.map(({ product, packSizeKg, avgCostInr, ...t }) => ({
       resourceType: { ...t, product: { name: product.name } },
@@ -524,7 +616,10 @@ export class ResourcesService {
       ourAvgCostPerQuintal: costPerQuintal(n(avgCostInr), t.unit, n(packSizeKg)),
       history: history
         .filter((h) => h.resourceTypeId === t.id)
-        .map((h) => ({ priceDate: h.priceDate.toISOString().slice(0, 10), modalPriceInr: Math.round(h.modal) })),
+        .map((h) => ({
+          priceDate: h.priceDate.toISOString().slice(0, 10),
+          modalPriceInr: Math.round(h.modal),
+        })),
     }));
   }
 
@@ -532,7 +627,16 @@ export class ResourcesService {
     return this.prisma.marketPrice.findMany({
       where: { resourceTypeId, priceDate: { gte: new Date(Date.now() - days * 86_400_000) } },
       orderBy: { priceDate: 'asc' },
-      select: { id: true, market: true, stateCode: true, minPriceInr: true, maxPriceInr: true, modalPriceInr: true, priceDate: true, source: true },
+      select: {
+        id: true,
+        market: true,
+        stateCode: true,
+        minPriceInr: true,
+        maxPriceInr: true,
+        modalPriceInr: true,
+        priceDate: true,
+        source: true,
+      },
     });
   }
 }

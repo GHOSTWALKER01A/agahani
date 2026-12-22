@@ -19,7 +19,7 @@ export function proxy(request: NextRequest) {
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob:",
     "connect-src 'self' https://challenges.cloudflare.com",
-    "frame-src https://challenges.cloudflare.com",
+    'frame-src https://challenges.cloudflare.com',
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -38,5 +38,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!backend|_next/static|_next/image|images|geo|favicon.ico|robots.txt|sitemap.xml).*)'],
+  matcher: [
+    '/((?!backend|_next/static|_next/image|images|geo|favicon.ico|robots.txt|sitemap.xml).*)',
+  ],
 };

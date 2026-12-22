@@ -8,7 +8,7 @@
     "build": "prisma generate && nest build",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test tests/security.test.ts",
+    "test": "tsx --test tests/security.test.ts tests/api-modules.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
