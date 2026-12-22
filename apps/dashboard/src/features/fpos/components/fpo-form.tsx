@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FormProvider, useForm, useWatch, type FieldValues } from 'react-hook-form';
+import { FormProvider, useForm, useFormState, useWatch, type FieldValues } from 'react-hook-form';
 import { toast } from 'sonner';
 import {
   CreateFpoSchema,
@@ -78,7 +78,9 @@ function editDefaults(f: FpoDetail): FieldValues {
   };
 }
 
-export function FpoForm({ mode, fpo }: { mode: 'create' | 'edit'; fpo?: FpoDetail }) {
+type FpoFormProps = { mode: 'create'; fpo?: undefined } | { mode: 'edit'; fpo: FpoDetail };
+
+export function FpoForm({ mode, fpo }: FpoFormProps) {
   const router = useRouter();
   const form = useForm<FieldValues>({
     resolver: zodFormResolver<FieldValues>(mode === 'create' ? CreateFpoSchema : UpdateFpoSchema),
@@ -87,14 +89,14 @@ export function FpoForm({ mode, fpo }: { mode: 'create' | 'edit'; fpo?: FpoDetai
   });
   const [step, setStep] = useState(0);
   const [completed, setCompleted] = useState<Set<number>>(new Set());
-  const errors = form.formState.errors;
-  const errorSteps = useMemo(() => {
-    const set = new Set<number>();
-    FPO_FORM_STEPS.forEach(
-      (s, i) => (s.fields as readonly string[]).some((f) => errors[f]) && set.add(i),
-    );
-    return set;
-  }, [errors]);
+  // RHF mutates the errors object in place, so a memo keyed on it never re-runs and the step
+  // markers went stale. Deriving them each render is cheap (a handful of fields per step).
+  const { errors } = useFormState({ control: form.control });
+  const errorSteps = new Set(
+    FPO_FORM_STEPS.flatMap((s, i) =>
+      (s.fields as readonly string[]).some((f) => errors[f]) ? [i] : [],
+    ),
+  );
 
   const jumpToFirstError = () => {
     const path = firstErrorPath(form.formState.errors as Record<string, unknown>);
@@ -106,8 +108,10 @@ export function FpoForm({ mode, fpo }: { mode: 'create' | 'edit'; fpo?: FpoDetai
     setTimeout(() => document.getElementById(path)?.focus(), 50);
   };
   const onServerError = (err: unknown) => {
-    if (applyServerErrors(err, form.setError)) setTimeout(jumpToFirstError, 0);
-    return false;
+    // Errors mapped onto fields are shown (and focused) there, so skip the generic toast.
+    const mapped = applyServerErrors(err, form.setError);
+    if (mapped) setTimeout(jumpToFirstError, 0);
+    return mapped;
   };
 
   const create = useApiMutation((body: CreateFpoData) => api.post<FpoListItem>('/fpos', body), {
@@ -117,7 +121,8 @@ export function FpoForm({ mode, fpo }: { mode: 'create' | 'edit'; fpo?: FpoDetai
     onError: onServerError,
   });
   const update = useApiMutation(
-    (body: UpdateFpoData) => api.patch<FpoListItem>(`/fpos/${fpo!.id}`, body),
+    ({ id, body }: { id: string; body: UpdateFpoData }) =>
+      api.patch<FpoListItem>(`/fpos/${id}`, body),
     {
       invalidate: [['fpos'], ['fpo', fpo?.id], ['overview']],
       success: 'FPO saved',
@@ -142,8 +147,11 @@ export function FpoForm({ mode, fpo }: { mode: 'create' | 'edit'; fpo?: FpoDetai
       FPO_CLEARABLE_FIELDS,
     );
     update.mutate({
-      ...(values as UpdateFpoData),
-      clearFields: clearFields as UpdateFpoData['clearFields'],
+      id: fpo.id,
+      body: {
+        ...(values as UpdateFpoData),
+        clearFields: clearFields as UpdateFpoData['clearFields'],
+      },
     });
   };
 

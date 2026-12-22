@@ -7,8 +7,6 @@ import {
   formatNumber,
   formatQty,
   fullName,
-  type FarmerListItem,
-  type FpoListItem,
   type Paginated,
   type ProcurementLotItem,
 } from '@agahani/shared';
@@ -58,14 +56,6 @@ export function ProcurementBoard() {
   );
   const { data: stores } = useStoresLookup();
   const { data: types } = useResourceTypes();
-  const { data: farmers } = useApi<Paginated<FarmerListItem>>(
-    ['farmers', 'lookup-brief'],
-    `/farmers${qs({ pageSize: 100, sortBy: 'firstName', sortOrder: 'asc' })}`,
-  );
-  const { data: fpos } = useApi<Paginated<FpoListItem>>(
-    ['fpos', 'lookup-brief'],
-    `/fpos${qs({ pageSize: 100, sortBy: 'name', sortOrder: 'asc' })}`,
-  );
 
   const updatePayout = useApiMutation(
     ({ id, payoutStatus }: { id: string; payoutStatus: 'APPROVED' | 'PAID' }) =>
@@ -308,8 +298,6 @@ export function ProcurementBoard() {
         onClose={() => setOpenCreate(false)}
         stores={stores?.items ?? []}
         resourceTypes={types?.items ?? []}
-        farmers={farmers?.items ?? []}
-        fpos={fpos?.items ?? []}
       />
 
       <ConfirmDialog

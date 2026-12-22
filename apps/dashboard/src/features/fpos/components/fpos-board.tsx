@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Upload } from 'lucide-react';
 import {
@@ -13,7 +12,7 @@ import {
   type Paginated,
 } from '@agahani/shared';
 import { PageHeader } from '@/shared/components/layout/page-header';
-import { Button } from '@/shared/components/ui/button';
+import { Button, ButtonLink } from '@/shared/components/ui/button';
 import { Badge, StatusBadge } from '@/shared/components/ui/badge';
 import { Select } from '@/shared/components/ui/input';
 import { EmptyState, SearchInput } from '@/shared/components/ui/misc';
@@ -23,7 +22,7 @@ import { QualityBandBadge } from './fpo-quality-tab';
 import { canWrite, useApi, useSession } from '@/core/api/queries';
 import { qs } from '@/core/api/client';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
-import { useSortToggle, useUrlFilters } from '@/core/router/url-state';
+import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
 
 const DEFAULTS = {
   search: '',
@@ -93,7 +92,7 @@ export function FposBoard() {
       cell: (r) => (
         <span>
           {formatNumber(r.totalMembers)}
-          {r.womenMembers != null && (
+          {r.womenMembers != null && r.totalMembers > 0 && (
             <span className="block text-[13px] text-ink-500">
               {Math.round((r.womenMembers / r.totalMembers) * 100)}% women
             </span>
@@ -158,9 +157,7 @@ export function FposBoard() {
               <Button variant="secondary" onClick={() => setImportOpen(true)}>
                 <Upload className="size-4" aria-hidden /> Import CSV
               </Button>
-              <Link href="/fpos/new">
-                <Button>Register FPO</Button>
-              </Link>
+              <ButtonLink href="/fpos/new">Register FPO</ButtonLink>
             </div>
           )
         }
@@ -250,7 +247,7 @@ export function FposBoard() {
         loading={isFetching}
         error={error?.message}
         onRowClick={(r) => router.push(`/fpos/${r.id}`)}
-        sort={{ sortBy: f.sortBy, sortOrder: f.sortOrder as 'asc' | 'desc' }}
+        sort={{ sortBy: f.sortBy, sortOrder: asSortOrder(f.sortOrder) }}
         onSort={onSort}
         empty={
           filtered ? (
@@ -259,13 +256,7 @@ export function FposBoard() {
             <EmptyState
               title="No FPOs registered yet"
               body="Start with the FPOs you have already met in Garhwa, Daltonganj and Bihar."
-              action={
-                canWrite(user) && (
-                  <Link href="/fpos/new">
-                    <Button>Register FPO</Button>
-                  </Link>
-                )
-              }
+              action={canWrite(user) && <ButtonLink href="/fpos/new">Register FPO</ButtonLink>}
             />
           )
         }

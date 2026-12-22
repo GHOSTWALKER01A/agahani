@@ -27,7 +27,12 @@ export function LoginForm() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  // The API's resend cooldown is per target, so the countdown only applies to the address or
+  // number it was started for: switching to a different one must not stay blocked.
+  const [cooldownFor, setCooldownFor] = useState('');
   const codeRef = useRef<HTMLInputElement>(null);
+  const target = `${channel}:${identifier.trim().toLowerCase()}`;
+  const wait = cooldownFor === target ? cooldown : 0;
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -51,8 +56,12 @@ export function LoginForm() {
       setNotice(res.message);
       setStep('verify');
       setCooldown(60);
+      setCooldownFor(target);
     } catch (err) {
-      if (err instanceof ApiError && err.retryAfter) setCooldown(err.retryAfter);
+      if (err instanceof ApiError && err.retryAfter) {
+        setCooldown(err.retryAfter);
+        setCooldownFor(target);
+      }
       setError(err instanceof Error ? err.message : 'Could not send the code');
     } finally {
       setBusy(false);
@@ -133,8 +142,8 @@ export function LoginForm() {
               />
             </div>
           </Field>
-          <Button type="submit" loading={busy} disabled={cooldown > 0} className="w-full">
-            {cooldown > 0 ? `Send code again in ${cooldown}s` : 'Send code'}
+          <Button type="submit" loading={busy} disabled={wait > 0} className="w-full">
+            {wait > 0 ? `Send code again in ${wait}s` : 'Send code'}
           </Button>
         </form>
       ) : (
@@ -153,9 +162,10 @@ export function LoginForm() {
               id="code"
               inputMode="numeric"
               autoComplete="one-time-code"
-              maxLength={6}
               value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              // No maxLength: it would cut a pasted "123 456" to "123 45" before the digits are
+              // extracted. Strip non-digits first, then keep six.
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               className="h-12 text-center text-2xl tracking-[0.5em] tabular-nums"
               aria-invalid={!!error}
             />
@@ -178,10 +188,10 @@ export function LoginForm() {
             <button
               type="button"
               className="text-neel-700 hover:underline disabled:text-ink-400 disabled:no-underline"
-              disabled={cooldown > 0 || busy}
+              disabled={wait > 0 || busy}
               onClick={() => sendCode()}
             >
-              {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
+              {wait > 0 ? `Resend in ${wait}s` : 'Resend code'}
             </button>
           </div>
         </form>

@@ -1,5 +1,8 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useId, type ReactNode } from 'react';
 import { cn } from '@/core/utils/cn';
+import { FieldControlContext } from './field-context';
 
 interface FieldProps {
   label?: ReactNode;
@@ -12,11 +15,17 @@ interface FieldProps {
 }
 
 export function Field({ label, htmlFor, hint, error, required, className, children }: FieldProps) {
-  const describedBy = error ? `${htmlFor}-error` : hint ? `${htmlFor}-hint` : undefined;
+  // Without an explicit htmlFor the label used to point at nothing and the error ids rendered as
+  // "undefined-error"; generate a stable id instead and give it to the control via context.
+  const autoId = useId();
+  const id = htmlFor ?? autoId;
+  const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
+  const describedBy = error ? errorId : hint ? hintId : undefined;
   return (
-    <div className={cn('flex flex-col gap-1.5', className)} data-describedby={describedBy}>
+    <div className={cn('flex flex-col gap-1.5', className)}>
       {label && (
-        <label htmlFor={htmlFor} className="text-sm font-medium text-ink-800">
+        <label htmlFor={id} className="text-sm font-medium text-ink-800">
           {label}
           {required && (
             <span className="ml-0.5 text-sindoor-600" aria-hidden>
@@ -25,13 +34,15 @@ export function Field({ label, htmlFor, hint, error, required, className, childr
           )}
         </label>
       )}
-      {children}
+      <FieldControlContext.Provider value={{ id, describedBy, invalid: !!error }}>
+        {children}
+      </FieldControlContext.Provider>
       {error ? (
-        <p id={`${htmlFor}-error`} role="alert" className="text-sm text-sindoor-700">
+        <p id={errorId} role="alert" className="text-sm text-sindoor-700">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${htmlFor}-hint`} className="text-sm text-ink-500">
+        <p id={hintId} className="text-sm text-ink-500">
           {hint}
         </p>
       ) : null}

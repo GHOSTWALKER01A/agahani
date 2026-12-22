@@ -27,6 +27,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => setOpen(true)}
             className="rounded p-1.5 text-neel-100 hover:bg-neel-800"
             aria-label="Open menu"
+            aria-expanded={open}
+            aria-controls="main-navigation"
           >
             <Menu className="size-5" />
           </button>

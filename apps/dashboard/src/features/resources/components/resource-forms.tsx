@@ -99,7 +99,7 @@ export function ProductForm({ open, onClose }: { open: boolean; onClose: () => v
     invalidate: RESOURCE_KEYS,
     success: 'Product added',
     onSuccess: onClose,
-    onError: (e) => applyServerErrors(e, form.setError) && false,
+    onError: (e) => applyServerErrors(e, form.setError),
   });
   return (
     <SheetForm
@@ -175,7 +175,7 @@ export function ResourceTypeForm({
       invalidate: RESOURCE_KEYS,
       success: editing ? 'Resource type saved' : 'Resource type added',
       onSuccess: onClose,
-      onError: (e) => applyServerErrors(e, form.setError) && false,
+      onError: (e) => applyServerErrors(e, form.setError),
     },
   );
 
@@ -344,7 +344,7 @@ export function MovementForm({
     invalidate: RESOURCE_KEYS,
     success: 'Stock movement recorded',
     onSuccess: onClose,
-    onError: (e) => applyServerErrors(e, form.setError) && false,
+    onError: (e) => applyServerErrors(e, form.setError),
   });
 
   return (
@@ -465,7 +465,7 @@ export function PriceForm({
     invalidate: RESOURCE_KEYS,
     success: 'Price added',
     onSuccess: onClose,
-    onError: (e) => applyServerErrors(e, form.setError) && false,
+    onError: (e) => applyServerErrors(e, form.setError),
   });
   return (
     <SheetForm

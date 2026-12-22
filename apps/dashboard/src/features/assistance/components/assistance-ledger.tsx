@@ -32,10 +32,10 @@ import { EmptyState, Panel, SearchInput, StatBand } from '@/shared/components/ui
 import { PageSkeleton } from '@/shared/components/ui/skeletons';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
 import { canWrite, useApi, useApiMutation, useSession } from '@/core/api/queries';
-import { api, qs } from '@/core/api/client';
+import { api, describeError, qs } from '@/core/api/client';
 import { formatDate, monthLabel } from '@/core/utils/format';
 import { OPT, STATE_OPTIONS } from '@/core/utils/options';
-import { useSortToggle, useUrlFilters } from '@/core/router/url-state';
+import { asSortOrder, useSortToggle, useUrlFilters } from '@/core/router/url-state';
 import { AssistanceForm } from './assistance-form';
 import { AssistanceDetailSheet } from './assistance-detail';
 
@@ -55,6 +55,10 @@ const DEFAULTS = {
   sortBy: 'deliveredOn',
   sortOrder: 'desc',
   new: '',
+  // Prefill for a new record, kept apart from the farmerId/fpoId/requestId list filters.
+  forFarmer: '',
+  forFpo: '',
+  forRequest: '',
   open: '',
 };
 
@@ -65,18 +69,29 @@ function AssistanceContent() {
   const filters = {
     ...f,
     new: undefined,
+    forFarmer: undefined,
+    forFpo: undefined,
+    forRequest: undefined,
     open: undefined,
     page: undefined,
     sortBy: undefined,
     sortOrder: undefined,
   };
-  const listParams = { ...f, new: undefined, open: undefined, pageSize: 25 };
+  const listParams = {
+    ...f,
+    new: undefined,
+    forFarmer: undefined,
+    forFpo: undefined,
+    forRequest: undefined,
+    open: undefined,
+    pageSize: 25,
+  };
   const { data, isFetching, error } = useApi<Paginated<AssistanceListItem>>(
     ['assistance', listParams],
     `/assistance${qs(listParams)}`,
     { placeholderData: (p) => p },
   );
-  const { data: summary } = useApi<AssistanceSummary>(
+  const { data: summary, error: summaryError } = useApi<AssistanceSummary>(
     ['assistance-summary', filters],
     `/assistance/summary${qs(filters)}`,
   );
@@ -203,11 +218,29 @@ function AssistanceContent() {
             >
               <Download className="size-4" aria-hidden /> Export CSV
             </Button>
-            {canWrite(user) && <Button onClick={() => set({ new: '1' })}>Record assistance</Button>}
+            {canWrite(user) && (
+              <Button
+                onClick={() =>
+                  set({
+                    new: '1',
+                    forFarmer: f.farmerId,
+                    forFpo: f.fpoId,
+                    forRequest: f.requestId,
+                  })
+                }
+              >
+                Record assistance
+              </Button>
+            )}
           </>
         }
       />
 
+      {summaryError && !summary && (
+        <p role="alert" className="mb-3 text-sm text-sindoor-700">
+          Totals could not be loaded. {describeError(summaryError)}
+        </p>
+      )}
       <StatBand
         className="mb-6"
         items={[
@@ -311,6 +344,10 @@ function AssistanceContent() {
                 </li>
               ))}
             </ul>
+          ) : summaryError && !summary ? (
+            <p className="text-sm text-ink-500">Breakdown unavailable.</p>
+          ) : !summary ? (
+            <p className="text-sm text-ink-500">Loading…</p>
           ) : (
             <p className="text-sm text-ink-500">No assistance recorded for these filters.</p>
           )}
@@ -418,7 +455,7 @@ function AssistanceContent() {
         loading={isFetching}
         error={error?.message}
         onRowClick={(r) => set({ open: r.id, page: f.page })}
-        sort={{ sortBy: f.sortBy, sortOrder: f.sortOrder as 'asc' | 'desc' }}
+        sort={{ sortBy: f.sortBy, sortOrder: asSortOrder(f.sortOrder) }}
         onSort={onSort}
         empty={
           <EmptyState
@@ -442,23 +479,22 @@ function AssistanceContent() {
       )}
 
       <AssistanceForm
-        key={`${f.farmerId}:${f.fpoId}:${f.requestId}`}
+        key={`${f.forFarmer}:${f.forFpo}:${f.forRequest}`}
         open={f.new === '1'}
-        onClose={() =>
-          set({ new: '', ...(f.new ? { farmerId: '', fpoId: '', requestId: '' } : {}) })
-        }
-        prefill={
-          f.new
-            ? {
-                farmerId: f.farmerId || undefined,
-                fpoId: f.fpoId || undefined,
-                requestId: f.requestId || undefined,
-              }
-            : {}
-        }
-        onCreated={(a) => set({ open: a.id, new: '', farmerId: '', fpoId: '', requestId: '' })}
+        onClose={() => set({ new: '', forFarmer: '', forFpo: '', forRequest: '', page: f.page })}
+        prefill={{
+          farmerId: f.forFarmer || undefined,
+          fpoId: f.forFpo || undefined,
+          requestId: f.forRequest || undefined,
+        }}
+        onCreated={(a) => set({ open: a.id, new: '', forFarmer: '', forFpo: '', forRequest: '' })}
       />
-      <AssistanceDetailSheet id={f.open || null} onClose={() => set({ open: '', page: f.page })} />
+      {/* Keyed per record so the repayment draft never carries over to another entry. */}
+      <AssistanceDetailSheet
+        key={f.open || 'closed'}
+        id={f.open || null}
+        onClose={() => set({ open: '', page: f.page })}
+      />
     </>
   );
 }

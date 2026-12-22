@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button } from './button';
 import { Input } from './input';
+import { useNativeDialog } from './use-native-dialog';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -29,28 +30,14 @@ export function ConfirmDialog({
   tone = 'danger',
   loading,
 }: ConfirmDialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+  // Locked while the action runs, so Esc or a backdrop click can't hide an in-flight request.
+  const { requestClose, ...dialog } = useNativeDialog(open, onClose, !!loading);
   const titleId = useId();
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (open && !el.open) el.showModal();
-    if (!open && el.open) el.close();
-  }, [open]);
 
   return (
     <dialog
-      ref={ref}
+      {...dialog}
       aria-labelledby={titleId}
-      onClose={onClose}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
       className="m-auto w-full max-w-md rounded-xl border border-ink-200 bg-white p-0 text-ink-900 shadow-2xl backdrop:bg-ink-900/45"
     >
       {open && (
@@ -61,8 +48,9 @@ export function ConfirmDialog({
             </h2>
             <button
               type="button"
-              onClick={onClose}
-              className="rounded p-1 text-ink-500 hover:bg-ink-100"
+              onClick={requestClose}
+              disabled={loading}
+              className="rounded p-1 text-ink-500 hover:bg-ink-100 disabled:opacity-50"
               aria-label="Close dialog"
             >
               <X className="size-4" />
@@ -70,7 +58,7 @@ export function ConfirmDialog({
           </div>
           <div className="text-sm leading-relaxed text-ink-600">{description}</div>
           <div className="flex items-center justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={onClose} disabled={loading}>
+            <Button variant="ghost" onClick={requestClose} disabled={loading}>
               {cancelLabel}
             </Button>
             <Button
@@ -113,7 +101,7 @@ export function PromptDialog({
   initialValue = '',
   loading,
 }: PromptDialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const { requestClose, ...dialog } = useNativeDialog(open, onClose, !!loading);
   const titleId = useId();
   const inputId = useId();
   const [value, setValue] = useState(initialValue);
@@ -125,13 +113,6 @@ export function PromptDialog({
       setErr(null);
     }
   }, [open, initialValue]);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (open && !el.open) el.showModal();
-    if (!open && el.open) el.close();
-  }, [open]);
 
   function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -145,16 +126,8 @@ export function PromptDialog({
 
   return (
     <dialog
-      ref={ref}
+      {...dialog}
       aria-labelledby={titleId}
-      onClose={onClose}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
       className="m-auto w-full max-w-md rounded-xl border border-ink-200 bg-white p-0 text-ink-900 shadow-2xl backdrop:bg-ink-900/45"
     >
       {open && (
@@ -165,8 +138,9 @@ export function PromptDialog({
             </h2>
             <button
               type="button"
-              onClick={onClose}
-              className="rounded p-1 text-ink-500 hover:bg-ink-100"
+              onClick={requestClose}
+              disabled={loading}
+              className="rounded p-1 text-ink-500 hover:bg-ink-100 disabled:opacity-50"
               aria-label="Close dialog"
             >
               <X className="size-4" />
@@ -191,7 +165,7 @@ export function PromptDialog({
             {err && <p className="text-xs text-sindoor-700">{err}</p>}
           </div>
           <div className="flex items-center justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={onClose} disabled={loading}>
+            <Button variant="ghost" onClick={requestClose} disabled={loading}>
               Cancel
             </Button>
             <Button type="submit" loading={loading}>

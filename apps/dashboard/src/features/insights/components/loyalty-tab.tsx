@@ -2,16 +2,19 @@
 
 import Link from 'next/link';
 import { formatNumber, humanize, type SegmentSummaryResponse } from '@agahani/shared';
-import { Panel, StatBand } from '@/shared/components/ui/misc';
+import { EmptyState, Panel, StatBand } from '@/shared/components/ui/misc';
+import { describeError } from '@/core/api/client';
 import { useApi } from '@/core/api/queries';
 
 export function LoyaltySegmentsTab() {
-  const { data: segments } = useApi<SegmentSummaryResponse>(
+  const { data: segments, error } = useApi<SegmentSummaryResponse>(
     ['insights-segments'],
     '/insights/segments',
   );
 
-  if (!segments) return null;
+  if (error && !segments)
+    return <EmptyState title="Segments could not be loaded" body={describeError(error)} />;
+  if (!segments) return <p className="text-sm text-ink-500">Loading segments…</p>;
 
   return (
     <div className="space-y-6">

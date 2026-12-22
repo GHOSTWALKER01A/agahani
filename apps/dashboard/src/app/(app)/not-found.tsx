@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { Button } from '@/shared/components/ui/button';
+import { ButtonLink } from '@/shared/components/ui/button';
 
 export default function NotFound() {
   return (
@@ -8,9 +7,9 @@ export default function NotFound() {
       <p className="mt-2 text-ink-600">
         The link may be old, or the record may have been archived.
       </p>
-      <Link href="/" className="mt-6 inline-block">
-        <Button>Go to the home page</Button>
-      </Link>
+      <ButtonLink href="/" className="mt-6">
+        Go to the home page
+      </ButtonLink>
     </div>
   );
 }

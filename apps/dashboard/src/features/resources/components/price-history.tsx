@@ -17,6 +17,7 @@ import {
   type MarketBoardRow,
   type PriceHistoryPoint,
 } from '@agahani/shared';
+import { describeError } from '@/core/api/client';
 import { useApi } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
 import { Sheet } from '@/shared/components/ui/sheet';
@@ -29,7 +30,7 @@ export function PriceHistorySheet({
   onClose: () => void;
 }) {
   const id = row?.resourceType.id;
-  const { data, isLoading } = useApi<PriceHistoryPoint[]>(
+  const { data, isLoading, error } = useApi<PriceHistoryPoint[]>(
     ['price-history', id],
     id ? `/resources/types/${id}/price-history?days=90` : null,
   );
@@ -55,7 +56,11 @@ export function PriceHistorySheet({
       }
       wide
     >
-      {isLoading ? (
+      {error && !data ? (
+        <p role="alert" className="text-sindoor-700">
+          Price history could not be loaded. {describeError(error)}
+        </p>
+      ) : isLoading ? (
         <LoaderCircle
           className="mx-auto mt-16 size-6 animate-spin text-ink-500"
           aria-label="Loading"

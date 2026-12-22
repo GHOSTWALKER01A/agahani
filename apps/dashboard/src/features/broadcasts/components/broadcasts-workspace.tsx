@@ -20,7 +20,7 @@ import { Segmented } from '@/shared/components/ui/segmented';
 import { EmptyState, StatBand } from '@/shared/components/ui/misc';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
 import { PriceBroadcastSheet } from './price-broadcast-sheet';
-import { api, qs } from '@/core/api/client';
+import { api, describeError, qs } from '@/core/api/client';
 import { formatDate } from '@/core/utils/format';
 import { canWrite, isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
 
@@ -37,8 +37,16 @@ export function BroadcastsWorkspace() {
     ['broadcasts', page],
     `/broadcasts${qs({ page, pageSize: 20 })}`,
   );
-  const { data: inbox } = useApi<InboundMessageItem[]>(['inbound-messages'], '/inbound-messages');
-  const { data: recipients } = useApi<BroadcastRecipientItem[]>(
+  const {
+    data: inbox,
+    isLoading: inboxLoading,
+    error: inboxError,
+  } = useApi<InboundMessageItem[]>(['inbound-messages'], '/inbound-messages');
+  const {
+    data: recipients,
+    isLoading: recipientsLoading,
+    error: recipientsError,
+  } = useApi<BroadcastRecipientItem[]>(
     ['broadcast-recipients', inspectId],
     inspectId ? `/broadcasts/${inspectId}/recipients` : null,
   );
@@ -227,11 +235,17 @@ export function BroadcastsWorkspace() {
               </div>
             </div>
           ))}
-          {!inbox?.length && (
-            <EmptyState
-              title="No inbound replies yet"
-              body="WhatsApp/SMS replies (1 to sell produce, STOP/बंद to opt out, or location pins) land here."
-            />
+          {inboxError && !inbox ? (
+            <EmptyState title="Replies could not be loaded" body={describeError(inboxError)} />
+          ) : inboxLoading ? (
+            <p className="text-sm text-ink-500">Loading replies…</p>
+          ) : (
+            !inbox?.length && (
+              <EmptyState
+                title="No inbound replies yet"
+                body="WhatsApp/SMS replies (1 to sell produce, STOP/बंद to opt out, or location pins) land here."
+              />
+            )
           )}
         </div>
       )}
@@ -245,6 +259,16 @@ export function BroadcastsWorkspace() {
         title="Broadcast recipients & rendered messages"
       >
         <div className="space-y-2.5 text-xs">
+          {recipientsError && !recipients && (
+            <EmptyState
+              title="Recipients could not be loaded"
+              body={describeError(recipientsError)}
+            />
+          )}
+          {recipientsLoading && <p className="text-sm text-ink-500">Loading recipients…</p>}
+          {recipients && !recipients.length && (
+            <EmptyState title="No recipients" body="This broadcast has no recipients yet." />
+          )}
           {(recipients ?? []).map((r) => (
             <div key={r.id} className="rounded border border-ink-200 p-3">
               <div className="mb-1 flex items-center justify-between">

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import {
   CheckCircle2,
+  CircleAlert,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -26,7 +27,7 @@ import { Input, Select } from '@/shared/components/ui/input';
 import { Field } from '@/shared/components/ui/field';
 import { Sheet } from '@/shared/components/ui/sheet';
 import { Panel } from '@/shared/components/ui/misc';
-import { api } from '@/core/api/client';
+import { api, describeError } from '@/core/api/client';
 import { formatDate } from '@/core/utils/format';
 import { zodFormResolver } from '@/core/utils/forms';
 import { useApi, useApiMutation } from '@/core/api/queries';
@@ -52,6 +53,7 @@ export function SpreadsheetConnector({
   const {
     data: status,
     isLoading,
+    error: statusError,
     refetch,
   } = useApi<LeadSyncStatusPayload>(['lead-sync-status'], '/leads/sync/status');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -197,7 +199,11 @@ export function SpreadsheetConnector({
         </div>
       }
     >
-      {isLoading || !status ? (
+      {statusError && !status ? (
+        <p role="alert" className="text-sm text-sindoor-700">
+          Could not check the spreadsheet connection. {describeError(statusError)}
+        </p>
+      ) : isLoading || !status ? (
         <p className="text-sm text-ink-500">Checking spreadsheet connection…</p>
       ) : (
         <div className="space-y-4">
@@ -358,8 +364,13 @@ export function SpreadsheetConnector({
                   ? 'border-dhaan-200 bg-dhaan-50 text-dhaan-900'
                   : 'border-sindoor-200 bg-sindoor-50 text-sindoor-800'
               }`}
+              role={feedback.ok ? 'status' : 'alert'}
             >
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+              {feedback.ok ? (
+                <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+              ) : (
+                <CircleAlert className="size-4 shrink-0" aria-hidden />
+              )}
               <span>{feedback.message}</span>
             </div>
           )}

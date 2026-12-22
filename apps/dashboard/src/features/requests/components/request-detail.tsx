@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { LoaderCircle } from 'lucide-react';
 import {
@@ -15,7 +15,7 @@ import {
   type RequestDetail as Detail,
   type RequestStatus,
 } from '@agahani/shared';
-import { api } from '@/core/api/client';
+import { api, describeError } from '@/core/api/client';
 import {
   canWrite,
   useApi,
@@ -30,7 +30,7 @@ import { Button } from '@/shared/components/ui/button';
 import { StatusBadge } from '@/shared/components/ui/badge';
 import { Field } from '@/shared/components/ui/field';
 import { Select, Textarea } from '@/shared/components/ui/input';
-import { DetailList } from '@/shared/components/ui/misc';
+import { DetailList, EmptyState } from '@/shared/components/ui/misc';
 
 export function RequestDetailSheet({
   id,
@@ -42,21 +42,17 @@ export function RequestDetailSheet({
   onRecordAssistance: (r: Detail) => void;
 }) {
   const { data: user } = useSession();
-  const { data: r, isLoading } = useApi<Detail>(['request', id], id ? `/requests/${id}` : null);
+  const {
+    data: r,
+    isLoading,
+    error,
+  } = useApi<Detail>(['request', id], id ? `/requests/${id}` : null);
   const { data: users } = useAssignableUsers();
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
   const [notify, setNotify] = useState(false);
   const [comment, setComment] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setStatus('');
-    setNote('');
-    setNotify(false);
-    setComment('');
-    setFormError(null);
-  }, [id]);
 
   const invalidate = [['request', id], ['requests'], ['request-counts'], ['overview']] as const;
   const changeStatus = useApiMutation((body: unknown) => api.post(`/requests/${id}/status`, body), {
@@ -116,7 +112,9 @@ export function RequestDetailSheet({
         )
       }
     >
-      {isLoading || !r ? (
+      {error && !r ? (
+        <EmptyState title="This request could not be loaded" body={describeError(error)} />
+      ) : isLoading || !r ? (
         <LoaderCircle
           className="mx-auto mt-16 size-6 animate-spin text-ink-500"
           aria-label="Loading"

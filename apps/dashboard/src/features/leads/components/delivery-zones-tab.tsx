@@ -62,28 +62,7 @@ export function DeliveryZonesTab({ writer }: { writer: boolean }) {
   });
 
   const saveZone = useApiMutation(
-    (values: DeliveryZoneFormValues) => {
-      const payload = DeliveryZoneSchema.parse({
-        pincode: values.pincode,
-        locality: values.locality,
-        localities: values.locality
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-        city: values.city,
-        state: values.state,
-        status: values.status,
-        deliveryDays: values.deliveryDaysText
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-        orderCutoff: values.orderCutoff?.trim() || undefined,
-        minimumOrderInr: Number(values.minimumOrderInr || 0),
-        deliveryFeeInr: Number(values.deliveryFeeInr || 0),
-        isActive: true,
-      });
-      return api.post('/leads/delivery-zones', payload);
-    },
+    (payload: z.output<typeof DeliveryZoneSchema>) => api.post('/leads/delivery-zones', payload),
     {
       invalidate: [['delivery-zones']],
       success: 'Delivery zone saved',
@@ -93,6 +72,44 @@ export function DeliveryZonesTab({ writer }: { writer: boolean }) {
       },
     },
   );
+
+  const onValid = (values: DeliveryZoneFormValues) => {
+    const localities = values.locality
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const parsed = DeliveryZoneSchema.safeParse({
+      pincode: values.pincode,
+      // The first entry is the primary locality; the full list goes in `localities`.
+      locality: localities[0] ?? values.locality.trim(),
+      localities,
+      city: values.city,
+      state: values.state,
+      status: values.status,
+      deliveryDays: values.deliveryDaysText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      orderCutoff: values.orderCutoff?.trim() || undefined,
+      minimumOrderInr: Number(values.minimumOrderInr || 0),
+      deliveryFeeInr: Number(values.deliveryFeeInr || 0),
+      isActive: true,
+    });
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const field = issue?.path[0];
+      form.setError(
+        field === 'localities' || field === 'locality'
+          ? 'locality'
+          : field === 'deliveryDays'
+            ? 'deliveryDaysText'
+            : 'root',
+        { type: 'validate', message: issue?.message ?? 'Check the delivery zone details' },
+      );
+      return;
+    }
+    saveZone.mutate(parsed.data);
+  };
 
   const columns: Column<DeliveryZoneItem>[] = [
     {
@@ -157,11 +174,12 @@ export function DeliveryZonesTab({ writer }: { writer: boolean }) {
           </>
         }
       >
-        <form
-          id="delivery-zone-form"
-          onSubmit={form.handleSubmit((v) => saveZone.mutate(v))}
-          className="space-y-4"
-        >
+        <form id="delivery-zone-form" onSubmit={form.handleSubmit(onValid)} className="space-y-4">
+          {form.formState.errors.root?.message && (
+            <p role="alert" className="text-sm text-sindoor-700">
+              {form.formState.errors.root.message}
+            </p>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="6-digit Pincode" required error={form.formState.errors.pincode?.message}>
               <Input {...form.register('pincode')} placeholder="831005" />

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -58,6 +59,22 @@ const NAV = [
   },
 ] as const;
 
+const DESKTOP = '(min-width: 1024px)'; // Tailwind `lg`, where the sidebar is always shown.
+const subscribeDesktop = (cb: () => void) => {
+  const mq = window.matchMedia(DESKTOP);
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+};
+
+/** True at the `lg` breakpoint and up. The server assumes desktop (nothing inert). */
+function useIsDesktop() {
+  return useSyncExternalStore(
+    subscribeDesktop,
+    () => window.matchMedia(DESKTOP).matches,
+    () => true,
+  );
+}
+
 export function Sidebar({
   user,
   open,
@@ -68,6 +85,26 @@ export function Sidebar({
   onClose: () => void;
 }) {
   const pathname = usePathname();
+  const isDesktop = useIsDesktop();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  // Off-canvas on mobile: keep the hidden drawer out of the tab order and the accessibility tree.
+  const hidden = !open && !isDesktop;
+
+  // Move focus into the drawer when it opens, and back to where it was when it closes.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    return () => previous?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
   const signOut = async () => {
@@ -90,6 +127,8 @@ export function Sidebar({
           open ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-label="Main navigation"
+        id="main-navigation"
+        inert={hidden}
       >
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-start justify-between px-5 pt-6 pb-5">
@@ -97,6 +136,7 @@ export function Sidebar({
               <Wordmark />
             </Link>
             <button
+              ref={closeRef}
               type="button"
               onClick={onClose}
               className="rounded p-1 text-neel-200 hover:bg-neel-800 lg:hidden"

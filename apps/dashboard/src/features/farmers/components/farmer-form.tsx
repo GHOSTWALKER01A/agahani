@@ -7,6 +7,7 @@ import {
   useFieldArray,
   useForm,
   useFormContext,
+  useFormState,
   useWatch,
   type FieldValues,
 } from 'react-hook-form';
@@ -119,7 +120,10 @@ function editDefaults(f: FarmerDetail): FieldValues {
   };
 }
 
-export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?: FarmerDetail }) {
+type FarmerFormProps =
+  { mode: 'create'; farmer?: undefined } | { mode: 'edit'; farmer: FarmerDetail };
+
+export function FarmerForm({ mode, farmer }: FarmerFormProps) {
   const router = useRouter();
   const schema = mode === 'create' ? CreateFarmerSchema : UpdateFarmerSchema;
   const form = useForm<FieldValues>({
@@ -178,14 +182,14 @@ export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?:
     localStorage.removeItem(DRAFT_KEY);
   };
 
-  const errors = form.formState.errors;
-  const errorSteps = useMemo(() => {
-    const set = new Set<number>();
-    FARMER_FORM_STEPS.forEach(
-      (s, i) => (s.fields as readonly string[]).some((f) => errors[f]) && set.add(i),
-    );
-    return set;
-  }, [errors]);
+  // RHF mutates the errors object in place, so a memo keyed on it never re-runs and the step
+  // markers went stale. Deriving them each render is cheap (a handful of fields per step).
+  const { errors } = useFormState({ control: form.control });
+  const errorSteps = new Set(
+    FARMER_FORM_STEPS.flatMap((s, i) =>
+      (s.fields as readonly string[]).some((f) => errors[f]) ? [i] : [],
+    ),
+  );
 
   const jumpToFirstError = () => {
     const path = firstErrorPath(form.formState.errors as Record<string, unknown>);
@@ -205,8 +209,10 @@ export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?:
   };
 
   const onServerError = (err: Parameters<typeof applyServerErrors>[0]) => {
-    if (applyServerErrors(err, form.setError)) setTimeout(jumpToFirstError, 0);
-    return false;
+    // Errors mapped onto fields are shown (and focused) there, so skip the generic toast.
+    const mapped = applyServerErrors(err, form.setError);
+    if (mapped) setTimeout(jumpToFirstError, 0);
+    return mapped;
   };
 
   const create = useApiMutation(
@@ -222,7 +228,8 @@ export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?:
     },
   );
   const update = useApiMutation(
-    (body: UpdateFarmerData) => api.patch<FarmerListItem>(`/farmers/${farmer!.id}`, body),
+    ({ id, body }: { id: string; body: UpdateFarmerData }) =>
+      api.patch<FarmerListItem>(`/farmers/${id}`, body),
     {
       invalidate: [['farmers'], ['farmer', farmer?.id], ['overview']],
       success: 'Farmer profile saved',
@@ -239,8 +246,11 @@ export function FarmerForm({ mode, farmer }: { mode: 'create' | 'edit'; farmer?:
       FARMER_CLEARABLE_FIELDS,
     );
     update.mutate({
-      ...(values as UpdateFarmerData),
-      clearFields: clearFields as UpdateFarmerData['clearFields'],
+      id: farmer.id,
+      body: {
+        ...(values as UpdateFarmerData),
+        clearFields: clearFields as UpdateFarmerData['clearFields'],
+      },
     });
   };
   const onInvalid = () => {

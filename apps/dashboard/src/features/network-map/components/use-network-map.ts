@@ -13,6 +13,7 @@ import type {
 } from '@agahani/shared';
 import { api, qs } from '@/core/api/client';
 import { canWrite, useApi, useApiMutation, useSession } from '@/core/api/queries';
+import { useDebouncedValue } from '@/core/hooks/use-debounced-value';
 import {
   clampZoom,
   computeStateBoundsTransform,
@@ -57,6 +58,18 @@ export function useNetworkMap() {
     null,
   );
 
+  /** A farmer to select once the features for the region we flew to have arrived. */
+  const [pendingFarmerId, setPendingFarmerId] = useState<string | null>(null);
+
+  // Pan/zoom changes the transform on every pointer frame. Only fetch features for a view
+  // that has settled, instead of one request per frame.
+  const settledKey = useDebouncedValue(`${transform.k}|${transform.x}|${transform.y}`, 250);
+  const [settledK, settledX, settledY] = settledKey.split('|').map(Number) as [
+    number,
+    number,
+    number,
+  ];
+
   const effectiveBasemap = basemap === 'auto' ? (transform.k >= 7 ? 'satellite' : 'road') : basemap;
 
   const projection = useMemo(
@@ -75,50 +88,39 @@ export function useNetworkMap() {
   const path = useMemo(() => (projection ? geoPath(projection) : null), [projection]);
 
   const bbox = useMemo(() => {
-    if (!projection?.invert) {
-      return {
-        minLat: 19,
-        minLng: 79,
-        maxLat: 29,
-        maxLng: 90,
-        zoom: Math.round(transform.k * 2.5),
-      };
-    }
-    const tl = projection.invert([
-      (0 - transform.x) / transform.k,
-      (0 - transform.y) / transform.k,
-    ]) ?? [68, 37];
+    // No request until the state outlines (and so the projection) have loaded.
+    if (!projection?.invert) return null;
+    const tl = projection.invert([(0 - settledX) / settledK, (0 - settledY) / settledK]) ?? [
+      68, 37,
+    ];
     const br = projection.invert([
-      (MAP_WIDTH - transform.x) / transform.k,
-      (MAP_HEIGHT - transform.y) / transform.k,
+      (MAP_WIDTH - settledX) / settledK,
+      (MAP_HEIGHT - settledY) / settledK,
     ]) ?? [98, 6];
     return {
       minLat: Number(Math.max(6, Math.min(tl[1], br[1]) - 1).toFixed(4)),
       maxLat: Number(Math.min(38, Math.max(tl[1], br[1]) + 1).toFixed(4)),
       minLng: Number(Math.max(68, Math.min(tl[0], br[0]) - 1).toFixed(4)),
       maxLng: Number(Math.min(98, Math.max(tl[0], br[0]) + 1).toFixed(4)),
-      zoom: Math.min(20, Math.max(5, Math.round(5 + Math.log2(transform.k) * 3))),
+      zoom: Math.min(20, Math.max(5, Math.round(5 + Math.log2(settledK) * 3))),
     };
-  }, [projection, transform]);
+  }, [projection, settledK, settledX, settledY]);
 
+  const featureParams = bbox ? { ...bbox, stateCode, district, city, segment, crop, status } : null;
   const { data: features, isFetching } = useApi<MapFeaturesResponse>(
-    [
-      'map-features',
-      bbox.minLat,
-      bbox.maxLat,
-      bbox.minLng,
-      bbox.maxLng,
-      bbox.zoom,
-      stateCode,
-      district,
-      city,
-      segment,
-      crop,
-      status,
-    ],
-    `/map/features${qs({ ...bbox, stateCode, district, city, segment, crop, status })}`,
+    ['map-features', featureParams],
+    featureParams ? `/map/features${qs(featureParams)}` : null,
     { placeholderData: (p) => p },
   );
+
+  // Select the farmer we flew to as soon as the new region's features include them.
+  if (pendingFarmerId && features) {
+    const hit = features.farmers.find((f) => f.id === pendingFarmerId);
+    if (hit) {
+      setPendingFarmerId(null);
+      setSelectedFarmer(hit);
+    }
+  }
 
   const flyToLatLng = useCallback(
     (lat: number, lng: number, targetZoom = 7.5) => {
@@ -130,6 +132,18 @@ export function useNetworkMap() {
     },
     [projection],
   );
+
+  /** Flies to a farmer and selects them once that region's features have loaded. */
+  const jumpToFarmer = (id: string, lat: number, lng: number) => {
+    flyToLatLng(lat, lng, 11);
+    const hit = features?.farmers.find((f) => f.id === id);
+    if (hit) {
+      setPendingFarmerId(null);
+      setSelectedFarmer(hit);
+    } else {
+      setPendingFarmerId(id);
+    }
+  };
 
   const fitToStates = useCallback(
     (codes: readonly StateCode[]) => {
@@ -167,9 +181,7 @@ export function useNetworkMap() {
         setLookupResult(res);
         const first = res.matches[0];
         if (first && first.latitude != null && first.longitude != null) {
-          flyToLatLng(first.latitude, first.longitude, 11);
-          const hit = features?.farmers.find((f) => f.id === first.id);
-          if (hit) setSelectedFarmer(hit);
+          jumpToFarmer(first.id, first.latitude, first.longitude);
         }
       },
       onError: (err) => {
@@ -180,19 +192,16 @@ export function useNetworkMap() {
   );
 
   const askShareLink = useApiMutation(
-    ({ id }: { id: string; name: string }) =>
-      api.post<{ token: string; sharePath: string }>(`/farmers/${id}/location-requests`, {
-        type: 'FARM',
-        channel: 'WHATSAPP',
-      }),
+    ({ id, name }: { id: string; name: string }) =>
+      api
+        .post<{ token: string; sharePath: string }>(`/farmers/${id}/location-requests`, {
+          type: 'FARM',
+          channel: 'WHATSAPP',
+        })
+        .then((res) => ({ ...res, name })),
     {
       success: 'Share-location link created (72h single-use)',
-      onSuccess: (res) => {
-        setShareLinkInfo({
-          name: lookupResult?.matches[0]?.firstName ?? 'Farmer',
-          sharePath: res.sharePath,
-        });
-      },
+      onSuccess: (res) => setShareLinkInfo({ name: res.name, sharePath: res.sharePath }),
     },
   );
 
@@ -214,6 +223,7 @@ export function useNetworkMap() {
 
   const selectDistrict = useCallback(
     (d: MapDistrictNode) => {
+      setPendingFarmerId(null);
       setFocusedCity(null);
       setSelectedFarmer(null);
       setFocusedDistrict(d);
@@ -227,6 +237,7 @@ export function useNetworkMap() {
 
   const selectCity = useCallback(
     (c: MapCityNode) => {
+      setPendingFarmerId(null);
       setFocusedDistrict(null);
       setSelectedFarmer(null);
       setFocusedCity(c);
@@ -239,6 +250,7 @@ export function useNetworkMap() {
   );
 
   const clearGeoFilters = useCallback(() => {
+    setPendingFarmerId(null);
     setStateCode('');
     setDistrict('');
     setCity('');
@@ -297,6 +309,7 @@ export function useNetworkMap() {
     districtOptions,
     cityOptions,
     flyToLatLng,
+    jumpToFarmer,
     fitToStates,
     fitAllIndia,
     zoomAt,

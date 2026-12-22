@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, FormProvider, useForm, useWatch, type FieldValues } from 'react-hook-form';
 import {
   ASSISTANCE_TYPE_NATURE,
@@ -127,12 +127,20 @@ export function AssistanceForm({
   const repayable = useWatch({ control: form.control, name: 'isRepayable' });
   const status = useWatch({ control: form.control, name: 'status' });
 
+  // The last title this form filled in itself. While the title still equals it (or is empty),
+  // changing the type keeps the title in step; once staff type their own, it is left alone.
+  const autoTitle = useRef<string | null>(null);
+
   // Choosing a type pre-selects its usual nature (staff can still change it).
   useEffect(() => {
     if (!type) return;
     if (!form.getFieldState('nature').isDirty)
       form.setValue('nature', ASSISTANCE_TYPE_NATURE[type]);
-    if (!form.getValues('title')) form.setValue('title', humanize(type));
+    const title = form.getValues('title');
+    if (!title || title === autoTitle.current) {
+      autoTitle.current = humanize(type);
+      form.setValue('title', autoTitle.current);
+    }
     if (ASSISTANCE_TYPE_NATURE[type] === 'SERVICE') form.setValue('isRepayable', false);
   }, [type, form]);
 
@@ -152,7 +160,7 @@ export function AssistanceForm({
         onClose();
         onCreated?.(a);
       },
-      onError: (err) => applyServerErrors(err, form.setError) && false,
+      onError: (err) => applyServerErrors(err, form.setError),
     },
   );
 

@@ -26,7 +26,7 @@ import { DataTable, Pagination, type Column } from '@/shared/components/ui/table
 import { MovementForm, PriceForm, ProductForm, ResourceTypeForm } from './resource-forms';
 import { PriceHistorySheet } from './price-history';
 import { BatchGenealogyTab, StoreBalancesTab } from './supply-chain-tabs';
-import { api, qs } from '@/core/api/client';
+import { api, describeError, qs } from '@/core/api/client';
 import {
   canWrite,
   isAdmin,
@@ -68,7 +68,7 @@ export function ResourcesBoard() {
   const [f, set] = useUrlFilters(DEFAULTS);
   const [panel, setPanel] = useState<Panel>(null);
   const [history, setHistory] = useState<MarketBoardRow | null>(null);
-  const { data: types } = useResourceTypes({
+  const { data: types, error: typesError } = useResourceTypes({
     productId: f.productId,
     stage: f.stage,
     search: f.search,
@@ -154,7 +154,8 @@ export function ResourcesBoard() {
           f={f}
           set={set}
           items={types?.items}
-          loading={!types}
+          loading={!types && !typesError}
+          error={typesError && !types ? describeError(typesError) : undefined}
           writer={writer}
           admin={admin}
           onMove={(typeId) => setPanel({ kind: 'movement', typeId })}
@@ -202,6 +203,7 @@ function StockTab({
   set,
   items,
   loading,
+  error,
   writer,
   admin,
   onMove,
@@ -211,6 +213,7 @@ function StockTab({
   set: (p: Partial<typeof DEFAULTS>) => void;
   items?: ResourceTypeItem[];
   loading: boolean;
+  error?: string;
   writer: boolean;
   admin: boolean;
   onMove: (id: string) => void;
@@ -302,7 +305,13 @@ function StockTab({
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {error ? (
+              <tr>
+                <td colSpan={10} className="py-12">
+                  <EmptyState title="Stock could not be loaded" body={error} />
+                </td>
+              </tr>
+            ) : loading ? (
               <tr>
                 <td colSpan={10} className="py-14 text-center">
                   <LoaderCircle

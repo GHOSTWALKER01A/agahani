@@ -11,7 +11,7 @@ import {
   humanize,
   type AssistanceDetail,
 } from '@agahani/shared';
-import { api } from '@/core/api/client';
+import { api, describeError } from '@/core/api/client';
 import { canWrite, isAdmin, useApi, useApiMutation, useSession } from '@/core/api/queries';
 import { formatDate, formatDateTime, todayInput } from '@/core/utils/format';
 import { OPT } from '@/core/utils/options';
@@ -20,14 +20,15 @@ import { Button } from '@/shared/components/ui/button';
 import { StatusBadge } from '@/shared/components/ui/badge';
 import { Field } from '@/shared/components/ui/field';
 import { Input, Select } from '@/shared/components/ui/input';
-import { DetailList } from '@/shared/components/ui/misc';
+import { DetailList, EmptyState } from '@/shared/components/ui/misc';
 
 export function AssistanceDetailSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { data: user } = useSession();
-  const { data: a, isLoading } = useApi<AssistanceDetail>(
-    ['assistance-record', id],
-    id ? `/assistance/${id}` : null,
-  );
+  const {
+    data: a,
+    isLoading,
+    error: loadError,
+  } = useApi<AssistanceDetail>(['assistance-record', id], id ? `/assistance/${id}` : null);
   const [repay, setRepay] = useState({
     amountInr: '',
     paidOn: todayInput(),
@@ -84,7 +85,9 @@ export function AssistanceDetailSheet({ id, onClose }: { id: string | null; onCl
         ) : undefined
       }
     >
-      {isLoading || !a ? (
+      {loadError && !a ? (
+        <EmptyState title="This record could not be loaded" body={describeError(loadError)} />
+      ) : isLoading || !a ? (
         <LoaderCircle
           className="mx-auto mt-16 size-6 animate-spin text-ink-500"
           aria-label="Loading"
