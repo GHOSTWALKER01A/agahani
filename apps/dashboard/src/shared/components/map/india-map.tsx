@@ -62,6 +62,8 @@ export function IndiaMap({
     null,
   );
   const drag = useRef<{ px: number; py: number; moved: number } | null>(null);
+  // Mirrors "a drag is in progress" for the cursor: refs must not be read during render.
+  const [dragging, setDragging] = useState(false);
 
   const projection = useMemo(
     () =>
@@ -116,6 +118,7 @@ export function IndiaMap({
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     drag.current = { px: e.clientX, py: e.clientY, moved: 0 };
+    setDragging(true);
   };
   const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (!drag.current || e.buttons !== 1) return;
@@ -167,9 +170,16 @@ export function IndiaMap({
           aria-label={`Map of India by state, shaded by ${metricLabel.toLowerCase()}, with Agahani stores and FPOs`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
-          onPointerUp={() => setTimeout(() => (drag.current = null), 0)}
-          onPointerLeave={() => setTip(null)}
-          style={{ cursor: drag.current ? 'grabbing' : 'grab' }}
+          onPointerUp={() => {
+            setDragging(false);
+            // Cleared after the click handlers have read wasDrag().
+            setTimeout(() => (drag.current = null), 0);
+          }}
+          onPointerLeave={() => {
+            setTip(null);
+            setDragging(false);
+          }}
+          style={{ cursor: dragging ? 'grabbing' : 'grab' }}
         >
           <g transform={`translate(${t.x} ${t.y}) scale(${t.k})`}>
             {fc.features.map((f) => {

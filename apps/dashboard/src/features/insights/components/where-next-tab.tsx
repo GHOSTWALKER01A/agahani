@@ -48,15 +48,19 @@ export function WhereNextTab({ writer }: { writer: boolean }) {
     `/insights/where-next${qs({ mode, scenarioId })}`,
   );
 
-  const activeWeights = useMemo(() => {
-    if (sliderWeights) return sliderWeights;
-    return whereNext?.weights ?? {};
-  }, [sliderWeights, whereNext?.weights]);
+  // Read the fields once so the memo dependencies are exactly what the callbacks use (the React
+  // Compiler can then preserve these memos instead of skipping the component).
+  const serverWeights = whereNext?.weights;
+  const places = whereNext?.places;
+  const activeWeights = useMemo(
+    () => sliderWeights ?? serverWeights ?? {},
+    [sliderWeights, serverWeights],
+  );
 
-  const rankedPlaces = useMemo(() => {
-    if (!whereNext?.places.length) return [];
-    return scoreWhereNextPlaces(whereNext.places, activeWeights);
-  }, [whereNext?.places, activeWeights]);
+  const rankedPlaces = useMemo(
+    () => (places?.length ? scoreWhereNextPlaces(places, activeWeights) : []),
+    [places, activeWeights],
+  );
 
   const askAi = useApiMutation(
     () =>

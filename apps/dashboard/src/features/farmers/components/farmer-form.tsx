@@ -12,6 +12,7 @@ import {
   type FieldValues,
 } from 'react-hook-form';
 import { toast } from 'sonner';
+import { useHydrated } from '@/core/hooks/use-hydrated';
 import { Crosshair, Plus, Trash } from 'lucide-react';
 import {
   CreateFarmerSchema,
@@ -120,6 +121,36 @@ function editDefaults(f: FarmerDetail): FieldValues {
   };
 }
 
+type FarmerDraft = { savedAt: number; values: FieldValues };
+
+/** The draft saved by an earlier visit, minus anything sensitive. Browser-only. */
+function readStoredDraft(): FarmerDraft | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as FarmerDraft;
+    return { savedAt: parsed.savedAt, values: stripSensitive(parsed.values ?? {}) };
+  } catch {
+    return null; // unreadable draft
+  }
+}
+
+/** Drafts written by older versions may still hold bank details: rewrite them cleaned. */
+function scrubStoredDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as FarmerDraft;
+    const values = stripSensitive(parsed.values ?? {});
+    if (Object.keys(values).length !== Object.keys(parsed.values ?? {}).length) {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: parsed.savedAt, values }));
+    }
+  } catch {
+    /* unreadable or blocked storage */
+  }
+}
+
 type FarmerFormProps =
   { mode: 'create'; farmer?: undefined } | { mode: 'edit'; farmer: FarmerDetail };
 
@@ -133,7 +164,12 @@ export function FarmerForm({ mode, farmer }: FarmerFormProps) {
   });
   const [step, setStep] = useState(0);
   const [completed, setCompleted] = useState<Set<number>>(new Set());
-  const [draft, setDraft] = useState<{ savedAt: number; values: FieldValues } | null>(null);
+  // The draft found when the form opened (not a live view: autosave must not raise the banner).
+  const [draft, setDraft] = useState<FarmerDraft | null>(() =>
+    mode === 'create' ? readStoredDraft() : null,
+  );
+  // The server render has no localStorage, so only show the banner once hydrated.
+  const hydrated = useHydrated();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const fpoInitial = useMemo<PickedEntity | null>(
     () => (farmer?.fpo ? { id: farmer.fpo.id, label: farmer.fpo.name } : null),
@@ -142,37 +178,28 @@ export function FarmerForm({ mode, farmer }: FarmerFormProps) {
 
   // ---- draft autosave (create only) ----
   useEffect(() => {
-    if (mode !== 'create') return;
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { savedAt: number; values: FieldValues };
-        const values = stripSensitive(parsed.values ?? {});
-        // Drafts written by older versions may still hold bank details: rewrite them cleaned.
-        if (Object.keys(values).length !== Object.keys(parsed.values ?? {}).length) {
-          localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: parsed.savedAt, values }));
-        }
-        setDraft({ savedAt: parsed.savedAt, values });
-      }
-    } catch {
-      /* ignore unreadable drafts */
-    }
+    if (mode === 'create') scrubStoredDraft();
   }, [mode]);
   useEffect(() => {
     if (mode !== 'create') return;
-    const sub = form.watch((values) => {
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        const safe = stripSensitive(values);
-        try {
-          localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: Date.now(), values: safe }));
-        } catch {
-          /* storage full or blocked */
-        }
-      }, 800);
+    // subscribe (not watch): it doesn't re-render the form on every keystroke and is safe under
+    // the React Compiler.
+    const unsubscribe = form.subscribe({
+      formState: { values: true },
+      callback: ({ values }) => {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => {
+          const safe = stripSensitive(values);
+          try {
+            localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: Date.now(), values: safe }));
+          } catch {
+            /* storage full or blocked */
+          }
+        }, 800);
+      },
     });
     return () => {
-      sub.unsubscribe();
+      unsubscribe();
       clearTimeout(timer.current);
     };
   }, [form, mode]);
@@ -260,7 +287,7 @@ export function FarmerForm({ mode, farmer }: FarmerFormProps) {
 
   return (
     <FormProvider {...form}>
-      {draft && mode === 'create' && (
+      {hydrated && draft && mode === 'create' && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-haldi-200 bg-haldi-50 px-4 py-3 text-sm">
           <p>
             You have an unsaved farmer draft from{' '}

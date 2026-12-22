@@ -50,52 +50,45 @@ const NATURE_HELP: Record<string, string> = {
   SERVICE: 'Know-how or facilitation: training, soil tests, scheme enrolment, transport.',
 };
 
-export function AssistanceForm({
-  open,
-  onClose,
-  prefill = {},
-  onCreated,
-}: {
+/** Initial values for a new record. Only read on mount: the sheet body mounts fresh each time it opens. */
+function assistanceDefaults(prefill: AssistancePrefill) {
+  return {
+    farmerId: prefill.farmerId ?? '',
+    fpoId: prefill.fpoId ?? '',
+    requestId: prefill.requestId ?? '',
+    title: prefill.title ?? '',
+    resourceTypeId: prefill.resourceTypeId ?? '',
+    quantity: prefill.quantity ?? '',
+    unit: prefill.unit ?? '',
+    nature: 'IN_KIND',
+    status: 'DELIVERED',
+    deliveredOn: todayInput(),
+    beneficiaryCount: 1,
+    isRepayable: false,
+    fundingSource: 'Agahani',
+    evidenceUrls: [],
+  };
+}
+
+type AssistanceFormProps = {
   open: boolean;
   onClose: () => void;
   prefill?: AssistancePrefill;
   onCreated?: (a: AssistanceListItem) => void;
-}) {
-  const defaults = useMemo(
-    () => ({
-      farmerId: prefill.farmerId ?? '',
-      fpoId: prefill.fpoId ?? '',
-      requestId: prefill.requestId ?? '',
-      title: prefill.title ?? '',
-      resourceTypeId: prefill.resourceTypeId ?? '',
-      quantity: prefill.quantity ?? '',
-      unit: prefill.unit ?? '',
-      nature: 'IN_KIND',
-      status: 'DELIVERED',
-      deliveredOn: todayInput(),
-      beneficiaryCount: 1,
-      isRepayable: false,
-      fundingSource: 'Agahani',
-      evidenceUrls: [],
-    }),
-    // Depend on the values, not the object: callers pass a fresh object on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      prefill.farmerId,
-      prefill.fpoId,
-      prefill.requestId,
-      prefill.title,
-      prefill.resourceTypeId,
-      prefill.quantity,
-      prefill.unit,
-    ],
-  );
+};
+
+/** Mounts the form only while open, so every opening starts from the prefill (no reset effect). */
+export function AssistanceForm(props: AssistanceFormProps) {
+  return props.open ? <AssistanceFormBody {...props} /> : null;
+}
+
+function AssistanceFormBody({ open, onClose, prefill = {}, onCreated }: AssistanceFormProps) {
   const [beneficiary, setBeneficiary] = useState<'farmer' | 'fpo'>(
     prefill.fpoId && !prefill.farmerId ? 'fpo' : 'farmer',
   );
   const form = useForm<FieldValues>({
     resolver: zodFormResolver<FieldValues>(CreateAssistanceSchema),
-    defaultValues: defaults,
+    defaultValues: assistanceDefaults(prefill),
   });
   const { data: farmer } = useApi<FarmerDetail>(
     ['farmer', prefill.farmerId],
@@ -114,13 +107,6 @@ export function AssistanceForm({
     [fpo],
   );
   const { data: types } = useResourceTypes();
-
-  useEffect(() => {
-    if (open) {
-      form.reset(defaults);
-      setBeneficiary(prefill.fpoId && !prefill.farmerId ? 'fpo' : 'farmer');
-    }
-  }, [open, defaults, form, prefill.fpoId, prefill.farmerId]);
 
   const type = useWatch({ control: form.control, name: 'type' }) as AssistanceType | undefined;
   const nature = useWatch({ control: form.control, name: 'nature' });

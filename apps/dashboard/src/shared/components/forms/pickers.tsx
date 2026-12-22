@@ -249,7 +249,13 @@ function EntityField({
 }: EntityFieldProps & { kind: 'farmer' | 'fpo' }) {
   const { control, formState } = useFormContext();
   const [picked, setPicked] = useState<PickedEntity | null>(initial ?? null);
-  useEffect(() => setPicked(initial ?? null), [initial]);
+  // Follow a new `initial` (e.g. the prefilled record finished loading) during render rather than
+  // in an effect, which would paint the stale label first.
+  const [prevInitial, setPrevInitial] = useState(initial);
+  if (initial !== prevInitial) {
+    setPrevInitial(initial);
+    setPicked(initial ?? null);
+  }
   const error = errorAt(formState.errors, name);
 
   return (

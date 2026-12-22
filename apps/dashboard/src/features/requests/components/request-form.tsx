@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Controller, FormProvider, useForm, useWatch, type FieldValues } from 'react-hook-form';
 import {
   CreateRequestSchema,
@@ -43,7 +43,12 @@ const slaText = (p: Priority) => {
   return h <= 72 ? `${h} hours` : `${h / 24} days`;
 };
 
-export function RequestForm({ open, onClose, onCreated, farmerId, fpoId }: Props) {
+/** Mounts the form only while open, so every opening starts from the prefill (no reset effect). */
+export function RequestForm(props: Props) {
+  return props.open ? <RequestFormBody {...props} /> : null;
+}
+
+function RequestFormBody({ open, onClose, onCreated, farmerId, fpoId }: Props) {
   const [raisedBy, setRaisedBy] = useState<'farmer' | 'fpo'>(fpoId && !farmerId ? 'fpo' : 'farmer');
   const form = useForm<FieldValues>({
     resolver: zodFormResolver<FieldValues>(CreateRequestSchema),
@@ -76,20 +81,6 @@ export function RequestForm({ open, onClose, onCreated, farmerId, fpoId }: Props
   const { data: types } = useResourceTypes();
   const kind = useWatch({ control: form.control, name: 'kind' });
   const priority = useWatch({ control: form.control, name: 'priority' }) as Priority;
-
-  useEffect(() => {
-    if (open) {
-      form.reset({
-        kind: 'REQUIREMENT',
-        priority: 'MEDIUM',
-        channel: 'FIELD_VISIT',
-        farmerId: farmerId ?? '',
-        fpoId: fpoId ?? '',
-        attachments: [],
-      });
-      setRaisedBy(fpoId && !farmerId ? 'fpo' : 'farmer');
-    }
-  }, [open, farmerId, fpoId, form]);
 
   const create = useApiMutation(
     (body: CreateRequestData) => api.post<RequestListItem>('/requests', body),

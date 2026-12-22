@@ -27,7 +27,7 @@ export function NetworkMapCanvas({ m }: { m: NetworkMapState }) {
   } | null>(null);
 
   const googleKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-  const { transform: t, fc, projection, path, features, layers, effectiveBasemap } = m;
+  const { transform: t, fc, projection, path, features, layers, effectiveBasemap, zoomAt } = m;
 
   useEffect(() => {
     const el = svgRef.current;
@@ -37,11 +37,12 @@ export function NetworkMapCanvas({ m }: { m: NetworkMapState }) {
       const r = el.getBoundingClientRect();
       const cx = ((e.clientX - r.left) / r.width) * MAP_WIDTH;
       const cy = ((e.clientY - r.top) / r.height) * MAP_HEIGHT;
-      m.zoomAt(e.deltaY < 0 ? 1.28 : 0.78, cx, cy);
+      zoomAt(e.deltaY < 0 ? 1.28 : 0.78, cx, cy);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [m.zoomAt, fc]);
+    // fc: the <svg> only exists once the geo file has loaded, so re-bind then.
+  }, [zoomAt, fc]);
 
   const showHover = (
     e: ReactMouseEvent<SVGElement>,
