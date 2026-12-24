@@ -122,6 +122,7 @@ export function FilmOverlays({ onSkip }: { onSkip: () => void }) {
         {
           '--film-inset': data.preview ? '46px' : '24px',
           '--film-foot': data.preview ? '28px' : '0px',
+          '--film-bar': data.preview ? '36px' : '0px',
           '--card-w': 'clamp(272px, calc(var(--cloth-w, 0px) - 26px), 360px)',
         } as CSSProperties
       }
@@ -184,7 +185,10 @@ export function FilmOverlays({ onSkip }: { onSkip: () => void }) {
       <Side id="delivered">
         <DeliveredCard />
       </Side>
-      <Layer id="end" className="absolute inset-0 pt-16 pb-9 film-p:pt-14 film-s:pt-10 film-s:pb-7">
+      <Layer
+        id="end"
+        className="absolute inset-0 pt-16 pb-(--film-bar) film-p:pt-14 film-s:pt-10 film-s:pb-(--film-foot)"
+      >
         <EndSlate />
       </Layer>
     </div>

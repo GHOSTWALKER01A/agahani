@@ -1,16 +1,21 @@
 import { getHomePageData } from '@/core/api/public-api';
 import { ProductsSection } from '@/features/catalog/ProductsSection';
 import { GalleryStoresSection } from '@/features/gallery-stores/GalleryStoresSection';
-import { HeroSection } from '@/features/hero/HeroSection';
+import { FarmersSection } from '@/features/hero/FarmersSection';
 import { PackagingSection } from '@/features/packaging/PackagingSection';
 import { ReviewsSection } from '@/features/reviews/ReviewsSection';
+import { getFilmData } from '@/features/scroll-film/film-data';
+import { ScrollFilm } from '@/features/scroll-film/ScrollFilm';
 import { AreasSection } from '@/features/service-areas/AreasSection';
 
 export const revalidate = 1800;
 
 export default async function HomePage() {
-  const { stores, network, products, stories, reviews, reports } = await getHomePageData();
-  const sattuProduct = products.find((p) => p.slug === 'sattu') ?? products[0];
+  // The film shows live records only; a card with nothing behind it stays away.
+  const [film, { stores, network, products, stories, reviews }] = await Promise.all([
+    getFilmData(false),
+    getHomePageData(),
+  ]);
 
   const storeJsonLd = {
     '@context': 'https://schema.org',
@@ -33,13 +38,10 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(storeJsonLd) }}
       />
-      <HeroSection
-        stories={stories}
-        reviews={reviews.items}
-        reports={reports}
-        sampleMillingDate={sattuProduct?.latestMillingDate ?? '2026-11-21'}
-        sampleBatchCode={sattuProduct?.latestBatchCode ?? 'B2611-03'}
-      />
+      <div id="top">
+        <ScrollFilm data={film} />
+      </div>
+      <FarmersSection stories={stories} />
       <ReviewsSection summary={reviews.summary} reviews={reviews.items} />
       <AreasSection network={network} />
       <ProductsSection products={products} />
