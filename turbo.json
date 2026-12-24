@@ -5,6 +5,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["API_URL", "NEXT_PUBLIC_*", "NEXT_OUTPUT", "NEXT_DIST_DIR"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "dev": {
