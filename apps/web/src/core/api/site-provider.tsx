@@ -86,6 +86,10 @@ export function SiteProvider({
 
     const triggerOnce = () => {
       if (autoShownRef.current || open) return;
+      // Asking for a pincode during the scroll film, or the moment it is skipped, would cut it off.
+      // Wait until the visitor has moved half a screen past it.
+      const film = document.querySelector('[data-scroll-film]')?.getBoundingClientRect();
+      if (film && film.bottom > window.innerHeight * -0.5) return;
       autoShownRef.current = true;
       openLeadPopup({ source: 'POPUP' });
     };

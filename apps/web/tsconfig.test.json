@@ -16,6 +16,10 @@
     "src/features/hero/fallbacks.data.ts",
     "src/features/hero/hero-slides.ts",
     "src/features/gallery-stores/recipes.data.ts",
-    "src/features/service-areas/geo-districts.ts"
+    "src/features/service-areas/geo-districts.ts",
+    "src/features/scroll-film/scrollFilm.config.ts",
+    "src/features/scroll-film/film-copy.ts",
+    "src/features/scroll-film/film-data.ts",
+    "src/features/scroll-film/stage-fit.ts"
   ]
 }
