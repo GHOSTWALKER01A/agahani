@@ -23,7 +23,7 @@ const QR_MODULES =
 const BARCODE_BARS =
   'M2 2 h1 v18 h-1 Z M4 2 h3 v18 h-3 Z M8 2 h2 v18 h-2 Z M12 2 h3 v18 h-3 Z M17 2 h2 v18 h-2 Z M21 2 h2 v18 h-2 Z M24 2 h1 v18 h-1 Z M27 2 h2 v18 h-2 Z M30 2 h1 v18 h-1 Z M33 2 h1 v18 h-1 Z M35 2 h3 v18 h-3 Z M40 2 h3 v18 h-3 Z M45 2 h2 v18 h-2 Z M49 2 h2 v18 h-2 Z M53 2 h1 v18 h-1 Z M56 2 h1 v18 h-1 Z M59 2 h3 v18 h-3 Z M64 2 h3 v18 h-3 Z M68 2 h2 v18 h-2 Z M71 2 h3 v18 h-3 Z M75 2 h2 v18 h-2 Z M79 2 h1 v18 h-1 Z M81 2 h1 v18 h-1 Z';
 
-const NUTRITION_ROWS: [string, string, string, string][] = [
+export const NUTRITION_ROWS: [string, string, string, string][] = [
   ['Energy (kcal)', '347', '104', '5%'],
   ['Protein (g)', '9.7', '2.9', '5%'],
   ['Carbohydrate (g)', '76.9', '23.1', '—'],

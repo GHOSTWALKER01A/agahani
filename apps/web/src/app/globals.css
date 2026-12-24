@@ -42,6 +42,28 @@
   --color-ink-900: #2a211c;
 }
 
+/* Scroll film on phones, matching ScrollFilm.tsx: `film-p` held upright, with cards under the
+   picture; `film-s` held sideways, with cards beside it; `film-c` either way. */
+@custom-variant film-c {
+  @media (max-width: 768px),
+    (max-aspect-ratio: 4/5),
+    (min-aspect-ratio: 27/20) and (max-height: 500px) and (max-width: 1000px) {
+    @slot;
+  }
+}
+@custom-variant film-p {
+  @media (max-aspect-ratio: 4/5),
+    (max-width: 768px) and (max-aspect-ratio: 27/20),
+    (max-width: 768px) and (min-height: 501px) {
+    @slot;
+  }
+}
+@custom-variant film-s {
+  @media (min-aspect-ratio: 27/20) and (max-height: 500px) and (max-width: 1000px) {
+    @slot;
+  }
+}
+
 @layer base {
   html {
     color: var(--color-ink-900);
@@ -166,6 +188,76 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Scroll film: a hidden overflow makes the body its own scroll box, which stops the picture sticking. */
+body:has([data-scroll-film]) {
+  overflow-x: clip;
+}
+/* The site header floats over the opening, then the journey rail takes its place. */
+body:has([data-scroll-film]) [data-site-announcement] {
+  display: none;
+}
+body:has([data-scroll-film]) [data-site-header] {
+  position: fixed;
+  inset-inline: 0;
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 220ms;
+}
+html[data-film='stage'] [data-site-header] {
+  transform: translateY(-110%);
+  visibility: hidden;
+}
+html:not([data-film='done']) body:has([data-scroll-film]) [data-site-actions] {
+  display: none;
+}
+
+/* On phones the picture is as tall as the screen without the browser bars. What sits at its foot is
+   fixed to the screen instead, so it moves with the bars, and goes once the film is behind. */
+@media (max-width: 768px),
+  (max-aspect-ratio: 4/5),
+  (min-aspect-ratio: 27/20) and (max-height: 500px) and (max-width: 1000px) {
+  .film-dock {
+    position: fixed;
+  }
+  html[data-film='done'] .film-dock {
+    display: none;
+  }
+}
+
+.film-rail,
+.film-layer {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 200ms;
+}
+.film-rail {
+  transform: translateY(-100%);
+}
+.film-rail[data-on='true'],
+.film-layer[data-on='true'] {
+  visibility: visible;
+  opacity: 1;
+}
+.film-rail[data-on='true'] {
+  transform: none;
+}
+
+/* Held sideways there is no height to spare for the site header: the slimmer rail, which has the
+   language switch and the way out, shows from the start. */
+@media (min-aspect-ratio: 27/20) and (max-height: 500px) and (max-width: 1000px) {
+  html:not([data-film='done']) body:has([data-scroll-film]) [data-site-header] {
+    display: none;
+  }
+  .film-rail {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

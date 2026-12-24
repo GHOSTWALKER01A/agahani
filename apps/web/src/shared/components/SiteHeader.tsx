@@ -84,7 +84,7 @@ export function SiteHeader() {
       </a>
 
       {showAnnouncement && (
-        <div className="bg-neel-950 text-haldi-400">
+        <div data-site-announcement className="bg-neel-950 text-haldi-400">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-sm sm:px-6">
             <button
               type="button"
@@ -111,7 +111,7 @@ export function SiteHeader() {
         </div>
       )}
 
-      <header className="sticky top-0 z-40 bg-neel-900 text-white shadow-sm">
+      <header data-site-header className="sticky top-0 z-40 bg-neel-900 text-white shadow-sm">
         <div
           className={`mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 transition-[height] duration-150 sm:px-6 ${
             compact ? 'h-14' : 'h-[72px]'
@@ -279,7 +279,10 @@ export function SiteHeader() {
         </div>
       )}
 
-      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-ink-200 bg-white/95 px-3 py-2 backdrop-blur-sm md:hidden">
+      <div
+        data-site-actions
+        className="fixed right-0 bottom-0 left-0 z-30 border-t border-ink-200 bg-white/95 px-3 py-2 backdrop-blur-sm md:hidden"
+      >
         <div className="mx-auto grid max-w-md grid-cols-2 gap-2.5">
           <button
             type="button"
