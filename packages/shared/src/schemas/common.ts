@@ -132,6 +132,24 @@ export const stringList = (max = 20, itemMax = 60) =>
 
 export const urlList = (max = 10) => z.array(z.url('Enter a valid URL')).max(max).default([]);
 
+// ---------- PATCH schemas ----------
+type WithoutDefault<T> = T extends z.ZodDefault<infer Inner> ? Inner : T;
+
+/**
+ * The same object with every top-level `.default()` removed. Build PATCH schemas from this before
+ * `.partial()`: Zod 4 still applies defaults to absent keys of a partial object, so `{ notes }` would
+ * come out as `{ notes, status: 'PLANNED', crops: [], … }` and overwrite stored values.
+ */
+export function withoutDefaults<S extends z.ZodRawShape>(schema: z.ZodObject<S>) {
+  const shape = Object.fromEntries(
+    Object.entries(schema.shape).map(([key, field]) => [
+      key,
+      field instanceof z.ZodDefault ? field.removeDefault() : field,
+    ]),
+  ) as { [K in keyof S]: WithoutDefault<S[K]> };
+  return z.object(shape);
+}
+
 // ---------- Pagination ----------
 export const PaginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

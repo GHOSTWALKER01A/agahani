@@ -1,12 +1,188 @@
 {
   "version": 2,
   "skills": {
+    "accessibility": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "computedHash": "c668809f5df57feb87cc06f1bc37fb340d1d92e26bacb6edbeab9258d22e76a5",
+      "installMode": "copy",
+      "skillPath": "skills/accessibility/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github"
+    },
+    "blender-asset-qa": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "857a2a0414eea62bead830617d58fd2ca281e40a029d88ea43d98c9cca9a2c95",
+      "installMode": "copy",
+      "skillPath": "skills/blender-asset-qa/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-camera-framing": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "1615583589fd9fe958d6fb63651a32e7b29daf0eb4bcf39f1d2f0e28be7f64ca",
+      "installMode": "copy",
+      "skillPath": "skills/blender-camera-framing/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-compositing": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "46ab29e51ef4a33af138078ab77f4bf0fc5c4b93dc905146b74bf1948871bc0b",
+      "installMode": "copy",
+      "skillPath": "skills/blender-compositing/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-core": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "969852ea15b4f66da0bea177c5a8690e14729694fb06290c2c8a44f776f1953a",
+      "installMode": "copy",
+      "skillPath": "skills/blender-core/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-geometry-nodes": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "ca3a22a17c6f7fab9ca48e94f07e327a7aab13d8bf003490d1510cb2df49c2dc",
+      "installMode": "copy",
+      "skillPath": "skills/blender-geometry-nodes/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-hardsurface-modeling": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "9d9a6e23e4e3076572187caae574a6db9ce21d4093c766460c9e414c159c5287",
+      "installMode": "copy",
+      "skillPath": "skills/blender-hardsurface-modeling/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-lighting-lookdev": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "6aade2092e972ce6ab69658ddc91e103dbb147c55314a22004cd5b5498c2c481",
+      "installMode": "copy",
+      "skillPath": "skills/blender-lighting-lookdev/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-pbr-materials": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "83e3aa243e7562308823e15dcf3d5a27d9195a1f7b406124f37e3a3c1ec55dde",
+      "installMode": "copy",
+      "skillPath": "skills/blender-pbr-materials/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-rendering": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "b2a57049735b999988022c548549fcbe6a708b3e00dd6f221f39c538d7d0f353",
+      "installMode": "copy",
+      "skillPath": "skills/blender-rendering/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-scene-setup": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "11e951f2bdc1f0c01de25fe0e318aa1ff90b6bec179089c9734c723036136af5",
+      "installMode": "copy",
+      "skillPath": "skills/blender-scene-setup/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-simulation": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "69f5df6d5ba787f23216969ade8cb09f39d4a38d4a824229fb06c3b187ad6746",
+      "installMode": "copy",
+      "skillPath": "skills/blender-simulation/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "blender-video-editing": {
+      "commit": "04fbfe6f4e93a9c9df623144e4ba64e43645a58b",
+      "computedHash": "bab6e814b467a0f3432a87404d895c702ffa43e7a2573cf7cc74e3e02d1f9417",
+      "installMode": "copy",
+      "skillPath": "skills/blender-video-editing/SKILL.md",
+      "source": "EL4CTEO/blender-skills",
+      "sourceType": "github"
+    },
+    "core-web-vitals": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "computedHash": "de50c203aa9dafa8dee9dd8c06782e3fc610704b83c1c408e4c5ee2337c4cd2a",
+      "installMode": "copy",
+      "skillPath": "skills/core-web-vitals/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github"
+    },
     "design-taste-frontend": {
       "source": "Leonxlnx/taste-skill",
       "commit": "d1a2bb41d927083ac7118f60cfc9cdf711810ea0",
       "sourceType": "github",
       "skillPath": "skills/taste-skill/SKILL.md",
       "computedHash": "b10eab0a9684cd09cf34c31ef04a3bf530a5f4404422f9c520d42372d670c7fc"
+    },
+    "gsap-core": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "computedHash": "dfc8ba849fa8b81c8cc60964ee2a5fa8db4b2a2611801cf549a5b267b8284fa5",
+      "installMode": "copy",
+      "skillPath": "skills/gsap-core/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github"
+    },
+    "gsap-performance": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "computedHash": "4dd4382cad329927a248fbe55c426901f2bf4f5c598db6ef5ec38c19861b829f",
+      "installMode": "copy",
+      "skillPath": "skills/gsap-performance/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github"
+    },
+    "gsap-plugins": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "computedHash": "328b52a98e9704c0349ba2cee23a6a92376c06b6b1fd3e60e5c20395b55e25e8",
+      "installMode": "copy",
+      "skillPath": "skills/gsap-plugins/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github"
+    },
+    "gsap-react": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "computedHash": "35fd08f2cbfc945f1a8cdd39e232882a19e27781a4043ee1bc71f65432f03389",
+      "installMode": "copy",
+      "skillPath": "skills/gsap-react/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github"
+    },
+    "gsap-scrolltrigger": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "computedHash": "c29c5a0fb1506a7f577fe68282eafc6df14b8d2b8ecd24f1f05836f5a0957b67",
+      "installMode": "copy",
+      "skillPath": "skills/gsap-scrolltrigger/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github"
+    },
+    "gsap-timeline": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "computedHash": "622140f48b7aa6bcf2f4d4c050b8fa20effa533688a1650854f5ffc1be169a0b",
+      "installMode": "copy",
+      "skillPath": "skills/gsap-timeline/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github"
+    },
+    "performance": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "computedHash": "06902ebc4a8b91bfb8d1a99a03f186f0535b03d1a776ef751206104ef9b86c4c",
+      "installMode": "copy",
+      "skillPath": "skills/performance/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github"
+    },
+    "scroll-scrubbed-visual-sequence": {
+      "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+      "computedHash": "59f4790741896332dbf7580d65c19bc53d31dd1ffc093162d00efc04fc3222a2",
+      "installMode": "copy",
+      "skillPath": "agent-skills/web-design/scroll-scrubbed-visual-sequence/SKILL.md",
+      "source": "MengTo/Skills",
+      "sourceType": "github"
     }
   }
 }

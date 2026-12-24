@@ -30,6 +30,7 @@ import {
   requiredText,
   stateCode,
   stringList,
+  withoutDefaults,
 } from './common';
 
 export const FpoBaseSchema = z.object({
@@ -227,7 +228,8 @@ export const FPO_CLEARABLE_FIELDS = [
   'notes',
 ] as const;
 
-export const UpdateFpoSchema = FpoBaseSchema.partial()
+export const UpdateFpoSchema = withoutDefaults(FpoBaseSchema)
+  .partial()
   .extend({
     clearFields: z.array(z.enum(FPO_CLEARABLE_FIELDS)).max(FPO_CLEARABLE_FIELDS.length).default([]),
   })

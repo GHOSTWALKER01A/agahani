@@ -1,0 +1,105 @@
+# FPOs: farmer producer organisations, bulk CSV import and quality score.
+# Sign in with auth.http first. Writes need FIELD_OFFICER or higher; delete is ADMIN.
+# Lab reports that feed the quality score are in quality.http.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@fpoId = {{createFpo.response.body.$.id}}
+@archiveFpoId = {{createFpoToArchive.response.body.$.id}}
+
+### List FPOs (page, pageSize ≤ 100, search, sortBy, sortOrder)
+# Expect: 200
+GET {{baseUrl}}/fpos?page=1&pageSize=20
+
+### Filter FPOs
+# Filters: stateCode, district, partnershipStatus, qualityBand, legalForm, resourceTypeId, giAuthorisedUser
+# Expect: 200
+GET {{baseUrl}}/fpos?stateCode=BR&partnershipStatus=ACTIVE&legalForm=PRODUCER_COMPANY
+
+### Register an FPO
+# Expect: 201
+# @name createFpo
+POST {{baseUrl}}/fpos
+Content-Type: application/json
+
+{
+  "name": "Garhwa Kisan Producer Company {{$randomInt 1000 9999}}",
+  "shortName": "GKPC",
+  "legalForm": "PRODUCER_COMPANY",
+  "block": "Chinia",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "chairpersonName": "Sita Devi",
+  "chairpersonPhone": "9{{$randomInt 100000000 999999999}}",
+  "totalMembers": 320,
+  "womenMembers": 120,
+  "primaryCommodities": ["Paddy", "Makhana"],
+  "promotionScheme": "CSS_10K_FPO",
+  "hasWarehouse": true,
+  "warehouseCapacityMt": 250,
+  "partnershipStatus": "IN_DISCUSSION"
+}
+
+### One FPO with members, commodities and contacts
+# Expect: 200
+GET {{baseUrl}}/fpos/{{fpoId}}
+
+### Update only the fields you send (clearFields empties optional fields)
+# Expect: 200
+PATCH {{baseUrl}}/fpos/{{fpoId}}
+Content-Type: application/json
+
+{
+  "partnershipStatus": "SAMPLING",
+  "notes": "Two 2 kg Katarni samples requested for lab testing"
+}
+
+### Quality score and band from confirmed lab results
+# Expect: 200
+GET {{baseUrl}}/fpos/{{fpoId}}/quality
+
+### Bulk import: CSV template
+# Expect: 200
+GET {{baseUrl}}/fpos/import/template
+
+### Bulk import: dry run (FIELD_OFFICER+)
+# Expect: 201
+POST {{baseUrl}}/fpos/import/preview
+Content-Type: application/json
+
+{
+  "fileName": "fpos.csv",
+  "csvText": "name,shortName,legalForm,cin,block,district,stateCode,chairpersonName,chairpersonPhone,totalMembers,primaryCommodities,partnershipStatus\nSultanganj Agro Producer Company {{$randomInt 1000 9999}},SAPC,PRODUCER_COMPANY,,Sultanganj,Bhagalpur,BR,Ram Lal,9{{$randomInt 100000000 999999999}},250,Katarni Paddy,PROSPECT\n"
+}
+
+### Bulk import: create the READY rows (FIELD_OFFICER+)
+# Expect: 201
+POST {{baseUrl}}/fpos/import/commit
+Content-Type: application/json
+
+{
+  "fileName": "fpos.csv",
+  "csvText": "name,shortName,legalForm,cin,block,district,stateCode,chairpersonName,chairpersonPhone,totalMembers,primaryCommodities,partnershipStatus\nKahalgaon Farmers Producer Company {{$randomInt 1000 9999}},KFPC,PRODUCER_COMPANY,,Kahalgaon,Bhagalpur,BR,Meena Devi,9{{$randomInt 100000000 999999999}},180,Paddy,PROSPECT\n"
+}
+
+### An FPO to archive below
+# Expect: 201
+# @name createFpoToArchive
+POST {{baseUrl}}/fpos
+Content-Type: application/json
+
+{
+  "name": "Archive Example FPO {{$randomInt 1000 9999}}",
+  "legalForm": "COOPERATIVE_SOCIETY",
+  "block": "Chinia",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "chairpersonName": "Ram Lal",
+  "chairpersonPhone": "9{{$randomInt 100000000 999999999}}",
+  "totalMembers": 50,
+  "primaryCommodities": ["Paddy"]
+}
+
+### Archive (soft-delete) an FPO (ADMIN)
+# Expect: 200
+DELETE {{baseUrl}}/fpos/{{archiveFpoId}}

@@ -15,10 +15,11 @@ import { TokenService } from './token.service';
       useFactory: (config: ConfigService<Env, true>) => ({
         secret: config.get('JWT_ACCESS_SECRET', { infer: true }),
         signOptions: {
+          algorithm: 'HS256',
           expiresIn: config.get('JWT_ACCESS_TTL_SECONDS', { infer: true }),
           issuer: 'agahani-api',
         },
-        verifyOptions: { issuer: 'agahani-api' },
+        verifyOptions: { algorithms: ['HS256'], issuer: 'agahani-api' },
       }),
     }),
   ],

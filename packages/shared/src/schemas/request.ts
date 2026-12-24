@@ -19,6 +19,7 @@ import {
   optionalText,
   requiredText,
   urlList,
+  withoutDefaults,
 } from './common';
 
 export const RequestBaseSchema = z.object({
@@ -54,10 +55,12 @@ export const CreateRequestSchema = RequestBaseSchema.superRefine((d, ctx) => {
 export type CreateRequestInput = z.input<typeof CreateRequestSchema>;
 export type CreateRequestData = z.output<typeof CreateRequestSchema>;
 
-export const UpdateRequestSchema = RequestBaseSchema.omit({
-  farmerId: true,
-  fpoId: true,
-}).partial();
+export const UpdateRequestSchema = withoutDefaults(RequestBaseSchema)
+  .omit({
+    farmerId: true,
+    fpoId: true,
+  })
+  .partial();
 export type UpdateRequestInput = z.input<typeof UpdateRequestSchema>;
 
 export const ChangeRequestStatusSchema = z

@@ -20,6 +20,7 @@ import {
   requiredNumber,
   requiredText,
   stateCode,
+  withoutDefaults,
 } from './common';
 
 // ---------- Main products (Rice, Dal, Besan, Sattu, Makhana …) ----------
@@ -40,7 +41,7 @@ export const ProductBaseSchema = z.object({
 });
 export const CreateProductSchema = ProductBaseSchema;
 export type CreateProductInput = z.input<typeof CreateProductSchema>;
-export const UpdateProductSchema = ProductBaseSchema.partial();
+export const UpdateProductSchema = withoutDefaults(ProductBaseSchema).partial();
 
 // ---------- Resource types (the variety / grade / stage under a product) ----------
 export const ResourceTypeBaseSchema = z.object({
@@ -97,8 +98,9 @@ const resourceTypeRules = (
 
 export const CreateResourceTypeSchema = ResourceTypeBaseSchema.superRefine(resourceTypeRules);
 export type CreateResourceTypeInput = z.input<typeof CreateResourceTypeSchema>;
-export const UpdateResourceTypeSchema =
-  ResourceTypeBaseSchema.partial().superRefine(resourceTypeRules);
+export const UpdateResourceTypeSchema = withoutDefaults(ResourceTypeBaseSchema)
+  .partial()
+  .superRefine(resourceTypeRules);
 export type UpdateResourceTypeInput = z.input<typeof UpdateResourceTypeSchema>;
 
 export const ResourceTypeQuerySchema = PaginationQuerySchema.extend({

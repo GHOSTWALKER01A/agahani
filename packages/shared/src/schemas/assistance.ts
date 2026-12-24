@@ -20,6 +20,7 @@ import {
   requiredNumber,
   requiredText,
   urlList,
+  withoutDefaults,
 } from './common';
 
 export const AssistanceBaseSchema = z.object({
@@ -99,7 +100,8 @@ export const CreateAssistanceSchema = AssistanceBaseSchema.superRefine((d, ctx) 
 export type CreateAssistanceInput = z.input<typeof CreateAssistanceSchema>;
 export type CreateAssistanceData = z.output<typeof CreateAssistanceSchema>;
 
-export const UpdateAssistanceSchema = AssistanceBaseSchema.omit({ farmerId: true, fpoId: true })
+export const UpdateAssistanceSchema = withoutDefaults(AssistanceBaseSchema)
+  .omit({ farmerId: true, fpoId: true })
   .partial()
   .superRefine((d, ctx) => assistanceRules(d, ctx, false));
 export type UpdateAssistanceInput = z.input<typeof UpdateAssistanceSchema>;

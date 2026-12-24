@@ -8,6 +8,7 @@ import { paginate, skipTake } from '../../core/http/pagination';
 import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { CodeService } from '../../core/utils/code.service';
 import { ActivityService } from '../activity/activity.service';
+import { assertAssignable } from '../users/assignable';
 import { LeadSyncService } from './lead-sync.service';
 import type { CreateLeadDto, LeadQueryDto, UpdateLeadDto } from './public.dto';
 
@@ -175,6 +176,7 @@ export class PublicLeadsService {
   }
 
   async updateLead(id: string, dto: UpdateLeadDto, actor: AuthUser) {
+    if (dto.assignedToId) await assertAssignable(this.prisma, dto.assignedToId);
     const lead = await this.prisma.lead.update({ where: { id }, data: dto });
     await this.activity.log({
       actorId: actor.id,

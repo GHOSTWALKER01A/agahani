@@ -9,7 +9,7 @@ import {
   Query,
   DefaultValuePipe,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ADMINS, Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
 import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { ResourcesService } from './resources.service';
@@ -115,6 +115,7 @@ export class ResourcesController {
   }
 
   @Get('types/:id/price-history')
+  @ApiQuery({ name: 'days', required: false, type: Number, description: '1–365, default 90' })
   priceHistory(
     @Param('id') id: string,
     @Query('days', new DefaultValuePipe(90), ParseIntPipe) days: number,

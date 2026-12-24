@@ -1,0 +1,96 @@
+# Agahani API: sign in and get an access + refresh token
+#
+# Written for the VS Code REST Client extension (humao.rest-client). Run the requests top to
+# bottom with "Send Request". Every other .http file in this folder assumes you signed in here.
+#
+# How sign-in works
+#   1. POST /auth/otp/request  sends a 6-digit code by email (SMTP) or SMS (Twilio).
+#   2. POST /auth/otp/verify   checks the code and sets two httpOnly cookies:
+#        agh_at  access token: JWT (HS256), lives JWT_ACCESS_TTL_SECONDS (15 min)
+#        agh_rt  refresh token: random, single-use, lives REFRESH_TTL_DAYS (7 days)
+#   3. POST /auth/refresh      trades agh_rt for a new pair. Replaying a refresh token that was
+#      already rotated (after a 15 s grace for parallel tabs) is treated as theft: every session
+#      of that user is revoked.
+#
+# REST Client keeps cookies between requests and across files, so once "Verify the code" succeeds
+# the other .http files are signed in. Both tokens are visible in the Set-Cookie response headers
+# of "Verify the code" and "Rotate the tokens".
+#
+# Local development: with NODE_ENV=development, addresses in DEV_FIXED_OTP_TARGETS
+# (apps/api/.env) always receive DEV_FIXED_OTP_CODE (123456 by default), so no email is needed.
+# For other addresses, the code is printed in the API log while SMTP/Twilio are not configured.
+#
+# Limits: 5 code requests and 10 verifications per minute per IP; one code per address every
+# OTP_RESEND_COOLDOWN_SECONDS (429 with retryAfter); a code dies after OTP_MAX_ATTEMPTS wrong tries.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@email = admin@agahani.in
+@code = 123456
+@phone = 9876543210
+
+### Liveness (no auth)
+# Expect: 200
+GET {{baseUrl}}/health
+
+### Readiness: checks the database (no auth)
+# Expect: 200
+GET {{baseUrl}}/health/ready
+
+### 1. Request a sign-in code by email
+# The answer is the same whether or not the address belongs to a team member.
+# Expect: 200
+# @name requestOtp
+POST {{baseUrl}}/auth/otp/request
+Content-Type: application/json
+
+{
+  "channel": "EMAIL",
+  "identifier": "{{email}}"
+}
+
+### 2. Verify the code: sets the agh_at and agh_rt cookies
+# Expect: 200
+# @name verifyOtp
+POST {{baseUrl}}/auth/otp/verify
+Content-Type: application/json
+
+{
+  "channel": "EMAIL",
+  "identifier": "{{email}}",
+  "code": "{{code}}"
+}
+
+### 3. Who am I
+# Expect: 200
+GET {{baseUrl}}/auth/me
+
+### 4. Rotate the tokens: new agh_at + agh_rt, the old agh_rt stops working
+# Expect: 200
+# @name refresh
+POST {{baseUrl}}/auth/refresh
+
+### Request a code by SMS instead (+91, a leading 0 and spaces are accepted)
+# Then verify with "channel": "SMS" and the same number.
+# Expect: 200
+POST {{baseUrl}}/auth/otp/request
+Content-Type: application/json
+
+{
+  "channel": "SMS",
+  "identifier": "+91 {{phone}}"
+}
+
+### Use the access token as a Bearer token (Postman, curl, mobile clients)
+# Paste the agh_at value from a Set-Cookie header above into @accessToken. The cookie jar is
+# switched off for this request so only the header is sent. Refresh still needs the agh_rt cookie.
+@accessToken = paste-the-agh_at-value-here
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessToken}}
+
+### Sign out: revokes the refresh token and clears both cookies (run last)
+# Expect: 200
+# @name logout
+POST {{baseUrl}}/auth/logout

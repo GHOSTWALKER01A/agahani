@@ -1,0 +1,104 @@
+# Quality: NABL labs, FSSAI limits, FPO lab reports and the FPO quality score.
+# Sign in with auth.http first. Labs and limits are ADMIN; lab documents need FIELD_OFFICER or higher.
+# The file makes its own example FPO, so confirmed results never move a real FPO's score.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@fpoId = {{createFpo.response.body.$.id}}
+@labId = {{createLab.response.body.$.id}}
+@documentId = {{uploadDocument.response.body.$.id}}
+
+### Example FPO whose lab report this is
+# Expect: 201
+# @name createFpo
+POST {{baseUrl}}/fpos
+Content-Type: application/json
+
+{
+  "name": "Example Quality FPO {{$randomInt 1000 9999}}",
+  "legalForm": "PRODUCER_COMPANY",
+  "block": "Sultanganj",
+  "district": "Bhagalpur",
+  "stateCode": "BR",
+  "chairpersonName": "Ram Lal",
+  "chairpersonPhone": "9{{$randomInt 100000000 999999999}}",
+  "totalMembers": 200,
+  "primaryCommodities": ["Katarni Paddy"]
+}
+
+### NABL-accredited labs
+# Expect: 200
+GET {{baseUrl}}/labs
+
+### Add a lab (ADMIN; the NABL certificate number must be unique)
+# Expect: 201
+# @name createLab
+POST {{baseUrl}}/labs
+Content-Type: application/json
+
+{
+  "name": "Example Food Testing Lab {{$randomInt 100 999}}",
+  "city": "Patna",
+  "nablCertNo": "TC-{{$timestamp}}",
+  "scopeSummary": "Cereals, pulses: moisture, aflatoxin, heavy metals",
+  "validUntil": "{{$datetime 'YYYY-MM-DD' 365 d}}"
+}
+
+### FSSAI limits per product and parameter
+# Expect: 200
+# @name limits
+GET {{baseUrl}}/quality-limits
+
+### Add or replace a limit (ADMIN; severity CRITICAL|MAJOR|MINOR)
+# product + parameter is the key, so posting an existing pair replaces it. This example re-saves
+# the first limit unchanged; edit maxLimit to really change it.
+# Expect: 201
+POST {{baseUrl}}/quality-limits
+Content-Type: application/json
+
+{
+  "productSlug": "{{limits.response.body.$[0].productSlug}}",
+  "parameter": "{{limits.response.body.$[0].parameter}}",
+  "maxLimit": {{limits.response.body.$[0].maxLimit}},
+  "unit": "{{limits.response.body.$[0].unit}}",
+  "severity": "{{limits.response.body.$[0].severity}}",
+  "source": "{{limits.response.body.$[0].source}}"
+}
+
+### Upload a lab report for an FPO (pdfBase64OrText: base64 PDF or extracted text)
+# Values are read from the text (by AI when ANTHROPIC_API_KEY is set) and wait for confirmation.
+# Expect: 201
+# @name uploadDocument
+POST {{baseUrl}}/lab-documents
+Content-Type: application/json
+
+{
+  "fpoId": "{{fpoId}}",
+  "productSlug": "katarni-rice",
+  "labId": "{{labId}}",
+  "reportNumber": "RPT-{{$timestamp}}",
+  "sampleReceivedOn": "{{$datetime 'YYYY-MM-DD' -10 d}}",
+  "reportIssuedOn": "{{$datetime 'YYYY-MM-DD' -3 d}}",
+  "customerNameOnReport": "Sultanganj Agro Producer Company",
+  "sampleDescription": "Katarni paddy, 2 kg sample",
+  "fileName": "report.txt",
+  "pdfBase64OrText": "Moisture 12.4 %; Aflatoxin B1 2.1 ppb; Lead 0.05 ppm"
+}
+
+### Confirm the values (decision CONFIRMED|CONCERN_RAISED|PENDING_REVIEW); this updates the FPO score
+# Expect: 201
+POST {{baseUrl}}/lab-documents/{{documentId}}/confirm
+Content-Type: application/json
+
+{
+  "results": [
+    { "parameter": "Moisture", "method": "IS 4333", "value": 12.4, "unit": "%" },
+    { "parameter": "Aflatoxin B1", "method": "AOAC 991.31", "value": 2.1, "unit": "ppb" }
+  ],
+  "decision": "CONFIRMED",
+  "adminNote": "Values match the PDF"
+}
+
+### FPO quality score, band and the results behind it
+# Expect: 200
+GET {{baseUrl}}/fpos/{{fpoId}}/quality

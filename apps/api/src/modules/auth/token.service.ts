@@ -10,6 +10,9 @@ import { CryptoService } from '../../core/security/crypto.service';
 
 export { ACCESS_COOKIE, REFRESH_COOKIE };
 
+/** How long a just-rotated refresh token is treated as a parallel refresh rather than a replay. */
+const ROTATION_GRACE_MS = 15_000;
+
 interface ClientInfo {
   ip?: string;
   userAgent?: string;
@@ -59,7 +62,12 @@ export class TokenService {
     await this.setCookies(res, await this.signAccess(user), refresh);
   }
 
-  /** Rotates the refresh token. Reusing an already-rotated token revokes every session of that user. */
+  /**
+   * Rotates the refresh token. Reusing an already-rotated token revokes every session of that user,
+   * except within ROTATION_GRACE_MS of the rotation: that is two tabs refreshing at once, not theft.
+   * Such a late request gets 200 with no new cookies (the browser already holds the winner's), so
+   * the dashboard neither logs out nor gains a second session chain.
+   */
   async rotate(refresh: string | undefined, res: Response, client: ClientInfo): Promise<User> {
     if (!refresh) {
       this.clear(res);
@@ -75,6 +83,7 @@ export class TokenService {
     }
 
     if (session.revokedAt) {
+      if (this.justRotated(session) && session.user.isActive) return session.user;
       await this.prisma.session.updateMany({
         where: { userId: session.userId, revokedAt: null },
         data: { revokedAt: new Date() },
@@ -89,7 +98,14 @@ export class TokenService {
 
     const nextRefresh = this.crypto.token();
     const days = this.config.get('REFRESH_TTL_DAYS', { infer: true });
-    await this.prisma.$transaction(async (tx) => {
+    const rotated = await this.prisma.$transaction(async (tx) => {
+      // Claim the old session first. The conditional UPDATE row-locks it, so of several parallel
+      // refreshes with the same token exactly one sees count === 1 and mints the successor.
+      const claim = await tx.session.updateMany({
+        where: { id: session.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (claim.count === 0) return false;
       const next = await tx.session.create({
         data: {
           userId: session.userId,
@@ -99,13 +115,26 @@ export class TokenService {
           expiresAt: new Date(Date.now() + days * 86_400_000),
         },
       });
-      await tx.session.update({
-        where: { id: session.id },
-        data: { revokedAt: new Date(), replacedById: next.id },
-      });
+      await tx.session.update({ where: { id: session.id }, data: { replacedById: next.id } });
+      return true;
     });
+    if (!rotated) return session.user;
     await this.setCookies(res, await this.signAccess(session.user), nextRefresh);
     return session.user;
+  }
+
+  /** A rotation (not a logout or deactivation, which leave replacedById empty) a moment ago. */
+  private justRotated(session: { revokedAt: Date | null; replacedById: string | null }) {
+    return (
+      session.replacedById !== null &&
+      session.revokedAt !== null &&
+      Date.now() - session.revokedAt.getTime() < ROTATION_GRACE_MS
+    );
+  }
+
+  /** Deletes sessions that expired before `olderThan`; their tokens are unusable either way. */
+  purgeExpired(olderThan: Date) {
+    return this.prisma.session.deleteMany({ where: { expiresAt: { lt: olderThan } } });
   }
 
   async revoke(refresh: string | undefined) {

@@ -1,0 +1,155 @@
+# Broadcasts: price and offer messages to opted-in farmers, the inbound inbox and
+# the WhatsApp/SMS webhooks.
+# Sign in with auth.http first. Preview and create need FIELD_OFFICER or higher;
+# approve is ADMIN. Webhooks are public.
+#
+# Safety: this file creates its own example farmer in a one-off block and aims
+# every broadcast at that block, so no real farmer is messaged. Set @examplePhone
+# to a number you own: the "Approve for real" request schedules a message to it.
+# Rules the API enforces:
+#   - consentGiven, no opt-out, and nobody messaged in the last 24 hours
+#   - sends only between 9:00 AM and 8:00 PM IST (TRAI quiet hours)
+#   - more than 500 recipients needs a second, different admin to approve
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@examplePhone = 9876543210
+@exampleBlock = {{createFarmer.response.body.$.block}}
+@broadcastId = {{createBroadcast.response.body.$.id}}
+
+### List broadcasts
+# Query: page, pageSize, search
+# Expect: 200
+GET {{baseUrl}}/broadcasts?page=1&pageSize=20
+
+### An example farmer in a block of its own (the audience for this file)
+# Expect: 201
+# @name createFarmer
+POST {{baseUrl}}/farmers
+Content-Type: application/json
+
+{
+  "firstName": "Example",
+  "lastName": "Broadcast",
+  "gender": "MALE",
+  "phone": "{{examplePhone}}",
+  "village": "Chinia",
+  "block": "Example Block {{$randomInt 10000 99999}}",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "totalLandAcres": 3,
+  "landOwnership": "OWNED",
+  "whatsappAvailable": true,
+  "consentGiven": true
+}
+
+### Preview the audience and the message per region (sends nothing)
+# filters: stateCode, district, block, fpoId, crop, segment, language, status
+# channel: WHATSAPP | SMS | VOICE
+# Expect: 200
+POST {{baseUrl}}/broadcasts/preview
+Content-Type: application/json
+
+{
+  "filters": { "stateCode": "JH", "block": "{{exampleBlock}}" },
+  "channel": "WHATSAPP",
+  "includeAiContext": false,
+  "customOfferLine": "Free soil test at the collection point this week."
+}
+
+### Draft a broadcast scheduled for 11:00 AM IST on the next UTC day (always in the future)
+# A filter that matches nobody eligible returns 400.
+# Expect: 201
+# @name createBroadcast
+POST {{baseUrl}}/broadcasts
+Content-Type: application/json
+
+{
+  "title": "Example price update",
+  "filters": { "stateCode": "JH", "block": "{{exampleBlock}}" },
+  "channel": "WHATSAPP",
+  "includeAiContext": false,
+  "customOfferLine": "Free soil test at the collection point this week.",
+  "scheduledFor": "{{$datetime 'YYYY-MM-DD' 1 d}}T05:30:00.000Z"
+}
+
+### Who it goes to, with the rendered text
+# Expect: 200
+GET {{baseUrl}}/broadcasts/{{broadcastId}}/recipients
+
+### Approve without sending (ADMIN): refused on purpose
+# confirmSend: false never sends; the API answers 400.
+# Expect: 400
+POST {{baseUrl}}/broadcasts/{{broadcastId}}/approve
+Content-Type: application/json
+
+{
+  "note": "Checking the gate only",
+  "confirmSend": false
+}
+
+### Approve for real (ADMIN)
+# A future scheduledFor makes this SCHEDULED; the scheduler sends it at that time.
+# Without scheduledFor it sends now (400 outside 9:00 AM-8:00 PM IST).
+# Expect: 201
+POST {{baseUrl}}/broadcasts/{{broadcastId}}/approve
+Content-Type: application/json
+
+{
+  "note": "Looks good",
+  "confirmSend": true
+}
+
+### Approve a second time
+# A scheduled broadcast stays scheduled (201); a finished one is refused (400).
+# Expect: 201|400
+POST {{baseUrl}}/broadcasts/{{broadcastId}}/approve
+Content-Type: application/json
+
+{
+  "confirmSend": true
+}
+
+### Inbound messages (replies from farmers)
+# Expect: 200
+GET {{baseUrl}}/inbound-messages
+
+### WhatsApp webhook: farmer replies "1" (raises a SELL_PRODUCE request)
+# Public. When WHATSAPP_APP_SECRET is set, the X-Hub-Signature-256 header must be
+# sha256=<HMAC-SHA256 of the raw body>, or the API answers 401.
+# Text: "1" sell, "STOP" opt out, latitude + longitude saves a farm pin.
+# Expect: 200
+# @no-cookie-jar
+POST {{baseUrl}}/webhooks/whatsapp
+Content-Type: application/json
+
+{
+  "fromPhone": "{{examplePhone}}",
+  "text": "1",
+  "providerMessageId": "wamid.example-{{$timestamp}}"
+}
+
+### WhatsApp webhook: farmer shares a location pin
+# Expect: 200
+# @no-cookie-jar
+POST {{baseUrl}}/webhooks/whatsapp
+Content-Type: application/json
+
+{
+  "fromPhone": "{{examplePhone}}",
+  "latitude": 24.17,
+  "longitude": 83.81
+}
+
+### SMS webhook: farmer replies STOP (opts out of all channels)
+# Public. In production, or whenever an X-Twilio-Signature header is sent, the
+# signature is checked against TWILIO_AUTH_TOKEN (401 when it doesn't match).
+# Expect: 200
+# @no-cookie-jar
+POST {{baseUrl}}/webhooks/sms
+Content-Type: application/json
+
+{
+  "fromPhone": "{{examplePhone}}",
+  "text": "STOP"
+}

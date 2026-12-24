@@ -1,0 +1,49 @@
+# Users: team members and their roles. Sign in with auth.http first.
+#
+# Roles: VIEWER reads only · FIELD_OFFICER records data · ADMIN manages people and settings ·
+# SUPER_ADMIN passes every role check and is the only role that can grant ADMIN or SUPER_ADMIN.
+# A role change or deactivation applies to that person's next request (within ~10 s).
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@userId = {{createUser.response.body.$.id}}
+
+### Team members who can own requests and leads (any role)
+# Expect: 200
+GET {{baseUrl}}/users/assignable
+
+### Every user, active first (ADMIN)
+# Expect: 200
+GET {{baseUrl}}/users
+
+### Add a team member (ADMIN)
+# Expect: 201
+# @name createUser
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "name": "Field Officer {{$randomInt 100 999}}",
+  "email": "officer.{{$timestamp}}@example.com",
+  "phone": "9{{$randomInt 100000000 999999999}}",
+  "role": "FIELD_OFFICER"
+}
+
+### Rename or change role (ADMIN)
+# Expect: 200
+PATCH {{baseUrl}}/users/{{userId}}
+Content-Type: application/json
+
+{
+  "name": "Field Officer (Garhwa)",
+  "role": "VIEWER"
+}
+
+### Deactivate: revokes all their sessions (ADMIN; you cannot deactivate yourself)
+# Expect: 200
+PATCH {{baseUrl}}/users/{{userId}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
