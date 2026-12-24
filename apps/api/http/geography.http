@@ -1,0 +1,187 @@
+# Geography: LGD regions, mandis, collection points, the map, farm locations, the farmer
+# location-share link, field parcels and dashboard settings. Sign in with auth.http first.
+# Location and parcel writes need FIELD_OFFICER or higher; regions, mandis, collection points
+# and settings are ADMIN. The file makes its own example farmer to attach locations to.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@farmerId = {{createFarmer.response.body.$.id}}
+@locationToken = {{shareLink.response.body.$.token}}
+@parcelId = {{createParcel.response.body.$.id}}
+
+### Example farmer
+# Expect: 201
+# @name createFarmer
+POST {{baseUrl}}/farmers
+Content-Type: application/json
+
+{
+  "firstName": "Example",
+  "lastName": "Farmer",
+  "gender": "FEMALE",
+  "phone": "9{{$randomInt 100000000 999999999}}",
+  "village": "Chinia",
+  "block": "Chinia",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "totalLandAcres": 2,
+  "landOwnership": "OWNED",
+  "consentGiven": true
+}
+
+### Regions (level STATE|DISTRICT|BLOCK|GRAM_PANCHAYAT|VILLAGE; stateCode, parentId, search)
+# Expect: 200
+GET {{baseUrl}}/regions?level=DISTRICT&stateCode=BR
+
+### Link farmers and FPOs to LGD region records by name (ADMIN; safe to re-run)
+# Expect: 201
+POST {{baseUrl}}/regions/migrate-lgd
+
+### Mandis
+# Expect: 200
+GET {{baseUrl}}/mandis
+
+### Add a mandi (ADMIN; name + district + state must be unique)
+# Expect: 201
+POST {{baseUrl}}/mandis
+Content-Type: application/json
+
+{
+  "name": "Example Mandi {{$randomInt 1000 9999}}",
+  "nameHi": "उदाहरण मंडी",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "latitude": 24.16,
+  "longitude": 83.8,
+  "agmarknetName": "Garhwa"
+}
+
+### Collection points
+# Expect: 200
+GET {{baseUrl}}/collection-points
+
+### Add a collection point (ADMIN; fpoId optional)
+# Expect: 201
+POST {{baseUrl}}/collection-points
+Content-Type: application/json
+
+{
+  "name": "Example Collection Point {{$randomInt 1000 9999}}",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "latitude": 24.15,
+  "longitude": 83.81
+}
+
+### Map features in a bounding box
+# layers: farmers, fpos, stores, mandis (comma-separated); also stateCode, district, city, crop, segment, status
+# Expect: 200
+GET {{baseUrl}}/map/features?minLat=21&minLng=83&maxLat=28&maxLng=89&zoom=7&layers=farmers,fpos,stores,mandis
+
+### Saved locations of a farmer
+# Expect: 200
+GET {{baseUrl}}/farmers/{{farmerId}}/locations
+
+### Save a GPS location taken by a field officer (type HOME|FARM|PICKUP)
+# Expect: 201
+POST {{baseUrl}}/farmers/{{farmerId}}/locations
+Content-Type: application/json
+
+{
+  "type": "FARM",
+  "latitude": 24.12,
+  "longitude": 83.81,
+  "accuracyMeters": 8,
+  "source": "OFFICER_GPS"
+}
+
+### Create a one-time link the farmer opens to share their own location (channel WHATSAPP|SMS)
+# Expect: 201
+# @name shareLink
+POST {{baseUrl}}/farmers/{{farmerId}}/location-requests
+Content-Type: application/json
+
+{
+  "type": "HOME",
+  "channel": "SMS"
+}
+
+### What the farmer's phone sees when opening the link (public, no sign-in)
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/public/location/{{locationToken}}
+
+### The farmer shares the location (public; the link works once)
+# Expect: 201
+# @no-cookie-jar
+POST {{baseUrl}}/public/location/{{locationToken}}
+Content-Type: application/json
+
+{
+  "latitude": 24.13,
+  "longitude": 83.82,
+  "accuracyMeters": 15,
+  "source": "FARMER_LINK",
+  "consentConfirmed": true
+}
+
+### Field parcels of a farmer
+# Expect: 200
+GET {{baseUrl}}/farmers/{{farmerId}}/parcels
+
+### Map a field by walking its boundary (vertices are [lat, lng], at least 3)
+# Expect: 201
+# @name createParcel
+POST {{baseUrl}}/farmers/{{farmerId}}/parcels
+Content-Type: application/json
+
+{
+  "name": "North field",
+  "khasraNo": "412/2",
+  "tenure": "OWNED",
+  "cropNames": ["Paddy"],
+  "method": "WALKED",
+  "accuracyMeters": 5,
+  "vertices": [[24.1, 83.8], [24.1, 83.802], [24.102, 83.802], [24.102, 83.8]]
+}
+
+### Import a field from GeoJSON or KML text
+# Expect: 201
+POST {{baseUrl}}/farmers/{{farmerId}}/parcels/import
+Content-Type: application/json
+
+{
+  "name": "South field",
+  "tenure": "LEASED_IN",
+  "rawGeometry": "{\"type\":\"Polygon\",\"coordinates\":[[[83.81,24.11],[83.812,24.11],[83.812,24.112],[83.81,24.112],[83.81,24.11]]]}"
+}
+
+### Redraw a field (the previous boundary goes to the parcel history)
+# Expect: 200
+PATCH {{baseUrl}}/farmers/{{farmerId}}/parcels/{{parcelId}}
+Content-Type: application/json
+
+{
+  "name": "North field (resurveyed)",
+  "vertices": [[24.1001, 83.8], [24.1001, 83.802], [24.1021, 83.802], [24.1021, 83.8]],
+  "changeReason": "Resurvey after the boundary dispute was settled"
+}
+
+### Remove a field
+# Expect: 200
+DELETE {{baseUrl}}/farmers/{{farmerId}}/parcels/{{parcelId}}
+
+### Dashboard settings: scoring weights, message costs, AI spend cap
+# Expect: 200
+# @name settings
+GET {{baseUrl}}/settings
+
+### Change settings (ADMIN; only the keys you send). This re-saves the current message costs.
+# Expect: 200
+PATCH {{baseUrl}}/settings
+Content-Type: application/json
+
+{
+  "whatsappCostPerMsgInr": {{settings.response.body.$.whatsappCostPerMsgInr}},
+  "smsCostPerMsgInr": {{settings.response.body.$.smsCostPerMsgInr}}
+}

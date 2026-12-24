@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { OTP_CHANNELS, ROLES } from '../enums';
-import { MOBILE_REGEX, optionalIndianMobile, requiredText } from './common';
+import { MOBILE_REGEX, optionalIndianMobile, requiredText, withoutDefaults } from './common';
 
 export function normalizeIdentifier(channel: 'EMAIL' | 'SMS', raw: string): string {
   return channel === 'SMS'
@@ -52,7 +52,7 @@ export const CreateUserSchema = UserBaseSchema.extend({
 });
 export type CreateUserInput = z.input<typeof CreateUserSchema>;
 
-export const UpdateUserSchema = UserBaseSchema.partial().extend({
+export const UpdateUserSchema = withoutDefaults(UserBaseSchema).partial().extend({
   isActive: z.boolean().optional(),
 });
 export type UpdateUserInput = z.input<typeof UpdateUserSchema>;

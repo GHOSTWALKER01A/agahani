@@ -1,0 +1,75 @@
+# Insights: farmer loyalty and support scores, segments, and "where next" for selling and sourcing.
+# Sign in with auth.http first. Scenarios and questions need FIELD_OFFICER or higher;
+# area indicator import is ADMIN. Without ANTHROPIC_API_KEY, AI answers fall back to built-in rules.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@farmerId = {{farmers.response.body.$.items[0].id}}
+@scenarioId = {{createScenario.response.body.$.id}}
+
+### A farmer to score
+# Expect: 200
+# @name farmers
+GET {{baseUrl}}/farmers?pageSize=1&status=ACTIVE
+
+### Loyalty segment and support need for one farmer
+# Expect: 200
+GET {{baseUrl}}/farmers/{{farmerId}}/insights
+
+### Recompute the scores now instead of waiting for the nightly job
+# Expect: 200
+GET {{baseUrl}}/farmers/{{farmerId}}/insights?recompute=true
+
+### How many farmers are in each loyalty segment
+# Expect: 200
+GET {{baseUrl}}/insights/segments
+
+### Where to sell next (mode SELL) or source next (mode SOURCE); optional crop and scenarioId
+# Expect: 200
+GET {{baseUrl}}/insights/where-next?mode=SOURCE&crop=Paddy
+
+### Save a scenario with your own weights (0–100 each)
+# Expect: 201
+# @name createScenario
+POST {{baseUrl}}/insights/scenarios
+Content-Type: application/json
+
+{
+  "name": "Ranchi households first {{$randomInt 100 999}}",
+  "mode": "SELL",
+  "weights": {
+    "agahaniDemand": 30,
+    "householdsDensity": 30,
+    "economicLevel": 20,
+    "modernGrocery": 10,
+    "deliveryCost": 10,
+    "quickCommerce": 0
+  }
+}
+
+### Rank places with a saved scenario
+# Expect: 200
+GET {{baseUrl}}/insights/where-next?mode=SELL&scenarioId={{scenarioId}}
+
+### Ask a question about where to expand
+# Expect: 201
+POST {{baseUrl}}/insights/ask
+Content-Type: application/json
+
+{
+  "question": "Where should we open the next dark store?",
+  "mode": "SELL",
+  "scenarioId": "{{scenarioId}}"
+}
+
+### Import area indicators from CSV (ADMIN; areaType PINCODE|LOCALITY|BLOCK|DISTRICT)
+# area + indicator is the key, so a re-import replaces values. The example indicator name is
+# made up so it never overwrites real figures.
+# Expect: 201
+POST {{baseUrl}}/area-indicators/import
+Content-Type: application/json
+
+{
+  "areaType": "DISTRICT",
+  "csvText": "areaCode,areaName,stateCode,indicator,value\nGarhwa,Garhwa,JH,example_indicator,250000\nRanchi,Ranchi,JH,example_indicator,690000\n"
+}

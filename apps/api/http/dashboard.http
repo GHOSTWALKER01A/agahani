@@ -1,0 +1,21 @@
+# Dashboard: home-screen numbers and the master workspace workbook.
+# Sign in with auth.http first.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+
+### Overview: farmers, FPOs, requests, assistance, stock and price headlines
+# Expect: 200
+GET {{baseUrl}}/dashboard/overview
+
+### Workspace: every sheet of the master workbook as JSON
+# Expect: 200
+GET {{baseUrl}}/dashboard/workspace
+
+### Download the master workspace as .xlsx
+# Expect: 200
+GET {{baseUrl}}/dashboard/workspace.xlsx
+
+### Write the workbook to exports/agahani-workspace.xlsx in the API's working directory (FIELD_OFFICER+)
+# Expect: 201
+POST {{baseUrl}}/dashboard/workspace/snapshot

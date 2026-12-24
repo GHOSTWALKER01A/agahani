@@ -41,6 +41,7 @@ import {
   requiredText,
   stateCode,
   stringList,
+  withoutDefaults,
 } from './common';
 
 export const FarmerCropSchema = z.object({
@@ -277,7 +278,8 @@ export const FARMER_CLEARABLE_FIELDS = [
   'notes',
 ] as const;
 
-export const UpdateFarmerSchema = FarmerBaseSchema.partial()
+export const UpdateFarmerSchema = withoutDefaults(FarmerBaseSchema)
+  .partial()
   .extend({
     clearFields: z
       .array(z.enum(FARMER_CLEARABLE_FIELDS))

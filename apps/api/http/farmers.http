@@ -1,0 +1,175 @@
+# Farmers: profiles, bulk CSV import, DPDP Act requests, consent and erasure.
+# Sign in with auth.http first. Writes need FIELD_OFFICER or higher; admin-only calls are marked.
+# Farm locations and field parcels are in geography.http; scores are in insights.http.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@fpoId = {{fpos.response.body.$.items[0].id}}
+@farmerId = {{createFarmer.response.body.$.id}}
+@archiveFarmerId = {{createFarmerToArchive.response.body.$.id}}
+@dsrId = {{createDsr.response.body.$.id}}
+
+### An FPO to link the new farmer to
+# Expect: 200
+# @name fpos
+GET {{baseUrl}}/fpos?pageSize=1
+
+### List farmers (page, pageSize ≤ 100, search, sortBy, sortOrder)
+# Expect: 200
+GET {{baseUrl}}/farmers?page=1&pageSize=20&sortBy=createdAt&sortOrder=desc
+
+### Filter farmers
+# Filters: stateCode, district, status, gender, landholdingClass, fpoId, loyaltySegment, giAuthorisedUser
+# Expect: 200
+GET {{baseUrl}}/farmers?stateCode=JH&status=ACTIVE&search=Devi
+
+### Register a farmer (consentGiven must be true: DPDP Act 2023)
+# The bank account number is stored encrypted and only its last 4 digits are returned.
+# Expect: 201
+# @name createFarmer
+POST {{baseUrl}}/farmers
+Content-Type: application/json
+
+{
+  "firstName": "Sunita",
+  "lastName": "Devi",
+  "gender": "FEMALE",
+  "phone": "9{{$randomInt 100000000 999999999}}",
+  "preferredLanguage": "HINDI",
+  "village": "Chinia",
+  "block": "Chinia",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "pincode": "822114",
+  "latitude": 24.1,
+  "longitude": 83.8,
+  "totalLandAcres": 3.5,
+  "cultivableLandAcres": 3,
+  "landOwnership": "OWNED",
+  "irrigationSources": ["TUBEWELL"],
+  "crops": [
+    { "cropName": "Paddy", "season": "KHARIF", "areaAcres": 2, "marketableSurplusQuintal": 10 }
+  ],
+  "schemes": ["PM_KISAN"],
+  "bankName": "State Bank of India",
+  "bankIfsc": "SBIN0001234",
+  "bankAccountNumber": "123456789012",
+  "fpoId": "{{fpoId}}",
+  "consentGiven": true,
+  "consentMethod": "WRITTEN_FORM"
+}
+
+### One farmer with crops, FPO and recent activity
+# Expect: 200
+GET {{baseUrl}}/farmers/{{farmerId}}
+
+### Update only the fields you send (clearFields empties optional fields)
+# Expect: 200
+PATCH {{baseUrl}}/farmers/{{farmerId}}
+Content-Type: application/json
+
+{
+  "householdSize": 5,
+  "notes": "Interested in Katarni paddy seed next kharif",
+  "clearFields": ["email"]
+}
+
+### Find farmers by mobile number (FIELD_OFFICER+; daily lookup quota per user)
+# Expect: 200
+GET {{baseUrl}}/farmers/lookup?phone={{createFarmer.response.body.$.phone}}
+
+### Show the full bank account number (ADMIN; the reason is written to the audit log)
+# Expect: 201
+POST {{baseUrl}}/farmers/{{farmerId}}/bank-account/reveal
+Content-Type: application/json
+
+{
+  "reason": "Verifying the payout account before the kharif procurement payment"
+}
+
+### Bulk import: CSV template (header row + Hindi helper row)
+# Expect: 200
+GET {{baseUrl}}/farmers/import/template
+
+### Bulk import: dry run, reports READY / DUPLICATE / INVALID per row (FIELD_OFFICER+)
+# Expect: 201
+POST {{baseUrl}}/farmers/import/preview
+Content-Type: application/json
+
+{
+  "fileName": "garhwa-farmers.csv",
+  "csvText": "firstName,lastName,gender,phone,village,block,district,stateCode,pincode,totalLandAcres,landOwnership,cropName,cropSeason,cropAreaAcres,consentGiven\nRamesh,Oraon,MALE,9{{$randomInt 100000000 999999999}},Chinia,Chinia,Garhwa,JH,822114,2,OWNED,Paddy,KHARIF,1.5,true\n"
+}
+
+### Bulk import: create the READY rows (FIELD_OFFICER+)
+# Expect: 201
+POST {{baseUrl}}/farmers/import/commit
+Content-Type: application/json
+
+{
+  "fileName": "garhwa-farmers.csv",
+  "csvText": "firstName,lastName,gender,phone,village,block,district,stateCode,pincode,totalLandAcres,landOwnership,cropName,cropSeason,cropAreaAcres,consentGiven\nLalita,Kumari,FEMALE,9{{$randomInt 100000000 999999999}},Chinia,Chinia,Garhwa,JH,822114,1.5,OWNED,Maize,KHARIF,1,true\n"
+}
+
+### DPDP: log a data subject request (FIELD_OFFICER+; type ACCESS, CORRECTION, ERASURE, WITHDRAW_CONSENT)
+# Expect: 201
+# @name createDsr
+POST {{baseUrl}}/farmers/dsr
+Content-Type: application/json
+
+{
+  "farmerId": "{{farmerId}}",
+  "type": "ACCESS",
+  "notes": "Farmer asked for a copy of their data at the FPO meeting"
+}
+
+### DPDP: open requests with their due dates (ADMIN)
+# Expect: 200
+GET {{baseUrl}}/farmers/dsr/list
+
+### DPDP: close a request (ADMIN; status RECEIVED, IN_REVIEW, COMPLETED, REJECTED)
+# Expect: 200
+PATCH {{baseUrl}}/farmers/dsr/{{dsrId}}
+Content-Type: application/json
+
+{
+  "status": "COMPLETED",
+  "outcome": "Shared a printed copy at the FPO office"
+}
+
+### DPDP: record a consent withdrawal (FIELD_OFFICER+; data is anonymised after the retention period)
+# Expect: 201
+POST {{baseUrl}}/farmers/{{farmerId}}/consent-withdraw
+Content-Type: application/json
+
+{
+  "reason": "Farmer asked us to stop using their data"
+}
+
+### DPDP: erase personal data now (ADMIN; irreversible, keeps anonymised financial records)
+# Expect: 201
+POST {{baseUrl}}/farmers/{{farmerId}}/erase
+
+### A farmer to archive below
+# Expect: 201
+# @name createFarmerToArchive
+POST {{baseUrl}}/farmers
+Content-Type: application/json
+
+{
+  "firstName": "Archive",
+  "lastName": "Example",
+  "gender": "MALE",
+  "phone": "9{{$randomInt 100000000 999999999}}",
+  "village": "Chinia",
+  "block": "Chinia",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "totalLandAcres": 1,
+  "landOwnership": "OWNED",
+  "consentGiven": true
+}
+
+### Archive (soft-delete) a farmer (ADMIN)
+# Expect: 200
+DELETE {{baseUrl}}/farmers/{{archiveFarmerId}}

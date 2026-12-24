@@ -8,9 +8,17 @@ import {
   CreateLeadSchema,
   CreateProcurementLotSchema,
   CreateReviewSchema,
+  CreateStoreSchema,
   PRODUCT_NAMES_BY_SLUG,
+  UpdateAssistanceSchema,
+  UpdateFarmerSchema,
+  UpdateFpoSchema,
   UpdateLeadSheetConfigSchema,
   UpdatePayoutStatusSchema,
+  UpdateProductSchema,
+  UpdateRequestSchema,
+  UpdateResourceTypeSchema,
+  UpdateStoreSchema,
   analyzeParcelPolygon,
   buildVoronoiCells,
   calculateProcurementSettlement,
@@ -407,5 +415,33 @@ describe('@agahani/shared schemas & business rules', () => {
         .success,
       true,
     );
+  });
+
+  it('PATCH schemas only carry the keys that were sent (no injected defaults)', () => {
+    const cases: [string, { parse: (v: unknown) => unknown }, Record<string, unknown>][] = [
+      ['farmer', UpdateFarmerSchema, { notes: 'x' }],
+      ['fpo', UpdateFpoSchema, { notes: 'x' }],
+      ['store', UpdateStoreSchema, { notes: 'x' }],
+      ['request', UpdateRequestSchema, { priority: 'HIGH' }],
+      ['assistance', UpdateAssistanceSchema, { notes: 'x' }],
+      ['product', UpdateProductSchema, { description: 'x' }],
+      ['resource type', UpdateResourceTypeSchema, { reorderLevel: 5 }],
+    ];
+    for (const [name, schema, input] of cases) {
+      const { clearFields, ...rest } = schema.parse(input) as Record<string, unknown>;
+      assert.deepEqual(rest, input, `${name} PATCH added keys it was not sent`);
+      assert.ok(clearFields === undefined || (Array.isArray(clearFields) && !clearFields.length));
+    }
+    const created = CreateStoreSchema.parse({
+      name: 'Kadma',
+      type: 'DARK_STORE',
+      addressLine: 'Main Road',
+      city: 'Jamshedpur',
+      district: 'East Singhbhum',
+      stateCode: 'JH',
+      latitude: 22.8,
+      longitude: 86.2,
+    });
+    assert.equal(created.status, 'PLANNED', 'create schemas keep their defaults');
   });
 });

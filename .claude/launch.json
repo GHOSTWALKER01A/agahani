@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "scroll-film",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "E:/Agahani/agahani-monorepo/agahani/.claude/worktrees/scroll-film/apps/web", "exec", "next", "dev", "--port", "3100", "-H", "127.0.0.1"],
+      "port": 3100
+    }
+  ]
+}

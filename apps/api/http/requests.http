@@ -1,0 +1,109 @@
+# Requests: farmer issues and requirements, with SLA, assignment, status and comments.
+# Sign in with auth.http first. Writes need FIELD_OFFICER or higher.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@farmerId = {{createFarmer.response.body.$.id}}
+@assigneeId = {{assignable.response.body.$[0].id}}
+@requestId = {{createRequest.response.body.$.id}}
+
+### An example farmer to raise the request for (keeps test data off real farmers)
+# Expect: 201
+# @name createFarmer
+POST {{baseUrl}}/farmers
+Content-Type: application/json
+
+{
+  "firstName": "Example",
+  "lastName": "Farmer",
+  "gender": "FEMALE",
+  "phone": "9{{$randomInt 100000000 999999999}}",
+  "village": "Chinia",
+  "block": "Chinia",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "totalLandAcres": 2,
+  "landOwnership": "OWNED",
+  "consentGiven": true
+}
+
+### Someone to assign it to (VIEWERs can't own work)
+# Expect: 200
+# @name assignable
+GET {{baseUrl}}/users/assignable
+
+### List requests
+# Filters: status, bucket (open|resolved|all), kind, category, priority, farmerId, fpoId,
+# assignedToId, stateCode, overdue
+# Expect: 200
+GET {{baseUrl}}/requests?bucket=open&priority=HIGH&page=1&pageSize=20
+
+### Counts per status, for the inbox tabs
+# Expect: 200
+GET {{baseUrl}}/requests/counts
+
+### Raise a request (needs a farmerId or fpoId; SLA due date follows the priority)
+# Expect: 201
+# @name createRequest
+POST {{baseUrl}}/requests
+Content-Type: application/json
+
+{
+  "farmerId": "{{farmerId}}",
+  "kind": "REQUIREMENT",
+  "category": "SEEDS",
+  "title": "Certified paddy seed",
+  "description": "Needs 20 kg certified paddy seed before kharif sowing",
+  "priority": "HIGH",
+  "channel": "FIELD_VISIT",
+  "quantity": 20,
+  "unit": "KG",
+  "neededBy": "{{$datetime 'YYYY-MM-DD' 14 d}}"
+}
+
+### One request with its timeline and linked assistance
+# Expect: 200
+GET {{baseUrl}}/requests/{{requestId}}
+
+### Update only the fields you send (a priority change recomputes the SLA)
+# Expect: 200
+PATCH {{baseUrl}}/requests/{{requestId}}
+Content-Type: application/json
+
+{
+  "priority": "URGENT",
+  "quantity": 25
+}
+
+### Assign to a team member
+# Expect: 201
+POST {{baseUrl}}/requests/{{requestId}}/assign
+Content-Type: application/json
+
+{
+  "assignedToId": "{{assigneeId}}"
+}
+
+### Move the status
+# Allowed: OPEN → ACKNOWLEDGED | IN_PROGRESS | REJECTED · ACKNOWLEDGED → IN_PROGRESS | ON_HOLD | REJECTED
+# IN_PROGRESS → ON_HOLD | RESOLVED | REJECTED · ON_HOLD → IN_PROGRESS | REJECTED
+# RESOLVED → CLOSED | IN_PROGRESS · REJECTED → OPEN. RESOLVED, REJECTED and ON_HOLD need a note.
+# notifyFarmer sends an SMS only when NOTIFY_FARMERS_SMS=true and Twilio is configured.
+# Expect: 201
+POST {{baseUrl}}/requests/{{requestId}}/status
+Content-Type: application/json
+
+{
+  "status": "IN_PROGRESS",
+  "note": "Seed indent raised with the FPO",
+  "notifyFarmer": false
+}
+
+### Add a comment to the timeline
+# Expect: 201
+POST {{baseUrl}}/requests/{{requestId}}/comments
+Content-Type: application/json
+
+{
+  "body": "Called the farmer and confirmed the quantity."
+}

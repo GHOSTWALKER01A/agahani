@@ -1,0 +1,51 @@
+# Stores: flagship, franchise, dark stores, milling units and warehouses.
+# Sign in with auth.http first. Reads are open to every role; writes are ADMIN.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@storeId = {{createStore.response.body.$.id}}
+
+### List stores
+# Filters: status, type, stateCode, search
+# Expect: 200
+GET {{baseUrl}}/stores?status=OPERATIONAL&page=1&pageSize=20
+
+### Open a store (ADMIN; OPERATIONAL stores need openedOn)
+# Expect: 201
+# @name createStore
+POST {{baseUrl}}/stores
+Content-Type: application/json
+
+{
+  "name": "Ranchi Dark Store {{$randomInt 100 999}}",
+  "type": "DARK_STORE",
+  "status": "OPERATIONAL",
+  "addressLine": "Main Road, Lalpur",
+  "city": "Ranchi",
+  "district": "Ranchi",
+  "stateCode": "JH",
+  "pincode": "834001",
+  "latitude": 23.34,
+  "longitude": 85.31,
+  "openedOn": "{{$datetime 'YYYY-MM-DD' -30 d}}",
+  "areaSqft": 1200,
+  "monthlyCapacityKg": 8000
+}
+
+### One store with its stock
+# Expect: 200
+GET {{baseUrl}}/stores/{{storeId}}
+
+### Update only the fields you send (ADMIN)
+# Expect: 200
+PATCH {{baseUrl}}/stores/{{storeId}}
+Content-Type: application/json
+
+{
+  "managerName": "Asha Kumari",
+  "managerPhone": "9{{$randomInt 100000000 999999999}}"
+}
+
+### Archive a store (ADMIN)
+# Expect: 200
+DELETE {{baseUrl}}/stores/{{storeId}}

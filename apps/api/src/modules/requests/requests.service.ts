@@ -12,6 +12,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 import { CodeService } from '../../core/utils/code.service';
 import { orderBy, paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
+import { assertAssignable } from '../users/assignable';
 import { SmsService } from '../../integrations/messaging/sms.service';
 import { requestStatusSms } from '../../integrations/messaging/templates';
 import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
@@ -61,6 +62,7 @@ export class RequestsService {
     ) {
       throw new BadRequestException('The selected FPO does not exist');
     }
+    if (dto.assignedToId) await assertAssignable(this.prisma, dto.assignedToId);
 
     const now = new Date();
     return this.prisma.$transaction(async (tx) => {
@@ -200,6 +202,7 @@ export class RequestsService {
 
   async update(id: string, dto: UpdateRequestDto, actor: AuthUser) {
     const existing = await this.getOrThrow(id);
+    if (dto.assignedToId) await assertAssignable(this.prisma, dto.assignedToId);
     const priorityChanged = dto.priority && dto.priority !== existing.priority;
     const request = await this.prisma.farmerRequest.update({
       where: { id },
@@ -284,15 +287,9 @@ export class RequestsService {
 
   async assign(id: string, dto: AssignRequestDto, actor: AuthUser) {
     await this.getOrThrow(id);
-    let assigneeName = 'nobody';
-    if (dto.assignedToId) {
-      const user = await this.prisma.user.findFirst({
-        where: { id: dto.assignedToId, isActive: true },
-        select: { name: true },
-      });
-      if (!user) throw new BadRequestException('That team member is not active');
-      assigneeName = user.name;
-    }
+    const assigneeName = dto.assignedToId
+      ? await assertAssignable(this.prisma, dto.assignedToId)
+      : 'nobody';
     return this.prisma.farmerRequest.update({
       where: { id },
       data: {

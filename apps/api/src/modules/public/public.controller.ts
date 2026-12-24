@@ -12,7 +12,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Public } from '../../core/security/decorators/public.decorator';
 import { Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
@@ -92,6 +92,8 @@ export class PublicController {
   }
 
   @Get('farmers')
+  @ApiQuery({ name: 'district', required: false })
+  @ApiQuery({ name: 'crop', required: false })
   farmerStories(@Query('district') district?: string, @Query('crop') crop?: string) {
     return this.cms.farmerStories(district, crop);
   }

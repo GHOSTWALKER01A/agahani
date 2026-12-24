@@ -1,0 +1,93 @@
+# Assistance: help delivered to farmers and FPOs (in kind, economic, service) and its audit trail.
+# Sign in with auth.http first. Writes need FIELD_OFFICER or higher; verify is ADMIN.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@farmerId = {{createFarmer.response.body.$.id}}
+@assistanceId = {{createAssistance.response.body.$.id}}
+
+### An example farmer who received help (keeps test data off real farmers)
+# Expect: 201
+# @name createFarmer
+POST {{baseUrl}}/farmers
+Content-Type: application/json
+
+{
+  "firstName": "Example",
+  "lastName": "Farmer",
+  "gender": "FEMALE",
+  "phone": "9{{$randomInt 100000000 999999999}}",
+  "village": "Chinia",
+  "block": "Chinia",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "totalLandAcres": 2,
+  "landOwnership": "OWNED",
+  "consentGiven": true
+}
+
+### List assistance
+# Filters: nature, type, status, repaymentStatus, farmerId, fpoId, requestId, stateCode, from, to
+# Expect: 200
+GET {{baseUrl}}/assistance?nature=ECONOMIC&from={{$datetime 'YYYY-MM-DD' -365 d}}&to={{$datetime 'YYYY-MM-DD'}}
+
+### Totals by nature, type and repayment (same filters as the list)
+# Expect: 200
+GET {{baseUrl}}/assistance/summary?stateCode=JH
+
+### Audit export as CSV (same filters as the list)
+# Expect: 200
+GET {{baseUrl}}/assistance/export.csv?from={{$datetime 'YYYY-MM-DD' -90 d}}
+
+### Record help given: repayable seed credit
+# ECONOMIC needs amountInr; IN_KIND needs quantity + unit; repayable help needs a due date;
+# DELIVERED/VERIFIED need deliveredOn. Optional link: requestId.
+# Expect: 201
+# @name createAssistance
+POST {{baseUrl}}/assistance
+Content-Type: application/json
+
+{
+  "farmerId": "{{farmerId}}",
+  "nature": "ECONOMIC",
+  "type": "INPUT_CREDIT",
+  "title": "Seed input credit for kharif",
+  "amountInr": 5000,
+  "farmerBenefitInr": 5000,
+  "isRepayable": true,
+  "repaymentDueDate": "{{$datetime 'YYYY-MM-DD' 90 d}}",
+  "interestRatePct": 0,
+  "status": "DELIVERED",
+  "deliveredOn": "{{$datetime 'YYYY-MM-DD'}}",
+  "season": "KHARIF",
+  "fundingSource": "Agahani working capital"
+}
+
+### One record with repayments
+# Expect: 200
+GET {{baseUrl}}/assistance/{{assistanceId}}
+
+### Update only the fields you send (verified records are locked)
+# Expect: 200
+PATCH {{baseUrl}}/assistance/{{assistanceId}}
+Content-Type: application/json
+
+{
+  "notes": "Delivered at the FPO office, receipt signed"
+}
+
+### Record a repayment (cannot exceed the outstanding amount)
+# Expect: 201
+POST {{baseUrl}}/assistance/{{assistanceId}}/repayments
+Content-Type: application/json
+
+{
+  "amountInr": 1000,
+  "paidOn": "{{$datetime 'YYYY-MM-DD'}}",
+  "mode": "UPI",
+  "reference": "UPI-REF-1234"
+}
+
+### Verify delivered help (ADMIN; someone other than the recorder, unless SUPER_ADMIN)
+# Expect: 201
+POST {{baseUrl}}/assistance/{{assistanceId}}/verify

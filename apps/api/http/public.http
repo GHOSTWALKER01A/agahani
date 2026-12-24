@@ -1,0 +1,126 @@
+# Public website (agahani.in): storefront, lab reports, reviews, farmer stories,
+# and the household lead and partner enquiry forms.
+# No sign-in needed. Every request here skips the cookie jar.
+#
+# POST /public/leads and POST /public/enquiries are limited to 3 per minute per IP
+# (429 after that). A filled "website" field is the bot honeypot: the API answers
+# 201 and stores nothing.
+# A new lead goes to the leads spreadsheet (Google Sheet or exports/agahani-leads.xlsx).
+# leads.http erases the example lead it creates; erase this one from the dashboard.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@batchCode = {{publicLabReports.response.body.$[0].batchCode}}
+
+### Stores open to the public
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/public/stores
+
+### Network numbers (FPOs, farmers, stores, published lab reports)
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/public/network
+
+### Products with the latest packed batches
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/public/products
+
+### Do we deliver to this pincode?
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/public/serviceability?pincode=834001
+
+### A pincode that isn't 6 digits
+# Expect: 400
+# @no-cookie-jar
+GET {{baseUrl}}/public/serviceability?pincode=abc
+
+### Delivery zones that are switched on
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/public/delivery-zones
+
+### Published lab reports
+# Query (all optional): product (e.g. katarni-rice, sattu), month (YYYY-MM), q
+# Expect: 200
+# @name publicLabReports
+# @no-cookie-jar
+GET {{baseUrl}}/public/lab-reports
+
+### One lab report by batch code (the first one listed above)
+# Drafts are never public: their batch codes answer 404.
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/public/lab-reports/{{batchCode}}
+
+### Unknown batch
+# Expect: 404
+# @no-cookie-jar
+GET {{baseUrl}}/public/lab-reports/NO-SUCH-BATCH
+
+### Approved reviews
+# Query: product, sort (newest | highest | lowest), limit (1-100)
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/public/reviews?sort=highest&limit=5
+
+### Published farmer stories
+# Query (both optional): district, crop
+# Expect: 200
+# @no-cookie-jar
+GET {{baseUrl}}/public/farmers?district=Bhagalpur
+
+### Household lead from the website popup
+# contactConsent must be true. A pincode without a LIVE delivery zone is saved
+# as WAITLISTED. The same mobile within 30 days updates the earlier lead.
+# Expect: 201
+# @no-cookie-jar
+POST {{baseUrl}}/public/leads
+Content-Type: application/json
+
+{
+  "pincode": "834001",
+  "locality": "Kadma",
+  "products": [{ "slug": "katarni-rice", "monthlyQuantity": 10, "unit": "kg" }],
+  "frequency": "MONTHLY",
+  "name": "Example Household",
+  "mobile": "9{{$randomInt 100000000 999999999}}",
+  "contactConsent": true,
+  "whatsappConsent": false,
+  "source": "POPUP",
+  "utmSource": "rest-client"
+}
+
+### Lead without contact consent
+# Expect: 400
+# @no-cookie-jar
+POST {{baseUrl}}/public/leads
+Content-Type: application/json
+
+{
+  "pincode": "834001",
+  "locality": "Kadma",
+  "products": [{ "slug": "katarni-rice" }],
+  "name": "Example Household",
+  "mobile": "9{{$randomInt 100000000 999999999}}",
+  "contactConsent": false
+}
+
+### Partner enquiry
+# kind: FPO | FARMER | RETAIL_PARTNER | CUSTOMER | OTHER
+# Expect: 201
+# @no-cookie-jar
+POST {{baseUrl}}/public/enquiries
+Content-Type: application/json
+
+{
+  "kind": "FPO",
+  "name": "Example Enquirer",
+  "organisation": "Example FPO",
+  "phone": "9{{$randomInt 100000000 999999999}}",
+  "stateCode": "BR",
+  "district": "Bhagalpur",
+  "message": "We grow Katarni paddy and want to supply Agahani."
+}

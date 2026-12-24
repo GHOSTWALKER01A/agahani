@@ -13,6 +13,7 @@ import {
   requiredNumber,
   requiredText,
   stateCode,
+  withoutDefaults,
 } from './common';
 
 export const StoreBaseSchema = z.object({
@@ -45,7 +46,7 @@ export const CreateStoreSchema = StoreBaseSchema.superRefine((d, ctx) => {
   }
 });
 export type CreateStoreInput = z.input<typeof CreateStoreSchema>;
-export const UpdateStoreSchema = StoreBaseSchema.partial();
+export const UpdateStoreSchema = withoutDefaults(StoreBaseSchema).partial();
 export type UpdateStoreInput = z.input<typeof UpdateStoreSchema>;
 
 export const StoreQuerySchema = PaginationQuerySchema.extend({

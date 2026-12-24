@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ADMINS, Roles, WRITERS } from '../../core/security/decorators/roles.decorator';
 import { CurrentUser, type AuthUser } from '../../core/security/decorators/current-user.decorator';
 import { InsightsService } from './insights.service';
@@ -16,6 +16,7 @@ export class InsightsController {
   constructor(private readonly insights: InsightsService) {}
 
   @Get('farmers/:id/insights')
+  @ApiQuery({ name: 'recompute', required: false, enum: ['true', 'false'] })
   farmerInsights(@Param('id') id: string, @Query('recompute') recompute?: string) {
     return this.insights.computeAndGetFarmerInsights(id, recompute === 'true');
   }

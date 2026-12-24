@@ -1,7 +1,9 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import type { Response } from 'express';
 import type { SessionUser } from '@agahani/shared';
 import type { User } from '@prisma/client';
+import { withAdvisoryLock } from '../../core/database/advisory-lock';
 import { PrismaService } from '../../core/database/prisma.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
@@ -40,11 +42,15 @@ export class AuthService {
    */
   async requestOtp(dto: RequestOtpDto, ip?: string) {
     const user = await this.findUser(dto.channel, dto.identifier);
-    if (user) {
-      await this.otp.send(dto.channel, dto.identifier, user.name.split(' ')[0] ?? user.name, ip);
-    } else {
+    if (!user)
       this.logger.warn(`OTP requested for unknown ${dto.channel.toLowerCase()} identifier`);
-    }
+    // Unknown identifiers go through the same cooldown and hourly cap, so a 429 doesn't confirm an account.
+    await this.otp.send(
+      dto.channel,
+      dto.identifier,
+      user ? (user.name.split(' ')[0] ?? user.name) : null,
+      ip,
+    );
     return {
       message:
         dto.channel === 'EMAIL'
@@ -84,5 +90,19 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || !user.isActive) throw new UnauthorizedException('Sign in to continue');
     return toSessionUser(user);
+  }
+
+  /** Nightly: otp_codes and sessions otherwise grow forever. A day's margin keeps the hourly OTP cap exact. */
+  @Cron('0 30 3 * * *', { name: 'auth-cleanup', timeZone: 'Asia/Kolkata' })
+  async purgeStaleAuthRecords() {
+    await withAdvisoryLock(this.prisma, 'auth:cleanup', this.logger, async () => {
+      const cutoff = new Date(Date.now() - 86_400_000);
+      const otps = await this.otp.purgeStale(cutoff);
+      const sessions = await this.tokens.purgeExpired(cutoff);
+      if (otps.count || sessions.count)
+        this.logger.log(
+          `Auth cleanup: removed ${otps.count} sign-in codes and ${sessions.count} expired sessions`,
+        );
+    });
   }
 }

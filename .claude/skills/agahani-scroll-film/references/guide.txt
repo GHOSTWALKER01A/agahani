@@ -1,0 +1,1345 @@
+Agahani scroll film: frame-by-frame
+choreography and production guide
+
+ Dec 11, 2026 · ​Deep Saklani
+
+Creative concept
+
+The film is one unbroken camera move that follows a single order. It starts when a thumb
+taps Buy Now, dives through the phone screen into the field where the grain grew, and
+travels forward through weighbridge, mill, lab and pouch until the same order reaches a
+door. That is 792 frames, scrubbed across about 25 screen-heights of scroll.
+
+Story spine
+
+  1. Tap: a hand taps Buy Now on agahani.in for three packs (rice, arhar dal, makhana).
+  2. Dive: the camera passes through the screen into a paddy field at sunrise.
+  3. Harvest: three crops, three named farmers, three districts.
+  4. Collect: a printed weighbridge slip, then the truck to the mill.
+  5. Mill: sieves, huller, unpolished dal, stone chakki, roaster, 5-suta rings, ending in seven
+
+   steel katoris.
+  6. Lab: samples in tubes, measured values against FSSAI limits, and the one batch that
+
+   was held back.
+  7. Pack: grain falls from the tubes into the pouches; the date rosette stamps.
+  8. Know your pack: the makhana pouch turns 360° and its 16 details pin in.
+  9. To you: Tuesday/Friday delivery, a Jamshedpur doorway, the door opens.
+10. End slate: join the Agahani WhatsApp group; check your pincode.
+
+Three rules for the whole film
+
+   One camera, no hard cuts. Scrolling backwards and forwards exposes every cut, so
+   each chapter's last frame is the next chapter's first frame. Joins are hidden wipes (a
+   sheaf stack, a wall, a door) or match moves.
+   Pictures in the frames, words in HTML. Prices, ratings, lab values and captions are
+   never baked into the film. They are live HTML over the canvas: sharp at any size,
+   switchable between English and Hindi, readable by Google and screen readers, and
+
+   1 / 31
+   updated from data without re-rendering. Only the phone screen and the pouch print
+   are baked, because they are objects in the scene.
+   Real people, real places. The promise is "Grown by people you can name", so farmers,
+   mill, lab, rider and family are filmed for real with signed consent. 3D handles only what
+   a camera cannot: the screen dive, the tube-to-pouch fall and the pouch turn.
+
+Four changes to the brief
+
+In the brief   Change to   Why
+Wheat being cut
+   Aromatic paddy in Bhagalpur,   Agahani sells no wheat; the seven
+Products with   desi chana and arhar in Garhwa,   staples are rice, Katarni, chana
+rating   a makhana pond in Darbhanga   dal, tur dal, besan, sattu and
+Health stats of   makhana
+each product   Stars only on SKUs with at least
+   20 real reviews; others show   Your own review rule hides
+"Eat fresh and   "New · reviews open"   summary bars until 20 real
+healthy life"   reviews exist
+   Measured lab values against
+   FSSAI limits, plus nutrition per   Your compliance gate bans
+   100 g from the NABL report   unverified health claims under
+   the FSS (Advertising & Claims)
+   EN: "Join the Agahani family.   Regulations, 2018
+   Know who grew it. Know the day
+   it was milled." HI: "अगहनी परिवार से  "Fresh" is on your banned-word
+   जुड़िए। जानिए किसने उगाया, किस दिन   list and "healthy" is a health claim
+   पिसा।"
+
+The 360° hero pouch is Makhana rather than Katarni rice: "Katarni" and the GI logo stay
+hidden until GI Authorised User registration, and the makhana back panel is the only one
+with complete lab and nutrition data.
+
+Scroll chapter map
+
+Nine chapters, 792 frames, 2,500 vh of scroll. The frame numbers below are the master
+reference: every overlay, pin and caption is timed in frames, so scroll lengths can be
+retuned later without moving any text.
+
+   2 / 31
+#  Chapter   Frames   Scroll  Scroll   Journey step lit Made with
+   length  position
+
+0  Tap to begin   0–71 (72) 200 vh 0–8%   none, then   3D
+
+   "Order placed"
+
+1  The fields   72–203   400 vh 8–24%   Harvest   Live action: drone
+   (132)   and gimbal
+
+2  Weighbridge and   204–287 250 vh 24–34% Collect   Live action, then a
+   2.5D map
+   road   (84)
+
+3  The mill and seven 288–419 400 vh 34–50% Check, then Mill Live action, macro
+
+   katoris   (132)   at 100 fps
+
+4  The lab   420–515   300 vh  50–62%   Pack & Lab   Live action plus 3D
+   (96)   tubes
+
+5  Tube to pouch   516–587   200 vh  62–70%   Pack & Lab   3D simulation
+   (72)
+
+6  Pouch 360° and   588–707 400 vh 70–86% Pack & Lab   3D
+
+   Know your pack   (120)
+
+7  Delivery and the  708–791 250 vh 86–96% To you   Live action plus a
+   3D light wash
+   door   (84)
+
+8  End slate   holds 791 100 vh   96–100%   All six:   HTML only
+   "Delivered"
+
+The journey rail uses the six steps already in your batch genealogy (Harvest, Collect,
+Check, Mill, Pack & Lab, To you), so the film and the /tests/[batch] timeline speak the same
+language. Mobile uses the same frame numbers from a separate 9:16 render and loads
+every second frame.
+
+Frame setup
+
+Every web frame is cut from one graded 4K master per shape, numbered 0000 to 0791.
+One rule decides whether the scrub feels smooth: between two neighbouring frames, the
+main subject should move no more than about 16 px at 1600 px width.
+
+Frame specs
+
+Item   Desktop   Mobile
+Master   3840×2160, 16:9   2160×3840, 9:16, recomposed
+
+   3 / 31
+Item   Desktop   Mobile
+Web frame  1600×900 WebP, quality 72   720×1280 WebP, quality 68
+Frames   All 792   Even frames plus the key frames below
+loaded   (about 400)
+Path   film/v1/d/0000.webp …   film/v1/m/0000.webp … 0791.webp
+   0791.webp
+Poster   poster-d.avif (frame 0)   poster-m.avif (frame 0)
+Colour   sRGB, from the graded   Same
+   master
+
+Key frames are always loaded, even when odd, so joins and reading holds land exactly on
+every device: 0, 71, 203, 287, 419, 515, 587, 600, 645, 707, 791. Hold frames (376–405, 600,
+645, 791) are exported at quality 82 because readers look at them longest.
+
+Motion budget per frame
+
+Smoothness depends on how far the picture moves from one frame to the next, not on a
+frame rate.
+
+What moves   Maximum shift between neighbouring frames
+   (at 1600 px wide)
+Main subject (farmer, grain stream, pouch  about 16 px
+edge)
+Background in a sideways move   about 30 px
+Wipe occluders (sheaves, wall, door)   up to 60 px for 3–4 frames, hidden by the
+   occluder
+Reading holds   under 2 px
+
+Example: Bhagalpur is frames 72–95, 24 frames. If the drone move lasts 12 s at 50 fps, that
+is 600 source frames, so the edit takes every 25th. If the mid-ground farmer jumps more
+than 16 px between chosen frames, fly slower or give that beat more frames and scroll.
+
+   4 / 31
+Two more rules. Live action is sampled at even intervals from the 50 fps source and eased
+in and out over about 8 frames at chapter edges. Camera speed, not just position, must
+match across each join; a speed mismatch feels like a bump. 3D is rendered at exactly the
+frame numbers, with no retiming.
+
+Chapter joins
+
+Join Last frame before   First frame after   What hides the join
+
+0 → 71: screen pixel grid,   72: paddy at sunrise, sun in  Dissolve on a matched
+   sun position
+1  glow where the dot was the same spot
+
+1 → 203: aerial, trolley on the 204: drone descending as   One continuous drone
+   move
+2  village road   the trolley enters the FPO
+
+   yard
+
+2 → 287: mill roof from above 288: down through the   Continuous downward
+   move
+3   skylight
+
+3 → 419: spoon in macro, mill 420: spoon over a tube, lab   Focus join
+
+4  fully defocused   still defocused
+
+4 → 515: three tubes raised,  516: same tubes on pure neel Light fade into 3D
+
+5  lab darkened to neel
+
+5 → 587: sealed makhana   588: same pouch on the   Same 3D scene
+   turntable
+6  pouch centred
+
+6 → 707: seven pouches on   708: a hand reaches to the   3D set extension
+   shelf   blended into the live
+7  the Kadma neel shelf   plate
+
+7 → 791: light washed to   End slate on cream   Colour matched to
+   #FAF8F4
+8  cream
+
+At every join between live action and 3D, render the 3D with the live plate's tracked
+camera and match lens, focus distance, grain and grade.
+
+Text-safe zones
+
+Overlays need calm picture behind them, so each shot keeps its text zone free of busy
+detail (the shot sheet names the side per chapter).
+
+   5 / 31
+   Desktop: cards in the left or right 40% of the frame (6–40% or 60–94% of width). The
+   rail takes the top 64 px. Keep the bottom 8% free for the scroll cue.
+   Mobile: the rail takes the top 56 px; cards sit in the bottom 38% above a 24 px safe
+   inset. The subject lives in the 15–60% height band.
+   Legibility: behind text on bright frames, a neel gradient scrim at 40% opacity. Body
+   text at least 16 px on mobile, contrast at least 4.5:1.
+
+Frame-by-frame choreography
+
+Each chapter opens on the previous chapter's last frame and closes on the next chapter's
+first. The Picture column is what gets filmed or rendered. The HTML overlay column is
+what the website draws on top, from data.
+
+Shot sheet
+
+One row per chapter for the director, DoP and 3D artist. "Text side" is the part of the frame
+kept calm for overlays on desktop.
+
+Ch Lens   Camera move and   Light and time   Text side   Mobile framing
+   speed
+
+0  50 mm (3D), Slow push-in,   Warm morning   Left: manifesto   Phone upper-
+
+   shallow focus speeding up from window light from   middle; manifesto
+
+   frame 37 through the left   in the bottom band
+
+   the screen, easing
+
+   out into the field
+
+1  28 mm drone, Sideways at about Golden hour with Right: person   Farmer upper-
+
+   35 mm gimbal 1 m/s, 2–4 m high, sun behind   cards, farmers left middle; card at the
+
+   constant speed; subjects; dawn   of centre   bottom
+
+   crane up from   mist at the pond
+
+   frame 191
+
+2  Drone 24 mm, Descent into the Late morning, soft Left: ticker and   Readout and slip
+
+   then 35 mm yard; locked close- overcast for the   ₹100 split   upper-middle;
+
+   ups on readout   yard   ticker at the
+
+   and slip; climb   bottom
+
+   with the truck
+
+3  50 mm dolly, Dolly at about 0.3 Daylight LEDs   Left: process   Katoris regrouped
+
+   100 mm  m/s along the line; (5,600 K) graded chips; above the 2-3-2; product
+
+   macro   locked macro at warm, skylight   katoris: product  cards as a swipe
+
+   100 fps; crane to shafts   cards   strip at the bottom
+
+   overhead
+
+   6 / 31
+Ch Lens   Camera move and  Light and time   Text side   Mobile framing
+   speed
+
+4  85 mm, 100 Slider at about 5 Bright soft top   Right: lab cards  Rack in the upper
+
+   mm macro   cm/s along the   light, warm grade,   half; one lab card at
+
+   rack; focus moves no cold blue   a time at the
+
+   tube to tube   bottom
+
+5  85 mm (3D) Tilt and crane   Neel void, haldi rim Left: one-line   One centred
+   stream; the tall
+   down with the   light from top-left, caption   frame suits the fall
+
+   falling grain   soft key
+
+6  70 mm (3D), Locked camera,   Studio softbox key, Both sides: pins   Pouch fills 70% of
+
+   low distortion turntable 4° per haldi rim, laminate   height; pins
+
+   frame, pull-back highlights kept off   become a
+
+   from frame 690   the text   numbered list at
+
+   the holds
+
+7  35 mm   Car follow at rider Late-afternoon   Left: delivery chip Rider and door
+
+   gimbal, 24  speed, sampled to light outside; warm   centred; chip at the
+
+   mm car rig  the motion   3,000 K practicals   bottom
+
+   budget; slow push inside the home
+
+   through the
+
+   doorway
+
+Props and wardrobe: farmers in their own everyday clothes, the FPO's real scale and
+printer, real Agahani pouches, steel katoris on raw linen over neel cloth, brass and steel
+sieves, tubes labelled by product name, an Agahani cloth bag, and a toran and aripan at
+the door painted by a Madhubani artist.
+
+Chapter 0 · Tap to begin (frames 0–71)
+
+Camera: 3D, 50 mm lens, slow push-in, shallow depth of field. Frame 0 is also the poster
+image that loads first.
+
+Frames  Picture   HTML overlay
+0
+   A hand holds a phone above a sunlit   Manifesto on the left: "Grown by
+   kitchen counter in Jamshedpur,   people you can name. Milled on a date
+   background soft. The screen shows the   you can read." with the Hindi line under
+   agahani.in cart with three pouches   it. Scroll cue: "Scroll to follow your
+   (aromatic rice, arhar dal, makhana) and   packs".
+   a haldi-gold Buy Now button. Phone
+   tilted 8°.
+
+   7 / 31
+Frames  Picture   HTML overlay
+1–17   Manifesto fades out by frame 17.
+18–24   Slow push-in; the thumb enters from   —
+25–36   the lower right.   The sticky journey rail slides in at the
+   top of the page.
+37–60   The thumb presses Buy Now; the   —
+   button dips and a gold ripple spreads.
+61–71   —
+   The screen turns into an order card:
+   "Order placed · 3 packs" and a six-dot
+   journey line. Dot 1, Harvest, pulses.
+
+   The camera dollies straight into the
+   pulsing dot. The bezel leaves frame and
+   the screen fills the view; the dot's glow
+   becomes a low sun.
+
+   The screen's pixel grid dissolves into a
+   paddy field at sunrise, the sun exactly
+   where the dot was.
+
+Optional sound: a soft tap, then wind rising into birdsong.
+
+Chapter 1 · The fields (frames 72–203)
+
+Camera: one sideways move at 2–4 m height (drone or gimbal on a slider rig), 24–35 mm,
+constant speed. Three locations are joined by two foreground wipes, so it reads as one
+field walk.
+
+Frames  Picture   HTML overlay
+72–95   Person card: "Ramnath · Jagdishpur,
+   Bhagalpur at golden hour. Low across   Bhagalpur · aromatic paddy · BKUPC".
+96–108  aromatic paddy panicles; Ramnath and   District chip: Bhagalpur, Bihar.
+   neighbours cut with hansua sickles and
+109–   tie sheaves. Chaff glows in backlight.   —
+140
+   Wipe 1: the camera passes behind a   Person card: "Sunita · Meral, Garhwa ·
+   stack of paddy sheaves that fills the   desi chana and arhar · GKPCL". District
+   frame.   chip: Garhwa, Jharkhand.
+
+   Garhwa. On an earthen khalihan, Sunita
+   winnows desi chana in a bamboo soop;
+   arhar plants stand behind.
+
+   8 / 31
+Frames   Picture   HTML overlay
+141–152   —
+153–190  Wipe 2: the camera passes behind the
+   mud-wall corner of a house.   Person card: "Kavita · Benipur,
+191–203   Darbhanga · 5-suta makhana · DMPC,
+   Darbhanga. Mist over a makhana pond;   300 women growers".
+   harvesters in the water gather black
+   seeds. On the bank, Kavita holds a   Counter pills, live from the API: "6
+   bamboo daura full of popped makhana.   districts · 142+ partner farmers · 86
+   villages".
+   The camera cranes up from the pond to
+   about 30 m. A village road appears with
+   a tractor-trolley of sacks heading for
+   the FPO yard.
+
+Optional sound: sickle swish, grain on bamboo, water ripples.
+
+Chapter 2 · Weighbridge and road (frames 204–287)
+
+Frames   Picture   HTML overlay
+204–   Rail: Collect. Ticker: "Gross weight →
+225   The drone follows the trolley into the   cut only for moisture above 12% and
+   FPO collection yard (filmed at Garhwa)   foreign matter above 1% (max 40%) →
+226–   and descends to ground level. Sacks go   mandi modal + Agahani premium".
+245   onto the electronic weighbridge; close-
+246–   up of the digital readout; the thermal   "₹58–₹67 of every ₹100 goes to the
+275   printer pushes out a slip; the operator   farmer."
+   hands it to the farmer.   District names as HTML labels pinned
+   to the map, so they stay sharp.
+   Sacks are loaded onto a truck; the
+   drone rises as it pulls out.
+
+   Aerial follow along the village road. As
+   the camera climbs, the photo flattens
+   and morphs into a Mithila-bordered
+   map of Bihar and Jharkhand. Garhwa,
+   Palamu, Bhagalpur, Darbhanga,
+   Madhubani and Patna light up in haldi
+   gold; dashed sindoor arcs run to the
+   mill.
+
+   9 / 31
+Frames   Picture   HTML overlay
+276–287   —
+   The map zooms onto the mill pin; the
+   pin becomes the mill roof seen from
+   above.
+
+The Medininagar unit is listed as under setup. Until it runs, film the mill actually used and
+name that one.
+
+Chapter 3 · The mill and seven katoris (frames 288–419)
+
+Camera: a continuous dolly through the mill. Process changes are joined by match moves
+on falling grain, so there are no visible cuts.
+
+Frames   Picture   HTML overlay
+288–
+300   Down through a skylight; a sack is slit   Rail: Check. Chip: "Intake gate:
+301–320  and grain pours into the hopper.   moisture ≤12% · foreign matter ≤1% ·
+   no live infestation".
+321–345  Macro at 100 fps (flicker-safe under 50
+   Hz mill lights): chana cascades over   "Foreign matter 0.12% · khesari:
+346–   vibrating sieves; stones and stalks   absent".
+375   drop away.
+   Rail: Mill. One chip per machine:
+   One dolly along the line: rice huller →   "Broken grains 3.4% (limit 10%)" · "No
+   dal splitter with matte, unpolished   oil or water polish · no synthetic colour"
+   splits → stone chakki for besan → iron   · "Stone-milled from whole desi chana" ·
+   roaster for sattu → 5-suta sieve rings   "Slow-roasted · every batch lab-tested"
+   for makhana.   · "5-suta+ graded · unbleached".
+
+   Each stream pours into a brushed-   —
+   steel katori. The camera pulls back and
+   rises; seven katoris settle in an arc on
+   raw linen over neel cloth.
+
+   10 / 31
+Frames   Picture   HTML overlay
+
+376–   Overhead, a slow push across the arc.   Seven product cards, one above each
+405   This is a reading hold: 150 vh of scroll  katori (Katarni titled "Aromatic short-
+   for 30 frames.   grain rice" until GI registration): English
+   and Hindi name, origin district and FPO,
+406–   A steel spoon lifts a sample from the   pack size, MRP and sale price, milling
+419   makhana katori. The camera follows   date, and rating only where 20+ real
+   the spoon in macro while the mill   reviews exist.
+   behind falls fully out of focus.
+   Cards fade out.
+
+Optional sound: sieve shimmer, huller hush, chakki rumble, roasting crackle.
+
+Chapter 4 · The lab (frames 420–515)
+
+Look: a bright NABL bench graded warm, never cold blue-white. Tubes are labelled by
+product name, not batch code, so the footage stays valid when batches change; batch
+codes live in the HTML cards.
+
+Frames   Picture   HTML overlay
+420–   Rail: Pack & Lab. Title: "Tested by NABL
+440   Focus join: the spoon tips its sample   labs. Published, pass or fail."
+   into a tube and the soft background
+441–480  resolves into a NABL lab bench. The   One lab card per tube that has a
+481–500  tube drops into a wooden rack beside   published report (table below), each
+   the other samples. Behind: a moisture   linking to /tests/[batch].
+   analyser, petri dishes, an LC-MS/MS   "HELD BACK · NOT SOLD: batch B2610-
+   vial tray.   14, moisture 13.8% against an 11.5%
+   target. Re-dried and re-tested as B2611-
+   The camera tracks along the rack;   04: 8.9%, PASS."
+   focus moves tube to tube, one beat
+   each.
+
+   The makhana tube turns sindoor red
+   and is lifted out; a second makhana
+   tube takes its place and turns green.
+
+   11 / 31
+Frames   Picture   HTML overlay
+501–515
+   A gloved hand lifts three tubes (rice,   Makhana nutrition per 100 g from report
+   arhar dal, makhana); the lab blurs and   EFTL/2026/11/0860: 347 kcal, protein 9.7
+   darkens to neel.   g, dietary fibre 7.6 g, added sugars 0 g.
+
+Lab card values come straight from the published reports:
+
+Batch   Product   Values on the card   Report
+B2611-01   EFTL/2026/11/0805
+   Everyday   Moisture 12.1% (≤14%) · broken 3.4%   EFTL/2026/11/0819
+B2611-   rice   (≤10%) · pesticide screen below LOQ
+02   EFTL/2026/11/0842
+   Chana dal  Moisture 10.6% (≤14%) · aflatoxin 2.1 µg/kg   EFTL/2026/11/0860
+   (limit 15) · khesari and synthetic colour
+B2611-   Sattu   absent
+03   Makhana
+   Moisture 7.4% (≤10%) · acid-insoluble ash
+B2611-   0.09% (≤0.3%) · coliform and E. coli absent
+04
+   Moisture 8.9% (≤11.5%) · SO2 not detected
+   · aflatoxin 1.1 µg/kg · plate count 420 cfu/g
+   (≤10,000)
+
+Katarni, tur dal and besan get cards when their reports are published.
+
+Chapter 5 · Tube to pouch (frames 516–587)
+
+The signature 3D shot. 85 mm lens, slow-motion feel, deep neel backdrop (#1F2E5A) with
+a haldi rim light.
+
+Frames   Picture   HTML overlay
+516–528
+   The three tubes tilt together; light   "Sealed when packed. Dated when
+   catches the glass.   milled." / "पैक होते ही सील, पिसाई की तारीख के
+   साथ।"
+529–   Grains leave the tubes. The camera
+555   tilts and cranes down with them as the   —
+   trickle multiplies into a dense stream,
+   built from 3D scans of real grains.
+
+   12 / 31
+Frames  Picture   HTML overlay
+556–   —
+572   Three open pouches rise into frame
+   and the streams pour in. The camera   Rail: Pack & Lab ticks complete.
+573–   passes through the clear Jharokha
+587   window from inside as grain settles;
+   the white line-art (paddy, legume pods,
+   pond lotus) prints onto the film.
+
+   Zips press shut. The red-and-gold
+   rosette stamps in with a −5° settle
+   ("Milled on…" / "Popped on…"). The
+   two side pouches slide out; makhana
+   stays centre.
+
+Optional sound: glass clink, grain hiss, zip click, stamp thump.
+
+Chapter 6 · Pouch 360° and Know your pack (frames 588–707)
+
+Hero: the Makhana 200 g pouch, rendered without the GI logo until registration. The turn
+is 4° per frame, with two reading holds where the pins appear: 15 of the 16 at launch, with
+pin 15 (GI mark) added after registration.
+
+Frames  Picture   HTML overlay
+588–   "Border by [artist name], [village],
+599   The pouch stands on a turntable   Madhubani".
+   against neel. The Mithila kachni border
+600   draws itself around the frame,   Pins drop in: 1 date rosette · 3 bilingual
+   following a real kalam stroke filmed in a  name · 4 net quantity · 12 veg symbol ·
+601–   Madhubani artist's studio.   14 sourcing district.
+644   Pins hidden while turning.
+   Front face square to camera. Reading
+   hold: 60 vh.
+
+   Turn from 4° to 176°.
+
+   13 / 31
+Frames   Picture   HTML overlay
+645   Back face square to camera. Reading
+   hold: 100 vh.   Pins: 2 QR and batch · 5 MRP · 6 best
+646–   before · 7 FSSAI licence · 8 packer and
+689   Turn from 184° back to 356°.   marketer · 9 care and replacement · 10
+690–   single ingredient · 11 nutrition table · 13
+707   The camera pulls back; all seven   storage · 16 EPR, plastic type, barcode.
+   pouches fan out in a row in their   A loupe magnifies "The people behind
+   Mithila tones. Pulling back further, the   this pack": FPO, grading unit, artist
+   neel backdrop resolves into the neel   credit.
+   shelf wall of the Kadma store, with the
+   seven pouches standing on the shelf   —
+   (3D set extension blended into the live
+   plate).   Name and colour chip under each
+   pouch. "Scan the QR on any pack to see
+   its batch."
+
+The seven-pouch row needs final art for Everyday Rice, Chana Dal, Besan and Sattu, and
+the Katarni pouch titled "Aromatic short-grain rice" until GI registration.
+
+Chapter 7 · Delivery and the door (frames 708–791)
+
+Frames   Picture   HTML overlay
+708–   Rail: To you. "Agahani Kadma · Kadma
+720   A hand takes the three ordered   Market Road · Tue–Sun 9 am–8 pm".
+   pouches off that shelf and slides them
+721–745  into an Agahani cloth bag at the   "Delivery Tue and Fri in Kadma and
+   counter; open grain trays behind.   Sonari · min ₹250 · no delivery fee ·
+746–765   order by 8 pm the day before".
+   A rider on a scooter leaves Kadma   —
+   Market Road in late-afternoon light; a
+   car-mounted gimbal follows.
+
+   A Jamshedpur front door: a toran
+   above, aripan (Mithila floor painting) at
+   the threshold. The rider rings the bell.
+
+   14 / 31
+Frames   Picture   HTML overlay
+766–791
+   The door opens towards the camera   The order card returns with all six
+   and warm light floods out. A family  steps lit: "Delivered".
+   member takes the bag. The camera
+   moves through the doorway into the
+   light, which washes to cream paper
+   (#FAF8F4).
+
+Optional sound: scooter, doorbell, door latch, warm room tone.
+
+Chapter 8 · End slate (holds frame 791)
+
+Pure HTML on cream paper, framed by the Mithila border with the Surya sun on top:
+
+   Wordmark: अगहनी | Agahani
+   Line: "Join the Agahani family. Know who grew it. Know the day it was milled." / "अगहनी
+   परिवार से जुड़िए। जानिए किसने उगाया, किस दिन पिसा।"
+   Primary button: "Join the Agahani WhatsApp group" (a form with a separate, unticked
+   WhatsApp opt-in)
+   Secondary button: "Check your pincode"
+   Small link: "See the lab report for your batch" → /tests
+   A row of three reviews from the live reviews feed, including a 3-star one with its
+   named reply
+
+HTML overlay layer
+
+Twelve overlay components sit on top of the canvas. Each one is switched on by a frame
+range and filled from the same product, test and review data the site already uses, so a
+new batch or price shows up in the film automatically.
+
+Component   Frames  Filled from   Rule
+Journey rail  shown
+   Frame thresholds:   Clicking a step scrolls to
+   25–791  Harvest 72 · Collect 204 ·   that chapter; a thin bar
+   Check 288 · Mill 321 ·   on mobile
+   Pack & Lab 420 · To you
+   708
+
+   15 / 31
+Component   Frames   Filled from   Rule
+Manifesto   shown
+Person cards   0–17   Brand copy, EN/HI   Also the page's H1 for
+   72–95 · 109–   search
+Counter pills   140 · 153–190  Farmer name, village,   Not rendered if consent
+Weighbridge ticker  191–203   district, crop, FPO,   is withdrawn
+and ₹100 split   204–245   consent flag
+Map labels   246–287   Live numbers, never
+Process chips   288–345   Districts, partner   typed
+Product cards   376–405   farmers, villages   —
+   Deduction rule,
+Lab cards   441–515   published price split   HTML text pinned to map
+Pouch pins   600 and 645   coordinates
+Delivery chip   708–765   Six districts and the mill  —
+   Stars only when review
+End slate   holds 791   Milling specs per staple   count ≥ 20
+   Products: names, origin,
+   FPO, pack, MRP, sale   Only published reports;
+   price, milling date,   each links to its report
+   review count and   Shown only on hold
+   average   frames
+   Published reports from   —
+   /tests
+   WhatsApp opt-in
+   16-point label spec with   unticked by default
+   x/y per hold frame
+
+   Store hours, delivery
+   days, minimum order,
+   cut-off
+
+   CTA copy, pincode
+   checker, reviews feed
+
+I could not open the repository, so map these fields onto whatever data already feeds
+HeroSection, the product cards and BatchReportView. Keep all timings in one config file:
+
+   16 / 31
+// scrollFilm.config.ts — every timing is a frame number
+export const KEY_FRAMES = [0, 71, 203, 287, 419, 515, 587, 600, 645, 707,
+791]; // always loaded
+
+export const RAIL = [   { step: "Collect", at: 204 },
+   { step: "Harvest", at: 72 },   { step: "Mill", at: 321 },
+   { step: "Check", at: 288 },
+   { step: "Pack & Lab", at: 420  }, { step: "To you", at: 708 },
+
+];
+
+export const OVERLAYS = [
+
+   // 0 Tap
+
+   { id: "manifesto",   from: 0, to: 17, kind: "headline", side: "left"
+
+},
+
+   // 1 Fields
+
+   { id: "farmer-ramnath", from: 72, to: 95, kind: "person", consentKey:
+
+"ramnath", side: "right" },
+
+   { id: "farmer-sunita", from: 109, to: 140, kind: "person", consentKey:
+
+"sunita", side: "right" },
+
+   { id: "farmer-kavita", from: 153, to: 190, kind: "person", consentKey:
+
+"kavita", side: "right" },
+
+   { id: "counters",   from: 191, to: 203, kind: "counters" },
+
+   // 2 Collect
+
+   { id: "weighbridge", from: 204, to: 225, kind: "ticker", side: "left" },
+
+   { id: "farmer-share", from: 226, to: 245, kind: "split", side: "left" },
+
+   { id: "map-labels",   from: 246, to: 287, kind: "mapLabels" },
+
+   // 3 Mill
+
+   { id: "intake-gate", from: 288, to: 300, kind: "chip", side: "left" },
+
+   { id: "sieve-spec",   from: 301, to: 320, kind: "chip", side: "left" },
+
+   { id: "process-chips", from: 321, to: 345, kind: "processChips", side:
+
+"left" },
+
+   { id: "products",   from: 376, to: 405, kind: "productCards",
+
+minReviews: 20 },
+
+   // 4 Lab
+
+   { id: "lab-title",   from: 420, to: 440, kind: "headline", side: "right"
+
+},
+
+   { id: "lab-cards",   from: 441, to: 480, kind: "labCards", source:
+
+"/tests", side: "right" },
+
+   { id: "held-back",   from: 481, to: 500, kind: "heldBack", batch:
+
+"B2610-14", side: "right" },
+
+   { id: "nutrition",   from: 501, to: 515, kind: "nutrition", batch:
+
+"B2611-04", side: "right" },
+
+   // 5 Tube to pouch
+
+   17 / 31
+   { id: "sealed-dated", from: 516, to: 555, kind: "caption", side: "left"
+
+},
+
+   // 6 Pouch
+
+   { id: "artist-credit", from: 588, to: 599, kind: "credit" },
+
+   { id: "pins-front",  from: 600, to: 600, kind: "pins", face: "front" },
+
+   { id: "pins-back",   from: 645, to: 645, kind: "pins", face: "back",
+
+loupe: "peopleBehindThisPack" },
+
+   { id: "pouch-row",   from: 690, to: 707, kind: "pouchRow" },
+
+   // 7 Door
+
+   { id: "store-chip",  from: 708, to: 720, kind: "chip", side: "left" },
+
+   { id: "delivery",   from: 721, to: 765, kind: "deliveryChip", side:
+
+"left" },
+
+   { id: "delivered",   from: 766, to: 790, kind: "orderCard", state:
+
+"delivered" },
+
+   // 8 End slate
+
+   { id: "end",   from: 791, to: 791, kind: "endSlate" },
+
+];
+
+Type follows the brand: Rozha One for headlines, Mukta for body text in both scripts. An
+EN/HI toggle lives at the right end of the journey rail.
+
+Producing the film in full quality
+
+The best result comes from a hybrid. Film every person and place for real, and build only
+the four moves a camera cannot make in 3D: the screen dive, the tube fall, the pouch turn
+and the door light. Join them in one composite, clean and grade the whole film once, then
+master it at 4K in two shapes.
+
+   18 / 31
+production pipeline · 9 steps
+
+Shooting and 3D run side by side once the animatic is approved. They meet only in the
+composite, and every web file is exported from the two graded masters.
+
+Three ways to make it
+
+Approach   Strength   Weakness   Fit for Agahani
+Live action + 3D
+(recommended)   Real farmers, mill   Camera moves must   Matches "Grown
+   and lab; 3D only   be planned to match   by people you
+Full 3D (Blender, Unreal)  where a camera   the 3D   can name"
+   cannot go
+   CG villages and   Only for phone,
+   Total control,   farmers look   tube fall, pouch
+   invisible joins, re-  artificial; most artist  and door light
+   render any time   time
+
+   19 / 31
+Approach   Strength   Weakness   Fit for Agahani
+
+AI video generation   Fast and cheap for  Details drift between  Animatic and
+(Veo, Kling, Runway,   rough ideas   shots and flicker   mood tests only
+Seedance and similar)   between frames,
+   which shows badly
+   when scrubbed. AI-
+   made farmers would
+   break your trust
+   promise and invite
+   misleading-
+   advertising
+   complaints
+
+1. Animatic before anything else
+
+Build a rough version of all 792 frames first, from storyboard stills or grey 3D blocks in
+Blender, timed to the chapter map. Put it on a test page with the real scroll engine (next
+section) and scroll it on a phone. Pacing problems get fixed here, where a change costs
+minutes rather than a reshoot.
+
+2. Live-action shoot
+
+   Camera: a cinema camera recording 10-bit log at 6K, such as a RED Komodo 6K or
+   Blackmagic Pocket Cinema Camera 6K. 6K lets you cut a 1080×1920 vertical frame for
+   mobile from the same take and still stabilise.
+   Frame rate: 50 fps for normal moves, which matches India's 50 Hz mains so lights
+   don't flicker; 100 fps for grain falls, sieves and makhana. 120 fps flickers under 50 Hz
+   lights, so use it only in daylight.
+   Shutter: 180° (1/100 s at 50 fps) for natural motion blur during moves; faster for slow-
+   motion grain. Every frame where the scroll holds (product cards, pin holds, end) must
+   be a near-still moment so the paused frame is sharp.
+   Movement: every shot on a gimbal, slider, dolly or drone at slow, constant speed. No
+   handheld and no whip pans: scrubbing magnifies every wobble.
+   Handoffs: film the first and last position of each chapter as clean plates so joins can
+   be matched, and place small tracking markers where 3D will be added (lab bench,
+   doorway).
+
+   20 / 31
+   Drone: a registered drone, a DGCA-certified remote pilot, and the airspace zone
+   checked on Digital Sky before each flight.
+   Light: golden hour for the fields; daylight-balanced LEDs in the mill and lab.
+   Consent: signed written consent from every identifiable person, plus one alternate
+   take per chapter without faces. A withdrawal can then be honoured inside your 48-
+   hour window by swapping that chapter's frames.
+   Season: paddy is cut in Agahan (roughly November–December), chana and arhar
+   early in the calendar year, and makhana ponds are harvested in the second half of the
+   year. Confirm exact windows with each FPO. Because frames load per chapter, you
+   can launch with the crops you have and swap a chapter in later.
+
+3. 3D build
+
+   Tool: Blender with the Cycles renderer covers all four 3D moves; Houdini is the
+   alternative for the grain simulation.
+   Grain: photograph real aromatic rice, arhar dal and makhana under macro and turn
+   them into 3D models with photogrammetry (RealityScan or Metashape). Scanned real
+   grains are what make the fall believable.
+   Pouch: model it from the print dielines at full resolution, with a laminate material, the
+   clear Jharokha window with grain behind it, zip, crimp seal and hang hole. Render the
+   makhana pouch without the GI logo.
+   Phone: an unbranded phone model; its screen is a 2× screenshot of the real agahani.in
+   cart.
+   Matching: camera-track the live footage (Blender's tracker, SynthEyes or After
+   Effects) so 3D sits in the same camera move.
+   Render: 4K, 16-bit EXR, motion blur matching the 180° shutter.
+
+4. Composite, clean, grade
+
+   Join all chapters in DaVinci Resolve (Fusion), Nuke or After Effects.
+   Denoise and deflicker every frame. Noise that changes from frame to frame "boils"
+   when someone scrolls slowly, and it is also what makes web frames heavy. Clean
+   frames look better and load faster.
+   Grade once across the whole film with one warm Mithila daylight look: natural skin,
+   indigo shadows near #1F2E5A, haldi highlights near #E0A21B, no cold studio white.
+
+   21 / 31
+5. Masters
+
+   16:9 master: 3840×2160, 792 frames, ProRes 4444 XQ or a 16-bit TIFF sequence.
+   9:16 master: 2160×3840, recomposed for portrait: 3D re-rendered with a vertical
+   camera, live action cut from the 6K frame. Not a centre crop.
+   Keep both masters permanently; every web size is exported from them.
+   The same shoot also gives you the 180-second brand film and the Reels cutdowns in
+   your video bible.
+
+Building it into the website
+
+Use an image sequence drawn to a <canvas> , not a <video> element. A sticky full-
+screen canvas shows one frame chosen from scroll position by GSAP ScrollTrigger, and
+the HTML overlays sit on top. Scrubbing a video's currentTime jumps between
+keyframes and stutters when scrolling backwards, especially on iPhone Safari. Image
+frames land exactly on every browser.
+
+Export frames from the masters
+
+  # Desktop: 1600×900 WebP from the 16:9 master
+  ffmpeg -i master_16x9.mov -vf "scale=1600:900:flags=lanczos" \
+
+   -c:v libwebp -quality 72 -compression_level 6 -start_number 0
+  film/v1/d/%04d.webp
+
+  # Mobile: 720×1280 WebP from the 9:16 master
+  ffmpeg -i master_9x16.mov -vf "scale=720:1280:flags=lanczos" \
+
+   -c:v libwebp -quality 68 -compression_level 6 -start_number 0
+  film/v1/m/%04d.webp
+
+  # Posters (frame 0); convert both to AVIF with sharp or Squoosh
+  ffmpeg -i master_16x9.mov -frames:v 1 -vf scale=1600:900 poster-d.png
+  ffmpeg -i master_9x16.mov -frames:v 1 -vf scale=720:1280 poster-m.png
+
+If a master is a TIFF sequence, replace -i master_16x9.mov with -framerate 24 -i
+master/%04d.tif .
+
+Weight budget
+
+These are targets to confirm on a test export of chapter 1, the heaviest chapter because
+foliage compresses poorly.
+
+   22 / 31
+Set   Frame size  Frames   Per   Whole scroll
+   frame
+Desktop   1600×900   792   about 30–55 MB, streamed
+   WebP   40–70   per chapter
+Mobile   720×1280   396 (every  KB   about 10–16 MB, streamed
+   WebP   second)   per chapter
+First screen,   poster +   1 + 72   25–40   about 3–5 MB
+desktop   chapter 0   KB
+First screen,   poster +   1 + 36
+mobile   chapter 0   —
+
+   —   about 1–1.5 MB
+
+The scroll engine
+
+// ScrollFilm.tsx — React client component (works in  Next.js)
+"use client";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { Overlays } from "./Overlays";
+import { KEY_FRAMES } from "./scrollFilm.config";
+
+gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
+
+// Scroll segments: frames inclusive, vh = scroll length. Reading holds are
+extra rows.
+const SEGMENTS = [
+
+   { from: 0, to: 71, vh: 200 }, // 0 Tap
+   { from: 72, to: 203, vh: 400 }, // 1 Fields
+   { from: 204, to: 287, vh: 250 }, // 2 Collect
+   { from: 288, to: 375, vh: 220 }, // 3 Mill
+   { from: 376, to: 405, vh: 150 }, // product-card hold
+   { from: 406, to: 419, vh: 30 },
+   { from: 420, to: 515, vh: 300 }, // 4 Lab
+   { from: 516, to: 587, vh: 200 }, // 5 Tube to pouch
+   { from: 588, to: 600, vh: 40 }, // 6 Pouch
+   { from: 600, to: 600, vh: 60 }, // front hold (pins)
+   { from: 601, to: 645, vh: 60 },
+
+   23 / 31
+   { from: 645, to: 645, vh: 100 }, // back hold (pins)
+   { from: 646, to: 707, vh: 140 },
+   { from: 708, to: 791, vh: 250 }, // 7 Door
+   { from: 791, to: 791, vh: 100 }, // 8 End slate
+];
+const TOTAL_VH = SEGMENTS.reduce((s, x) => s + x.vh, 0); // 2500
+const CHAPTERS = [[0,71],[72,203],[204,287],[288,419],[420,515],[516,587],
+[588,707],[708,791]];
+const KEYS = new Set(KEY_FRAMES);
+
+function frameAt(p: number) {
+   let vh = p * TOTAL_VH;
+   for (const s of SEGMENTS) {
+   if (vh <= s.vh) return Math.round(s.from + (s.to - s.from) * (vh /
+
+s.vh));
+   vh -= s.vh;
+
+   }
+   return 791;
+}
+
+export default function ScrollFilm({ base }: { base: string }) {
+   const wrap = useRef<HTMLElement>(null);
+   const canvas = useRef<HTMLCanvasElement>(null);
+   const [frame, setFrame] = useState(0);
+
+   useEffect(() => {
+   const cv = canvas.current!, ctx = cv.getContext("2d")!;
+   const mobile = matchMedia("(max-width: 768px)").matches;
+   const lite = mobile || (navigator as any).connection?.saveData === true;
+   const dir = mobile ? "m" : "d";
+   const imgs = new Map<number, HTMLImageElement>();
+   const pending = new Map<number, Promise<void>>();
+   let current = 0, chapter = 0;
+
+   // lite: even frames only, but key frames (joins, holds) stay exact
+   const snap = (i: number) => (lite && !KEYS.has(i) ? i - (i % 2) : i);
+   const src = (i: number) => `${base}/${dir}/${String(i).padStart(4,
+"0")}.webp`;
+   const ok = (im?: HTMLImageElement) => !!im && im.complete &&
+im.naturalWidth > 0;
+
+   const draw = (f: number) => {
+   let im: HTMLImageElement | undefined;
+
+   24 / 31
+   for (let d = 0; d < 24 && !im; d++) im = [imgs.get(snap(f - d)),
+imgs.get(snap(f + d))].find(ok);
+
+   if (!im) return;
+   const s = Math.max(cv.width / im.naturalWidth, cv.height /
+im.naturalHeight); // cover
+   const w = im.naturalWidth * s, h = im.naturalHeight * s;
+   ctx.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
+   };
+   const load = (i: number) => {
+   i = snap(i);
+   if (!pending.has(i)) {
+
+   const im = new Image();
+   im.decoding = "async";
+   im.src = src(i);
+   imgs.set(i, im);
+   pending.set(i, im.decode().then(() => { if (i === snap(current))
+draw(current); }, () => {}));
+   }
+   return pending.get(i)!;
+   };
+   const loadChapter = (c: number) => { // coarse first, then fill in
+   const ch = CHAPTERS[c]; if (!ch) return Promise.resolve();
+   const jobs: Promise<unknown>[] = [];
+   for (const step of [8, 4, 2, 1]) for (let i = ch[0]; i <= ch[1]; i +=
+step) jobs.push(load(i));
+   return Promise.all(jobs);
+   };
+   const evict = (c: number) => { // low-memory phones: free chapters far
+from the reader
+   const ch = CHAPTERS[c]; if (!ch) return;
+   for (let i = ch[0]; i <= ch[1]; i++) { imgs.delete(i);
+pending.delete(i); }
+   };
+   const resize = () => {
+   const dpr = Math.min(devicePixelRatio || 1, 2);
+   cv.width = Math.round(cv.clientWidth * dpr);
+   cv.height = Math.round(cv.clientHeight * dpr);
+   draw(current);
+   };
+
+   resize(); addEventListener("resize", resize);
+   loadChapter(0).then(() => loadChapter(1)); // chapter 1 only after
+chapter 0 is in
+
+   25 / 31
+   const proxy = { p: 0 };   end:  "bottom
+   const tween = gsap.to(proxy, {   >= 2)
+   b);
+   p: 1, ease: "none",   - c)
+   scrollTrigger: { trigger: wrap.current, start: "top top",
+bottom", scrub: 0.6 },
+   onUpdate: () => {
+
+   const f = frameAt(proxy.p);
+   if (f === current) return;
+   current = f; draw(f); setFrame(f);
+   const c = CHAPTERS.findIndex(([a, b]) => f >= a && f <=
+   if (c !== chapter) {
+
+   chapter = c;
+   if (lite) CHAPTERS.forEach((_, k) => { if (Math.abs(k
+evict(k); });
+   loadChapter(c).then(() => loadChapter(c + 1));
+   }
+   },
+   });
+
+   return () => { tween.scrollTrigger?.kill(); tween.kill();
+removeEventListener("resize", resize); };
+
+   }, [base]);
+
+   return (
+   // +100vh is the sticky screen itself, so the scroll distance is exactly
+
+TOTAL_VH
+   <section ref={wrap} style={{ height: `${TOTAL_VH + 100}vh` }}
+
+className="relative">
+   <div className="sticky top-0 h-[100svh] overflow-hidden bg-[#1F2E5A]">
+   <picture>
+   <source media="(max-width: 768px)" srcSet={`${base}/poster-m.avif`}
+
+/>
+   {/* fetchPriority needs React 19; on React 18 write fetchpriority
+
+*/}
+   <img src={`${base}/poster-d.avif`} alt="" fetchPriority="high"
+   className="absolute inset-0 h-full w-full object-cover" />
+
+   </picture>
+   <canvas ref={canvas} aria-hidden="true" className="absolute inset-0
+h-full w-full" />
+   <Overlays frame={frame} /> {/* rail, cards, pins: HTML, EN/HI */}
+
+   26 / 31
+   </div>
+   </section>
+   );
+  }
+
+Loading and fallback rules
+
+   At page load, fetch only the poster and chapter 0; chapter 1 starts once chapter 0 is in.
+   Each later chapter loads when the reader enters the one before it.
+   Each chapter arrives coarse first (every 8th frame, then every 4th, 2nd, all), so a fast
+   scroller sees a slightly choppier film instead of a blank one.
+   Mobile and Save-Data visitors get every second frame; serve the portrait poster to
+   them through a <picture> element.
+   Serve frames from a CDN in versioned folders (film/v1/, film/v2/) with Cache-
+   Control: public, max-age=31536000, immutable .
+   On low-memory phones, drop Image objects from chapters two or more behind the
+   reader.
+   Respect prefers-reduced-motion : replace the canvas with nine stacked sections,
+   one still plus its HTML each. Put a "Skip the film" link at the top that jumps to the
+   product grid.
+   Optional: Lenis smooth scrolling pairs with ScrollTrigger and softens jumpy mouse
+   wheels. Optional sound: one ambient loop per chapter (field birds, mill hum, lab room
+   tone, street), cross-faded on chapter change, off by default behind a speaker toggle
+   in the rail. Scrubbed audio sounds broken, so never tie sound to individual frames.
+   The canvas is hidden from screen readers; every chapter's words exist as HTML,
+   which also keeps the page indexable.
+   Performance targets: first frame painted within 2.5 s on 4G, and steady 60 fps
+   scrubbing on a mid-range Android phone.
+
+Compliance and QA checklist
+
+Run this before the film goes live and again after every re-render. Most items come from
+Agahani's own rules in the video bible.
+
+Claims and copy
+   No "fresh", "pure", "natural", "chemical-free", "best", "organic" or "healthy" in any
+   overlay, caption, alt text, button or voiceover
+
+   27 / 31
+   No health or medicinal benefits; only measured lab values and nutrition per 100 g from
+   a named report
+   Every lab value matches its published /tests report and is pulled from data, not typed
+   Prices show "MRP incl. of all taxes" and come from live product data
+   The ₹100 split matches the published table
+GI, consent and honesty
+   "Katarni rice", "Mithila makhana" and the GI logo appear nowhere in the frames or
+   overlays until GI Authorised User registration
+   Signed written consent on file for every identifiable farmer, artist, worker, rider and
+   family member
+   A no-face alternate take exists for each chapter with people, ready for a 48-hour
+   withdrawal
+   Any mill shown is named as the mill actually used; the Medininagar unit is not
+   presented as running before it is
+   Stars appear only on SKUs with 20 or more real reviews
+   The WhatsApp group opt-in is separate and unticked by default
+   Drone flights logged with registration, pilot certificate and zone check
+Experience and performance
+   Every chapter join checked by scrubbing slowly in both directions
+   Tested on iPhone Safari, a mid-range Android phone in Chrome, and desktop Chrome,
+   Safari and Firefox
+   First frame painted within 2.5 s on 4G; no blank canvas during a fast scroll
+   Reduced-motion version and "Skip the film" link work
+   English and Hindi overlays both fit at 360 px width
+
+Production plan
+
+Work in seven phases, in this order. The animatic gate in phase 1 is the single biggest
+protection against a film that looks good on a timeline but feels wrong when scrolled.
+
+  1. Lock the animatic. Turn this frame map into a rough 792-frame animatic, load it into
+   the real ScrollFilm component, and approve pacing on a phone. The frame map is
+   frozen after this.
+
+   28 / 31
+  2. Pre-production. Consents, location recces (Bhagalpur, Garhwa, Darbhanga,
+   Madhubani, the mill, a NABL lab, the Kadma store, a Jamshedpur home), crop windows
+   confirmed with each FPO, drone permissions, and final art for all seven pouches.
+
+  3. Shoot. Field belt in season, then mill, lab, store, delivery and doorway. Also shoot
+   macro stills of grains for photogrammetry and the artist's kalam strokes in Madhubani.
+
+  4. 3D build. Phone dive, grain simulation, pouch and its 360° turn, door light wash. Each
+   is matched to the tracked live plates at the chapter joins.
+
+  5. Finish. Composite, denoise, single grade, then the 16:9 and 9:16 masters.
+  6. Web build. Frame export, ScrollFilm and Overlays components wired to product, test
+
+   and review data, reduced-motion version.
+  7. QA and launch. The checklist above, device scrub tests, performance check; then cut
+
+   the 180-second film and Reels from the same footage.
+
+Core team: a director/DoP, a certified drone pilot, a 3D generalist (Blender or Houdini), a
+compositor/colourist, a front-end developer, and one bilingual reviewer who owns copy
+and compliance.
+
+How to create it
+
+There are three routes. The recommended one is the hybrid film: a small crew shoots and
+renders the pictures, and Claude builds the website side, the animatic and the 3D scripts.
+If you want a version Claude can make from start to finish with no shoot, choose the
+illustrated Mithila edition.
+
+Three routes
+
+Route   What it looks like Who makes it Page weight   When to
+   choose
+A. Hybrid film  Real farmers,   Your crew   10–16 MB
+(recommended)   mill, lab and   shoots and   mobile, 30–55  The final brand
+   homes, with 3D  renders;   MB desktop,   film: the trust
+   for the four   Claude builds  streamed   story needs real
+   impossible   the web side,   people
+   moves   animatic and
+   scripts
+
+   29 / 31
+Route   What it looks like  Who makes it   Page weight   When to
+B. Illustrated   Claude, start   Well under 1   choose
+Mithila edition  The same nine   to finish, in   MB of drawing  Launch now
+   chapters drawn   code   code; no   while the crop
+C. AI-generated  as Madhubani-   frames to   seasons for the
+frames   style animation:   You run the   download   shoot come
+   kachni lines,   tools from   round, or as the
+   neel, haldi and   prompts   Same as A   permanent
+   sindoor, named   Claude writes   style
+   people as
+   illustrated   Mood tests and
+   portraits (with   the animatic
+   consent)   only
+
+   Photoreal-
+   looking clips
+   from Veo, Kling,
+   Runway or
+   similar
+
+Route B is drawn as SVG and moved live by the scroll, so it stays sharp on any screen and
+every word and colour remains editable. The same drawings can also be exported as MP4
+for Reels.
+
+Who does what on route A
+
+Piece   Your team   Claude
+Animatic of all 792 frames   Builds it, as an animated draft
+   Approve the pacing on a   that exports MP4 or directly
+   phone   in the scroll page with
+   placeholder frames
+Shot list, call sheets, DoP and  Sign off and use   Writes them from this doc
+drone brief, consent wording
+in English and Hindi   Director/DoP, drone pilot,  Cannot film
+   crew
+Live-action shoot
+
+   30 / 31
+Piece   Your team   Claude
+   3D artist runs and polishes
+3D: phone dive, grain fall,   Writes Blender Python
+pouch turn, door light   scripts: pouch built from your
+   print art, cameras with exact
+Composite and grade   Compositor and colourist   frame counts, turntable at 4°
+   per frame, render settings
+Frame export   Runs on the machine that
+   holds the masters   Writes a frame-check script
+   that measures movement
+Website: ScrollFilm, Overlays,  Review and deploy   between frames and flags
+data wiring, reduced-motion   any over the motion budget
+version, sound toggle   or any broken join
+
+English and Hindi copy,   Final sign-off   Writes the ffmpeg and sharp
+compliance   scripts, and can run them on
+   your computer once it is
+   linked
+
+   Builds all of it inside agahani-
+   monorepo once your
+   computer is linked to this
+   chat
+
+   Checks every overlay against
+   the compliance checklist
+
+Claude cannot film, cannot generate photoreal images or video, and cannot render
+production-quality 3D in this workspace. Everything else on the list it can do directly.
+
+Fastest path from here
+
+  1. Link your computer: open this chat in the Claude desktop app and add the agahani
+   folder, so Claude can read the codebase and build inside it.
+
+  2. Claude builds the scroll page with animatic frames and all overlays wired to your
+   product, test and review data. You scroll it on your phone and lock the pacing.
+
+  3. Choose route A, route B, or B now and A later.
+  4. Route A: the crew shoots crop by crop as seasons allow, and each finished chapter's
+
+   frames drop into a new versioned folder with no code change.
+  5. Route B: Claude draws the film chapter by chapter and you review each one in the
+
+   browser.
+
+   31 / 31

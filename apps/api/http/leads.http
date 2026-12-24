@@ -1,0 +1,229 @@
+# Leads and enquiries from the website, the leads spreadsheet sync, and the
+# website content staff publish (delivery zones, lab reports, reviews, farmer stories).
+# Sign in with auth.http first. Reads are open to every role. Writes need
+# FIELD_OFFICER or higher; sync/config, sync/rebuild and erasing a lead are ADMIN.
+#
+# Safety: the lead and enquiry changed here are ones this file creates. The lab
+# report, review and farmer story are saved unpublished, and the delivery zone is
+# switched off (isActive false), so none of them show on the website.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@enquiryId = {{newestEnquiry.response.body.$.items[0].id}}
+@leadId = {{newestLead.response.body.$.items[0].id}}
+@assigneeId = {{assignable.response.body.$[0].id}}
+@zonePincode = 999999
+
+### Enquiries
+# Filters: status (NEW | CONTACTED | CONVERTED | CLOSED), kind, page, pageSize
+# Expect: 200
+GET {{baseUrl}}/enquiries?status=NEW&page=1&pageSize=20
+
+### An example enquiry to work on (public form, 3 per minute per IP)
+# Expect: 201
+# @no-cookie-jar
+POST {{baseUrl}}/public/enquiries
+Content-Type: application/json
+
+{
+  "kind": "RETAIL_PARTNER",
+  "name": "Example Enquirer",
+  "organisation": "Example Kirana",
+  "phone": "9{{$randomInt 100000000 999999999}}",
+  "stateCode": "JH",
+  "district": "Ranchi",
+  "message": "We would like to stock Agahani staples in our shop."
+}
+
+### The newest enquiry: check it is "Example Enquirer" before the next request
+# Expect: 200
+# @name newestEnquiry
+GET {{baseUrl}}/enquiries?pageSize=1
+
+### Mark the enquiry handled
+# Expect: 200
+PATCH {{baseUrl}}/enquiries/{{enquiryId}}
+Content-Type: application/json
+
+{
+  "status": "CLOSED"
+}
+
+### Household leads
+# Filters: status (NEW | CONTACTED | ACTIVE_HOUSEHOLD | WAITLISTED | ARCHIVED),
+# source, serviceable (true | false), page, pageSize
+# Expect: 200
+GET {{baseUrl}}/leads?page=1&pageSize=20
+
+### An example lead to work on (public form, 3 per minute per IP)
+# Expect: 201
+# @no-cookie-jar
+POST {{baseUrl}}/public/leads
+Content-Type: application/json
+
+{
+  "pincode": "834001",
+  "locality": "Kadma",
+  "products": [{ "slug": "katarni-rice", "monthlyQuantity": 5, "unit": "kg" }],
+  "name": "Example Household",
+  "mobile": "9{{$randomInt 100000000 999999999}}",
+  "contactConsent": true,
+  "source": "POPUP"
+}
+
+### The newest lead: check it is "Example Household" before the next requests
+# Expect: 200
+# @name newestLead
+GET {{baseUrl}}/leads?pageSize=1
+
+### Someone to assign it to (VIEWERs can't own work)
+# Expect: 200
+# @name assignable
+GET {{baseUrl}}/users/assignable
+
+### Update the lead: status, owner, note
+# assignedToId must be an active ADMIN, FIELD_OFFICER or SUPER_ADMIN (400 otherwise).
+# Expect: 200
+PATCH {{baseUrl}}/leads/{{leadId}}
+Content-Type: application/json
+
+{
+  "status": "CONTACTED",
+  "assignedToId": "{{assigneeId}}",
+  "note": "Called back, wants a sample pack"
+}
+
+### Lead numbers by source, status, frequency and campaign
+# Expect: 200
+GET {{baseUrl}}/leads/analytics
+
+### Download every lead as an Excel workbook
+# Expect: 200
+GET {{baseUrl}}/leads/export.xlsx
+
+### Spreadsheet sync status (provider, sheet, counts)
+# Expect: 200
+# @name syncStatus
+GET {{baseUrl}}/leads/sync/status
+
+### Save the sync settings (ADMIN)
+# Sends back the current tab name, so nothing changes. Saving writes
+# exports/sheet-config.json and refreshes exports/agahani-leads.xlsx.
+# Fields: provider (GOOGLE_SHEETS | MICROSOFT_365 | LOCAL_XLSX), sheetUrl, sheetId,
+# sheetTab, ms365TableName, autoSnapshotXlsx
+# Expect: 200
+PATCH {{baseUrl}}/leads/sync/config
+Content-Type: application/json
+
+{
+  "sheetTab": "{{syncStatus.response.body.$.sheetTab}}"
+}
+
+### Test the spreadsheet connection
+# Expect: 201
+POST {{baseUrl}}/leads/sync/test
+
+### Push leads that haven't synced yet
+# Expect: 201
+POST {{baseUrl}}/leads/sync/retry
+
+### Rebuild the whole spreadsheet from the database (ADMIN)
+# Rewrites the connected Google Sheet, or exports/agahani-leads.xlsx.
+# Expect: 201
+POST {{baseUrl}}/leads/sync/rebuild
+
+### Re-apply headers and formatting to the connected sheet
+# Expect: 201
+POST {{baseUrl}}/leads/sync/format
+
+### Erase the example lead (ADMIN; DPDP deletion, also removed from the sheet)
+# Expect: 200
+DELETE {{baseUrl}}/leads/{{leadId}}
+
+### Add or update a delivery zone (keyed by pincode)
+# Switched off here so it stays off the website; set isActive true and
+# status LIVE to start taking orders for a real pincode.
+# Expect: 201
+POST {{baseUrl}}/leads/delivery-zones
+Content-Type: application/json
+
+{
+  "pincode": "{{zonePincode}}",
+  "locality": "Example Colony",
+  "localities": ["Example Colony", "Example Nagar"],
+  "city": "Ranchi",
+  "state": "Jharkhand",
+  "status": "COMING_SOON",
+  "deliveryDays": ["MON", "THU"],
+  "orderCutoff": "Order by 6 PM the day before",
+  "minimumOrderInr": 500,
+  "deliveryFeeInr": 30,
+  "isActive": false
+}
+
+### Add or update a batch lab report (keyed by batchCode)
+# status: DRAFT (hidden), PUBLISHED, HELD_BACK (public, with the reason)
+# Expect: 201
+POST {{baseUrl}}/leads/lab-reports
+Content-Type: application/json
+
+{
+  "batchCode": "EX-{{$timestamp}}",
+  "productSlug": "katarni-rice",
+  "packSizeLabel": "1 kg",
+  "millingDate": "{{$datetime 'YYYY-MM-DD' -5 d}}",
+  "sourcingDistrict": "Bhagalpur",
+  "labName": "Example Food Testing Lab",
+  "nablCertNo": "TC-0000",
+  "reportNumber": "EX/{{$timestamp}}",
+  "results": [
+    {
+      "parameter": "Moisture",
+      "parameterHi": "नमी",
+      "method": "IS 4333",
+      "result": "12.1 %",
+      "fssaiLimit": "Max 14 %",
+      "passed": true
+    }
+  ],
+  "summaryEn": "All parameters within FSSAI limits.",
+  "summaryHi": "सभी मानक FSSAI सीमा में हैं।",
+  "status": "DRAFT"
+}
+
+### Add a customer review
+# status: PENDING (hidden until approved), APPROVED, HIDDEN. rating 1-5.
+# Expect: 201
+POST {{baseUrl}}/leads/reviews
+Content-Type: application/json
+
+{
+  "customerName": "Example Customer",
+  "locality": "Kadma",
+  "productSlug": "katarni-rice",
+  "rating": 5,
+  "body": "Lovely aroma, cooks well.",
+  "source": "WHATSAPP_ORDER",
+  "status": "PENDING"
+}
+
+### Add or update a farmer story (keyed by slug)
+# Publish only with the farmer's signed consent (consentSigned true).
+# Expect: 201
+POST {{baseUrl}}/leads/farmer-stories
+Content-Type: application/json
+
+{
+  "slug": "example-story-{{$timestamp}}",
+  "farmerName": "Example Farmer",
+  "villageOrBlock": "Sultanganj",
+  "district": "Bhagalpur",
+  "stateCode": "BR",
+  "cropLabel": "Katarni paddy",
+  "fpoName": "Example FPO",
+  "quoteOriginal": "अच्छा दाम मिला",
+  "quoteEn": "I got a fair price",
+  "checkedFact": "Sold 12 quintals in November",
+  "consentSigned": false,
+  "isPublished": false
+}

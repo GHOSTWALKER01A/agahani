@@ -1,6 +1,8 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../core/database/prisma.service';
+import { ActiveUserCache } from '../../core/security/active-user.cache';
 import { ActivityService } from '../activity/activity.service';
+import { ASSIGNABLE_ROLES } from './assignable';
 import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
 import type { CreateUserDto, UpdateUserDto } from './users.dto';
 
@@ -20,6 +22,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly activity: ActivityService,
+    private readonly activeUsers: ActiveUserCache,
   ) {}
 
   list() {
@@ -31,7 +34,7 @@ export class UsersService {
 
   assignable() {
     return this.prisma.user.findMany({
-      where: { isActive: true, role: { in: ['SUPER_ADMIN', 'ADMIN', 'FIELD_OFFICER'] } },
+      where: { isActive: true, role: { in: ASSIGNABLE_ROLES } },
       select: { id: true, name: true, role: true },
       orderBy: { name: 'asc' },
     });
@@ -65,6 +68,7 @@ export class UsersService {
     if (id === actor.id && dto.isActive === false)
       throw new ForbiddenException('You cannot deactivate your own account');
     const user = await this.prisma.user.update({ where: { id }, data: dto, select: SELECT });
+    this.activeUsers.invalidate(id);
     if (dto.isActive === false)
       await this.prisma.session.updateMany({
         where: { userId: id, revokedAt: null },

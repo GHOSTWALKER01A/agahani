@@ -356,6 +356,12 @@ export class BroadcastsService {
     if (b.status === 'COMPLETED' || b.status === 'CANCELLED') {
       throw new BadRequestException(`Broadcast ${b.code} is already ${b.status.toLowerCase()}`);
     }
+    // Approval sends (or schedules) messages to farmers; an explicit "don't send" must not send.
+    if (dto.confirmSend === false) {
+      throw new BadRequestException(
+        'Approving sends this broadcast to farmers. Pass confirmSend: true to go ahead.',
+      );
+    }
 
     const isFutureScheduled = Boolean(b.scheduledFor && b.scheduledFor.getTime() > Date.now());
     const targetHour =

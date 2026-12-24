@@ -1,0 +1,100 @@
+# Procurement: lots bought from farmers and FPOs, with quality deductions and payout status.
+# Sign in with auth.http first. Creating lots needs FIELD_OFFICER or higher; payouts are ADMIN.
+# The file makes its own example farmer, product and resource type, so the lot's stock and
+# premium never land on real records. Run it as an ADMIN (catalogue changes are ADMIN).
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@farmerId = {{createFarmer.response.body.$.id}}
+@productId = {{createProduct.response.body.$.id}}
+@resourceTypeId = {{createType.response.body.$.id}}
+@storeId = {{stores.response.body.$.items[0].id}}
+@lotId = {{createLot.response.body.$.id}}
+
+### Example seller
+# Expect: 201
+# @name createFarmer
+POST {{baseUrl}}/farmers
+Content-Type: application/json
+
+{
+  "firstName": "Example",
+  "lastName": "Farmer",
+  "gender": "FEMALE",
+  "phone": "9{{$randomInt 100000000 999999999}}",
+  "village": "Chinia",
+  "block": "Chinia",
+  "district": "Garhwa",
+  "stateCode": "JH",
+  "totalLandAcres": 2,
+  "landOwnership": "OWNED",
+  "consentGiven": true
+}
+
+### Example product line
+# Expect: 201
+# @name createProduct
+POST {{baseUrl}}/resources/products
+Content-Type: application/json
+
+{
+  "name": "Example paddy {{$randomInt 1000 9999}}",
+  "hsnCode": "1006",
+  "gstRatePct": 0
+}
+
+### Example raw resource type bought by the kg
+# Expect: 201
+# @name createType
+POST {{baseUrl}}/resources/types
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}",
+  "name": "Example raw paddy {{$randomInt 1000 9999}}",
+  "stage": "RAW",
+  "unit": "KG",
+  "requiredQuantity": 5000,
+  "reorderLevel": 500
+}
+
+### Receiving store
+# Expect: 200
+# @name stores
+GET {{baseUrl}}/stores?pageSize=1
+
+### List lots
+# Filters: farmerId, fpoId, storeId
+# Expect: 200
+GET {{baseUrl}}/procurement/lots?page=1&pageSize=20
+
+### Record a lot (needs a farmerId or fpoId)
+# Moisture, foreign matter and broken grains set the deductions. Also creates the RAW_LOT batch,
+# the inward stock movement and, when there is a premium, a PRICE_PREMIUM assistance record.
+# Expect: 201
+# @name createLot
+POST {{baseUrl}}/procurement/lots
+Content-Type: application/json
+
+{
+  "farmerId": "{{farmerId}}",
+  "resourceTypeId": "{{resourceTypeId}}",
+  "storeId": "{{storeId}}",
+  "grossWeightKg": 1200,
+  "moisturePct": 14,
+  "foreignMatterPct": 1,
+  "brokenGrainsPct": 3,
+  "mandiModalPerQtl": 2300,
+  "agahaniPremiumPerQtl": 100,
+  "harvestSeason": "KHARIF",
+  "notes": "Katarni paddy, weighed at the Sultanganj collection point"
+}
+
+### Approve or mark the payout paid (ADMIN; PENDING → APPROVED → PAID)
+# Expect: 200
+PATCH {{baseUrl}}/procurement/lots/{{lotId}}/payout
+Content-Type: application/json
+
+{
+  "payoutStatus": "APPROVED"
+}

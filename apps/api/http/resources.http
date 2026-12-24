@@ -1,0 +1,154 @@
+# Resources: product lines, stock items (resource types), the stock ledger, store transfers,
+# batch traceability and mandi prices. Sign in with auth.http first.
+# Catalogue changes are ADMIN; stock movements and prices need FIELD_OFFICER or higher.
+
+@host = http://localhost:4000
+@baseUrl = {{host}}/api/v1
+@productId = {{createProduct.response.body.$.id}}
+@typeId = {{createType.response.body.$.id}}
+@fromStoreId = {{stores.response.body.$.items[0].id}}
+@toStoreId = {{stores.response.body.$.items[1].id}}
+@batchCode = {{createMovement.response.body.$.batchCode}}
+
+### Two stores for movements and transfers
+# Expect: 200
+# @name stores
+GET {{baseUrl}}/stores?pageSize=2
+
+### Product lines
+# Expect: 200
+GET {{baseUrl}}/resources/products
+
+### Add a product line (ADMIN)
+# Expect: 201
+# @name createProduct
+POST {{baseUrl}}/resources/products
+Content-Type: application/json
+
+{
+  "name": "Makhana {{$randomInt 1000 9999}}",
+  "nameHi": "मखाना",
+  "hsnCode": "0802",
+  "gstRatePct": 5,
+  "sortOrder": 50
+}
+
+### Update a product line (ADMIN; only the fields you send change)
+# Expect: 200
+PATCH {{baseUrl}}/resources/products/{{productId}}
+Content-Type: application/json
+
+{
+  "description": "Mithila makhana, sourced through FPOs in Darbhanga and Madhubani"
+}
+
+### Stock position per resource type
+# Filters: productId, stage (RAW|PROCESSED|PACKED), giIndication, belowReorder, includeInactive; pageSize ≤ 200
+# Expect: 200
+GET {{baseUrl}}/resources/types?pageSize=50&belowReorder=false
+
+### Add a resource type (ADMIN)
+# Expect: 201
+# @name createType
+POST {{baseUrl}}/resources/types
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}",
+  "name": "Raw makhana {{$randomInt 1000 9999}}",
+  "stage": "RAW",
+  "unit": "KG",
+  "requiredQuantity": 1000,
+  "reorderLevel": 100,
+  "standardCostInr": 22,
+  "giIndication": "MITHILA_MAKHANA"
+}
+
+### Update a resource type (ADMIN)
+# Expect: 200
+PATCH {{baseUrl}}/resources/types/{{typeId}}
+Content-Type: application/json
+
+{
+  "reorderLevel": 150
+}
+
+### Stock ledger
+# Filters: resourceTypeId, type, storeId, from, to
+# Expect: 200
+GET {{baseUrl}}/resources/movements?resourceTypeId={{typeId}}&pageSize=20
+
+### Record a stock movement (FIELD_OFFICER+; outward types cannot take stock below zero)
+# Inward: INWARD_FARMER, INWARD_FPO, INWARD_OTHER, PROCESSING_OUTPUT, RETURN_IN, ADJUSTMENT_IN
+# Outward: PROCESSING_CONSUMED, SALE, SAMPLE, WASTAGE, ADJUSTMENT_OUT
+# Expect: 201
+# @name createMovement
+POST {{baseUrl}}/resources/movements
+Content-Type: application/json
+
+{
+  "resourceTypeId": "{{typeId}}",
+  "type": "INWARD_OTHER",
+  "quantity": 500,
+  "unitCostInr": 22,
+  "storeId": "{{fromStoreId}}",
+  "harvestSeason": "KHARIF",
+  "batchCode": "RAW-{{$timestamp}}",
+  "reference": "GRN-1001"
+}
+
+### Stock per store
+# Expect: 200
+GET {{baseUrl}}/resources/balances
+
+### Move stock between stores (FIELD_OFFICER+)
+# Expect: 201
+POST {{baseUrl}}/resources/transfers
+Content-Type: application/json
+
+{
+  "resourceTypeId": "{{typeId}}",
+  "fromStoreId": "{{fromStoreId}}",
+  "toStoreId": "{{toStoreId}}",
+  "quantity": 50,
+  "notes": "Restock the dark store"
+}
+
+### Trace a batch back to its farmers and FPOs
+# Expect: 200
+GET {{baseUrl}}/resources/batches/{{batchCode}}/trace
+
+### Latest mandi price per resource type
+# Expect: 200
+GET {{baseUrl}}/resources/market-board
+
+### Mandi prices
+# Filters: resourceTypeId, stateCode, source, from, to
+# Expect: 200
+GET {{baseUrl}}/resources/market-prices?stateCode=BR&from={{$datetime 'YYYY-MM-DD' -60 d}}
+
+### Record a mandi price (FIELD_OFFICER+; min ≤ modal ≤ max)
+# Expect: 201
+POST {{baseUrl}}/resources/market-prices
+Content-Type: application/json
+
+{
+  "resourceTypeId": "{{typeId}}",
+  "market": "Darbhanga",
+  "district": "Darbhanga",
+  "stateCode": "BR",
+  "minPriceInr": 2000,
+  "maxPriceInr": 2400,
+  "modalPriceInr": 2200,
+  "priceDate": "{{$datetime 'YYYY-MM-DD'}}",
+  "source": "MANDI_VISIT"
+}
+
+### Price history for one resource type (days 1–365, default 90)
+# Expect: 200
+GET {{baseUrl}}/resources/types/{{typeId}}/price-history?days=30
+
+### Pull today's Agmarknet prices from data.gov.in (ADMIN)
+# Returns 400 until DATA_GOV_API_KEY is set in apps/api/.env.
+# Expect: 201|400
+POST {{baseUrl}}/resources/market-prices/sync
