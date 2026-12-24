@@ -194,6 +194,10 @@
 body:has([data-scroll-film]) {
   overflow-x: clip;
 }
+/* Menu links would otherwise race through every frame on their way past the film. */
+html:has([data-scroll-film]) {
+  scroll-behavior: auto;
+}
 /* The site header floats over the opening, then the journey rail takes its place. */
 body:has([data-scroll-film]) [data-site-announcement] {
   display: none;

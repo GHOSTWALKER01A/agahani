@@ -133,6 +133,12 @@ export function ScrollFilm({ data }: ScrollFilmProps) {
     };
   }, []);
 
+  // A link such as /#products can arrive before the section it names, and the browser gives up.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id && window.scrollY === 0) document.getElementById(id)?.scrollIntoView();
+  }, []);
+
   const onPacks = useCallback((p: PackPictures) => {
     clearSprites();
     setAssets((a) => ({ ...a, packFront: p.front, packBack: p.back }));
@@ -146,7 +152,7 @@ export function ScrollFilm({ data }: ScrollFilmProps) {
         <FilmStage data={data} assets={assets} shape={shape} sideways={sideways} />
       )}
       <PackArtwork locale={locale} onReady={onPacks} />
-      <div id="after-film" tabIndex={-1} className="scroll-mt-20 outline-none" />
+      <div id="after-film" tabIndex={-1} className="outline-none" />
     </>
   );
 }

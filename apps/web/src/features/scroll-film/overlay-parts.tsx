@@ -602,7 +602,7 @@ export function EndSlate() {
     <div className="flex h-full flex-col bg-paper-50 text-center text-ink-900">
       <MithilaBand />
       <div className="flex min-h-0 flex-1 flex-col justify-center gap-5 px-4 py-4 film-c:gap-2 film-c:py-1.5 film-s:py-0 film-s:grid film-s:grid-cols-[minmax(0,1fr)_minmax(0,36%)] film-s:content-center film-s:items-center film-s:gap-x-5">
-        <div className="contents film-s:flex film-s:flex-col film-s:gap-1.5">
+        <div className="contents film-s:only:col-span-2 film-s:flex film-s:flex-col film-s:gap-1.5">
           <Surya />
           <p className="font-display text-5xl leading-none text-neel-900 film-c:text-[1.75rem] film-s:hidden">
             <span lang="hi">अगहनी</span>
