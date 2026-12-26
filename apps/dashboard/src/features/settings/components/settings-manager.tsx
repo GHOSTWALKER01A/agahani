@@ -6,6 +6,7 @@ import { Segmented } from '@/shared/components/ui/segmented';
 import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 import { PanelSkeleton } from '@/shared/components/ui/skeletons';
 import { isAdmin, useSession } from '@/core/api/queries';
+import { DevicesTab } from './devices-tab';
 import { GeoSettingsTab } from './geo-settings-tab';
 import { QualitySettingsTab } from './quality-settings-tab';
 import { ScoringSettingsTab } from './scoring-settings-tab';
@@ -14,13 +15,13 @@ import { ScoringSettingsTab } from './scoring-settings-tab';
 export function SettingsManager() {
   const { data: user } = useSession();
   const admin = isAdmin(user);
-  const [tab, setTab] = useState<'geo' | 'quality' | 'scoring'>('geo');
+  const [tab, setTab] = useState<'geo' | 'quality' | 'scoring' | 'devices'>('geo');
 
   return (
     <>
       <PageHeader
         title="Settings & registers"
-        description="LGD geography, mandis, NABL lab register, FSSAI limits, messaging costs, loyalty weights & AI audit log."
+        description="LGD geography, mandis, NABL lab register, FSSAI limits, messaging costs, loyalty weights, AI audit log & your signed-in devices."
       />
 
       <div className="mb-5">
@@ -32,6 +33,7 @@ export function SettingsManager() {
             { value: 'geo', label: 'Regions, mandis & hubs' },
             { value: 'quality', label: 'NABL labs & FSSAI limits' },
             { value: 'scoring', label: 'Weights, rates & AI governance' },
+            { value: 'devices', label: 'Your devices' },
           ]}
         />
       </div>
@@ -52,11 +54,16 @@ export function SettingsManager() {
           <ScoringSettingsTab admin={admin} />
         </QueryBoundary>
       )}
+      {tab === 'devices' && (
+        <QueryBoundary variant="panel" fallback={<PanelSkeleton lines={4} />}>
+          <DevicesTab />
+        </QueryBoundary>
+      )}
     </>
   );
 }
 
-/** Every settings tab is a two-column pair of panels. */
+/** The register tabs are two-column pairs of panels. */
 function TwoPanelSkeleton() {
   return (
     <div className="grid gap-5 lg:grid-cols-2">

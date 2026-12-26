@@ -632,9 +632,13 @@ model OtpCode {
   @@map("otp_codes")
 }
 
-/// Refresh-token sessions with rotation and reuse detection.
+/// One row per refresh token. Every refresh replaces the row, and all rows of one sign-in on one
+/// device share a familyId, which is also the access token's `sid`.
 model Session {
   id               String    @id @default(cuid())
+  // Database defaults, so a release from before these two columns can still insert rows.
+  familyId         String    @default(dbgenerated("(gen_random_uuid())::text"))
+  signedInAt       DateTime  @default(now()) // when the code was entered; limits the family's total age
   userId           String
   user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshTokenHash String    @unique
@@ -642,10 +646,12 @@ model Session {
   ip               String?
   expiresAt        DateTime
   revokedAt        DateTime?
-  replacedById     String?
+  replacedById     String? // set by a refresh; empty when a sign-out or an admin ended the session
+  rotationSalt     String? // with the old token, recreates its replacement for a repeated refresh
   createdAt        DateTime  @default(now())
 
   @@index([userId])
+  @@index([familyId])
   @@map("sessions")
 }
 
@@ -1400,6 +1406,25 @@ model FarmerStory {
 // Production hardening, DPDP lifecycle, Bulk import & Supply-chain traceability
 // ============================================================================
 
+/// One row per scheduled job or broadcast that is running now (core/database/job-lock.ts).
+model JobLock {
+  name      String   @id
+  holder    String
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@map("job_locks")
+}
+
+/// Where website leads are copied to, as saved in the dashboard. One row. Without it, the LEADS_ and MS365_
+/// environment variables decide.
+model LeadSheetSettings {
+  id        String   @id @default("default")
+  config    Json
+  updatedAt DateTime @updatedAt
+
+  @@map("lead_sheet_settings")
+}
+
 model IdempotencyRecord {
   key          String   @id
   route        String
@@ -1781,6 +1806,7 @@ model Broadcast {
   secondApprovedById     String?
   secondApprovedBy       User?            @relation("BroadcastSecondApprover", fields: [secondApprovedById], references: [id], onDelete: SetNull)
   scheduledFor           DateTime?
+  startedAt              DateTime?
   completedAt            DateTime?
   createdAt              DateTime         @default(now())
 

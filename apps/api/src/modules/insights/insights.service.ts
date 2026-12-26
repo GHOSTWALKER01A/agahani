@@ -14,7 +14,7 @@ import {
   type WhereNextResponse,
 } from '@agahani/shared';
 import { PrismaService } from '../../core/database/prisma.service';
-import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { withJobLock } from '../../core/database/job-lock';
 import { parseCsvRows } from '../../core/utils/csv';
 import { ActivityService } from '../activity/activity.service';
 import { AiService } from '../../integrations/anthropic/ai.service';
@@ -254,9 +254,9 @@ export class InsightsService {
     };
   }
 
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: 'insights-scores', timeZone: 'Asia/Kolkata' })
   async runNightlyScoringCron() {
-    await withAdvisoryLock(this.prisma, 'insights:nightly_scores', this.logger, async () => {
+    await withJobLock(this.prisma, 'insights:nightly_scores', this.logger, async () => {
       let cursor: string | undefined;
       while (true) {
         const batch = await this.prisma.farmer.findMany({

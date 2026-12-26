@@ -1,4 +1,4 @@
-import type { ImportEntityType, Role } from '../enums';
+import type { ImportEntityType, OtpChannel, Role } from '../enums';
 
 export type Serialized<T> = T extends Date
   ? string
@@ -19,6 +19,20 @@ export interface SessionUser {
   email: string;
   phone: string | null;
   role: Role;
+}
+
+/** One device a person is signed in on. */
+export interface DeviceSession {
+  id: string;
+  current: boolean;
+  userAgent: string | null;
+  ip: string | null;
+  signedInAt: string;
+  lastActiveAt: string;
+}
+
+export interface AuthOptions {
+  channels: OtpChannel[];
 }
 
 export interface UserSummary extends SessionUser {

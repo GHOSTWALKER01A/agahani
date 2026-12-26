@@ -29,8 +29,12 @@ COPY --from=builder --chown=nestjs:nodejs /app/packages/shared/dist ./packages/s
 COPY --from=builder --chown=nestjs:nodejs /app/packages/shared/node_modules ./packages/shared/node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/apps/api/dist ./apps/api/dist
 COPY --from=builder --chown=nestjs:nodejs /app/apps/api/prisma ./apps/api/prisma
+# prisma/seed.ts imports this one source file; without it the first admin cannot be seeded from the image.
+COPY --from=builder --chown=nestjs:nodejs /app/apps/api/src/core/security/crypto.service.ts ./apps/api/src/core/security/crypto.service.ts
 COPY --from=builder --chown=nestjs:nodejs /app/apps/api/package.json ./apps/api/package.json
 COPY --from=builder --chown=nestjs:nodejs /app/apps/api/node_modules ./apps/api/node_modules
+# The scripts that release this version on the server (infra/terraform/modules/deploy_access copies them out).
+COPY deploy/server /opt/agahani-deploy
 RUN mkdir -p /app/apps/api/exports && chown -R nestjs:nodejs /app/apps/api/exports
 
 USER nestjs

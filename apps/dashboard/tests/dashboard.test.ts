@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { qs, ApiError, describeError } from '../src/core/api/client';
+import { api, qs, ApiError, describeError } from '../src/core/api/client';
 import type { QueryKey } from '@tanstack/react-query';
 import * as keyFactories from '../src/core/api/query-keys';
 import { ALL_ROOTS, farmerKeys, fpoKeys, insightKeys } from '../src/core/api/query-keys';
@@ -8,6 +8,7 @@ import { writes } from '../src/core/api/invalidation';
 import { describeFailure } from '../src/core/api/describe-failure';
 import { applyUrlFilterPatch, asSortOrder, readUrlFilters } from '../src/core/router/url-state';
 import { safeNextPath } from '../src/core/router/safe-next';
+import { describeDevice } from '../src/core/utils/device';
 import { dueLabel, formatDate, localDateInput, monthLabel } from '../src/core/utils/format';
 import {
   collectCleared,
@@ -250,4 +251,69 @@ test('readUrlFilters falls back to the default for an unknown sortOrder', () => 
   assert.equal('evil' in readUrlFilters(new URLSearchParams('evil=1'), defaults), false);
   assert.equal(asSortOrder('asc'), 'asc');
   assert.equal(asSortOrder('anything'), 'desc');
+});
+
+test('a 401 is refreshed once for all requests; only a refused refresh signs the person out', async (t) => {
+  const calls: string[] = [];
+  let refresh: () => Response | Promise<Response> = () => new Response(null, { status: 200 });
+  let renewed = false;
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    calls.push(input);
+    if (input !== '/backend/auth/refresh')
+      return renewed ? Response.json({ ok: true }) : new Response(null, { status: 401 });
+    const res = await refresh();
+    renewed = res.ok;
+    return res;
+  });
+  const refreshes = () => calls.filter((c) => c === '/backend/auth/refresh').length;
+  const reset = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    calls.length = 0;
+    renewed = false;
+  };
+
+  assert.deepEqual(await Promise.all([api.get('/a'), api.get('/b')]), [{ ok: true }, { ok: true }]);
+  assert.equal(refreshes(), 1);
+
+  // The connection drops once: the refresh is retried and nobody notices.
+  await reset();
+  let dropped = false;
+  refresh = () => {
+    if (dropped) return new Response(null, { status: 200 });
+    dropped = true;
+    throw new TypeError('Failed to fetch');
+  };
+  assert.deepEqual(await api.get('/a'), { ok: true });
+  assert.equal(refreshes(), 2);
+
+  // The server stays away: an error to retry, not a sign-out.
+  await reset();
+  refresh = () => new Response(null, { status: 502 });
+  await assert.rejects(api.get('/a'), (err: ApiError) => err.status === 503);
+  assert.equal(refreshes(), 2);
+
+  await reset();
+  refresh = () => new Response(null, { status: 401 });
+  await assert.rejects(api.get('/a'), (err: ApiError) => err.status === 401);
+  assert.equal(refreshes(), 1);
+});
+
+test('describeDevice names the browser and system people recognise', () => {
+  const chrome =
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36';
+  assert.equal(describeDevice(chrome), 'Chrome on Android');
+  assert.equal(describeDevice(`${chrome} SamsungBrowser/28.0`), 'Samsung Internet on Android');
+  assert.equal(
+    describeDevice(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0 Safari/537.36 Edg/143.0',
+    ),
+    'Edge on Windows',
+  );
+  assert.equal(
+    describeDevice(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Safari/604.1',
+    ),
+    'Safari on iPhone',
+  );
+  assert.equal(describeDevice(null), 'Unknown device');
 });

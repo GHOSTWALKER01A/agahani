@@ -1,0 +1,19 @@
+# Added by rehearse.sh only: a throwaway database in place of Supabase.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rehearsal
+      POSTGRES_PASSWORD: rehearsal
+      POSTGRES_DB: rehearsal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U rehearsal -d rehearsal']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api: &needs-postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+  migrate: *needs-postgres
+  backup: *needs-postgres

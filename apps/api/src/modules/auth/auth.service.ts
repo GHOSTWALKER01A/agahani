@@ -1,12 +1,12 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { Response } from 'express';
-import type { SessionUser } from '@agahani/shared';
+import type { AuthOptions, SessionUser } from '@agahani/shared';
 import type { User } from '@prisma/client';
-import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { withJobLock } from '../../core/database/job-lock';
 import { PrismaService } from '../../core/database/prisma.service';
 import { OtpService } from './otp.service';
-import { TokenService } from './token.service';
+import { TokenService, type ClientInfo } from './token.service';
 import type { RequestOtpDto, VerifyOtpDto } from './auth.dto';
 
 export const toSessionUser = (u: User): SessionUser => ({
@@ -38,7 +38,7 @@ export class AuthService {
 
   /**
    * Always answers the same way, whether or not the account exists, so the endpoint
-   * can't be used to discover staff emails or phone numbers.
+   * can't be used to discover staff emails or phone numbers. Same for verifyOtp.
    */
   async requestOtp(dto: RequestOtpDto, ip?: string) {
     const user = await this.findUser(dto.channel, dto.identifier);
@@ -56,13 +56,22 @@ export class AuthService {
         dto.channel === 'EMAIL'
           ? 'If this email belongs to a team member, a code is on its way.'
           : 'If this number belongs to a team member, a code is on its way.',
+      retryAfter: this.otp.resendCooldownSeconds,
     };
   }
 
-  async verifyOtp(dto: VerifyOtpDto, res: Response, client: { ip?: string; userAgent?: string }) {
-    const user = await this.findUser(dto.channel, dto.identifier);
-    if (!user) throw new UnauthorizedException('That code is not right');
+  /** `previous` is the refresh token this browser already had: the new sign-in replaces it. */
+  async verifyOtp(
+    dto: VerifyOtpDto,
+    res: Response,
+    client: ClientInfo,
+    previous: string | undefined,
+  ) {
+    // Unknown identifiers are checked too, against a code that is never right.
     await this.otp.verify(dto.channel, dto.identifier, dto.code);
+    const user = await this.findUser(dto.channel, dto.identifier);
+    if (!user) throw new UnauthorizedException('Sign in to continue');
+    await this.tokens.revoke(previous);
     const updated = await this.prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
@@ -71,11 +80,12 @@ export class AuthService {
     return { user: toSessionUser(updated) };
   }
 
-  async refresh(
-    refresh: string | undefined,
-    res: Response,
-    client: { ip?: string; userAgent?: string },
-  ) {
+  /** Ways to sign in that work on this server. Says nothing about any account. */
+  options(): AuthOptions {
+    return { channels: this.otp.channels };
+  }
+
+  async refresh(refresh: string | undefined, res: Response, client: ClientInfo) {
     const user = await this.tokens.rotate(refresh, res, client);
     return { user: toSessionUser(user) };
   }
@@ -95,7 +105,7 @@ export class AuthService {
   /** Nightly: otp_codes and sessions otherwise grow forever. A day's margin keeps the hourly OTP cap exact. */
   @Cron('0 30 3 * * *', { name: 'auth-cleanup', timeZone: 'Asia/Kolkata' })
   async purgeStaleAuthRecords() {
-    await withAdvisoryLock(this.prisma, 'auth:cleanup', this.logger, async () => {
+    await withJobLock(this.prisma, 'auth:cleanup', this.logger, async () => {
       const cutoff = new Date(Date.now() - 86_400_000);
       const otps = await this.otp.purgeStale(cutoff);
       const sessions = await this.tokens.purgeExpired(cutoff);

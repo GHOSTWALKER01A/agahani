@@ -6,3 +6,8 @@
 docs/**               linguist-documentation
 *.tsbuildinfo         linguist-generated
 pnpm-lock.yaml        linguist-generated
+
+# Files that run on Linux keep LF endings, also in Windows checkouts.
+*.sh                  text eol=lf
+deploy/**             text eol=lf
+infra/**              text eol=lf

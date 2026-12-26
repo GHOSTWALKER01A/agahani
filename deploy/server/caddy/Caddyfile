@@ -1,0 +1,39 @@
+# HTTPS certificates are issued and renewed automatically once DNS points at the server.
+
+# Hold requests while a container is being replaced instead of returning 502.
+(wait) {
+	reverse_proxy {args[0]} {
+		lb_try_duration 30s
+		lb_try_interval 500ms
+	}
+}
+
+(app) {
+	encode zstd gzip
+
+	# Data calls go straight to the API, so they too wait while its container is replaced. Next.js would answer
+	# them with an error at once. The health check still passes through Next.js, so it tests the whole route.
+	@api {
+		path /backend/*
+		not path /backend/health/*
+	}
+	handle @api {
+		uri path_regexp ^/backend /api/v1
+		import wait api:4000
+	}
+	handle {
+		import wait {args[0]}
+	}
+}
+
+{$WEB_DOMAIN} {
+	import app web:3000
+}
+
+www.{$WEB_DOMAIN} {
+	redir https://{$WEB_DOMAIN}{uri} permanent
+}
+
+{$DASHBOARD_DOMAIN} {
+	import app dashboard:3001
+}

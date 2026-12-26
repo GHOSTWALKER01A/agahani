@@ -9,7 +9,7 @@ import {
   type StateCode,
 } from '@agahani/shared';
 import { PrismaService } from '../../core/database/prisma.service';
-import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { withJobLock } from '../../core/database/job-lock';
 import { CodeService } from '../../core/utils/code.service';
 import { orderBy, paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
@@ -450,10 +450,10 @@ export class AssistanceService {
     return '\uFEFF' + [header.join(','), ...lines].join('\n');
   }
 
-  /** Daily at 06:00 IST: flag repayments past their due date (advisory-locked across instances). */
+  /** Daily at 06:00 IST: flag repayments past their due date (one run at a time across instances). */
   @Cron('0 0 6 * * *', { name: 'assistance-overdue', timeZone: 'Asia/Kolkata' })
   async markOverdue() {
-    await withAdvisoryLock(this.prisma, 'cron:assistance-overdue', this.logger, async () => {
+    await withJobLock(this.prisma, 'cron:assistance-overdue', this.logger, async () => {
       const today = new Date(new Date().toISOString().slice(0, 10));
       const { count } = await this.prisma.assistanceRecord.updateMany({
         where: {

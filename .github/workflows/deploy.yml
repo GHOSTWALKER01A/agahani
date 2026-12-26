@@ -1,0 +1,192 @@
+# main -> CI -> build images -> rehearse the release -> manual approval -> production
+#
+# Roll back: Actions -> Deploy -> Run workflow, and enter the full commit SHA of an earlier release.
+#
+# There is no "concurrency" group on purpose. A run that waits for approval would hold it, and an emergency
+# rollback would have to wait behind that run. The server itself refuses a second release at the same time.
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Full commit SHA of an earlier release to roll back to. Leave empty to release main.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || github.sha }}
+  AWS_REGION: ap-south-1
+
+jobs:
+  # A GitHub environment without required reviewers deploys straight away, with no warning.
+  # That is the default, and it is also what happens if this repo becomes private on a
+  # Free, Pro or Team plan. Stop here instead of releasing without approval.
+  approval-gate:
+    name: Approval and settings are in place
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          WEB_DOMAIN: ${{ vars.WEB_DOMAIN }}
+          DASHBOARD_DOMAIN: ${{ vars.DASHBOARD_DOMAIN }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Production is only deployed from main."
+            exit 1
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::version must be a full 40-character commit SHA."
+            exit 1
+          fi
+          for name in WEB_DOMAIN DASHBOARD_DOMAIN; do
+            if ! [[ "${!name}" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]]; then
+              echo "::error::The repository variable $name must be a domain name such as agahani.in, without https://. See docs/DEPLOYMENT.md, step 3."
+              exit 1
+            fi
+          done
+          environment=$(gh api "repos/$GITHUB_REPOSITORY/environments/production") || environment='{}'
+          reviewers=$(jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]] | length' <<< "$environment")
+          if ! [ "$reviewers" -gt 0 ]; then
+            echo "::error::The 'production' environment has no required reviewers. See docs/DEPLOYMENT.md, step 3."
+            exit 1
+          fi
+          if [ "$(jq '.deployment_branch_policy == null' <<< "$environment")" = true ]; then
+            echo "::error::Every branch may use the 'production' environment. Allow only main. See docs/DEPLOYMENT.md, step 3."
+            exit 1
+          fi
+
+  ci:
+    name: CI
+    if: ${{ !inputs.version }}
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    name: Build ${{ matrix.app }} image
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # lets AWS check which workflow is asking
+    strategy:
+      matrix:
+        app: [api, dashboard, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Credentials last one hour. No AWS key is stored in GitHub. AWS_ACCOUNT_ID is a secret only so
+      # that GitHub hides it in these public logs.
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/agahani-github-images
+          aws-region: ${{ env.AWS_REGION }}
+      - id: registry
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+      # The registry never lets a version change, so a second run of the same commit reuses its images.
+      - id: existing
+        env:
+          REPOSITORY: agahani-${{ matrix.app }}
+        run: |
+          if aws ecr describe-images --repository-name "$REPOSITORY" --image-ids "imageTag=$VERSION" > /dev/null 2>&1; then
+            echo "This version is already built"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: ${{ !steps.existing.outputs.found }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: ${{ !steps.existing.outputs.found }}
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          push: true
+          provenance: false # one version is one image, so the registry keeps the right number of them
+          tags: ${{ steps.registry.outputs.registry }}/agahani-${{ matrix.app }}:${{ env.VERSION }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,scope=${{ matrix.app }},mode=max
+          # Public values baked into the website. Set them as repository variables, not secrets.
+          # Only the web image declares these; Docker ignores them for the other two.
+          build-args: |
+            NEXT_PUBLIC_GI_AUTHORISED=${{ vars.NEXT_PUBLIC_GI_AUTHORISED || 'false' }}
+            NEXT_PUBLIC_LEGAL_NAME=${{ vars.NEXT_PUBLIC_LEGAL_NAME || 'Agahani' }}
+            NEXT_PUBLIC_FSSAI_LICENCE=${{ vars.NEXT_PUBLIC_FSSAI_LICENCE }}
+            NEXT_PUBLIC_CONTACT_PHONE=${{ vars.NEXT_PUBLIC_CONTACT_PHONE }}
+            NEXT_PUBLIC_WHATSAPP_NUMBER=${{ vars.NEXT_PUBLIC_WHATSAPP_NUMBER || '919000000000' }}
+            NEXT_PUBLIC_CONTACT_EMAIL=${{ vars.NEXT_PUBLIC_CONTACT_EMAIL || 'hello@agahani.in' }}
+            NEXT_PUBLIC_EPR_REGISTRATION=${{ vars.NEXT_PUBLIC_EPR_REGISTRATION }}
+            NEXT_PUBLIC_GOOGLE_REVIEWS_URL=${{ vars.NEXT_PUBLIC_GOOGLE_REVIEWS_URL }}
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+            NEXT_PUBLIC_POUCH_TAKEBACK=${{ vars.NEXT_PUBLIC_POUCH_TAKEBACK || 'false' }}
+
+  # Runs the real deploy script against the real images and a throwaway database.
+  rehearsal:
+    name: Rehearse the release
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/agahani-github-images
+          aws-region: ${{ env.AWS_REGION }}
+      - id: registry
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+      - env:
+          REGISTRY: ${{ steps.registry.outputs.registry }}
+        run: bash deploy/rehearse.sh "$REGISTRY/agahani" "$VERSION"
+
+  production:
+    name: Deploy to production
+    needs: [approval-gate, rehearsal]
+    # A rollback skips CI, images and rehearsal: that version already passed them.
+    if: >-
+      ${{ !cancelled() && needs.approval-gate.result == 'success'
+      && (needs.rehearsal.result == 'success' || inputs.version) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # The job waits here until a reviewer approves. AWS gives the production role only to jobs in this
+    # environment, so nothing before the approval can touch production.
+    environment:
+      name: production
+      url: https://${{ vars.WEB_DOMAIN }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Refuse a run that is no longer the newest
+        if: ${{ !inputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$newest" != "$VERSION" ]; then
+            echo "::error::main has moved on to $newest. Approve that run instead. To release this older version on purpose, use Run workflow with its commit SHA."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/agahani-github-production
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Back up, migrate and release
+        run: bash deploy/ci/run-release.sh "$VERSION"
+      - name: Check the live site from outside
+        env:
+          WEB_DOMAIN: ${{ vars.WEB_DOMAIN }}
+          DASHBOARD_DOMAIN: ${{ vars.DASHBOARD_DOMAIN }}
+        run: |
+          for host in "$WEB_DOMAIN" "$DASHBOARD_DOMAIN"; do
+            curl -fsS --retry 10 --retry-delay 6 --retry-all-errors --max-time 15 \
+              -o /dev/null "https://$host/backend/health/ready"
+            echo "https://$host is up"
+          done

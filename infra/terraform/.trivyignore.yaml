@@ -1,0 +1,12 @@
+# Trivy findings that are left as they are on purpose. Findings for a single line are ignored in that line's file.
+misconfigurations:
+  - id: AWS-0132
+    statement: >-
+      Buckets are encrypted with S3's own keys. A customer-managed key costs money every month, and losing
+      access to it would make every backup unreadable.
+  - id: AWS-0015
+    statement: Same reason, for the audit trail.
+  - id: AWS-0178
+    statement: >-
+      Flow logs are charged by volume. With one server and three open ports, the security group and the
+      container logs already show what happened.

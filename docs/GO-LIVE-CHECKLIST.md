@@ -3,16 +3,15 @@
 Items that need a person to verify or decide before real farmer data goes in.
 
 ## Infrastructure
-- [ ] Supabase project in the **Mumbai (ap-south-1)** region; daily backups / PITR on.
+- [ ] Supabase project in the **Mumbai (ap-south-1)** region, on the Pro plan for daily backups. Hourly dumps to S3 are on (accepted loss: up to one hour).
+- [ ] The checks and drills in [AWS_ARCHITECTURE.md, section 12](AWS_ARCHITECTURE.md#12-checks-before-go-live-and-drills) are done, and alarm emails are on (`live = true`).
 - [ ] `FIELD_ENCRYPTION_KEY` generated and stored in a password manager. Losing it makes stored bank numbers unreadable; rotating it needs a re-encryption script.
-- [ ] Production env: `NODE_ENV=production`, `COOKIE_SECURE=true`, `COOKIE_DOMAIN=.agahani.in` if API and dashboard share a parent domain, `SWAGGER_ENABLED=false` (or protect `/api/docs`).
-- [ ] `TRUST_PROXY_HOPS` matches your hosting (the dashboard proxy adds one hop; a load balancer adds another), otherwise rate limits see the wrong IP.
-- [ ] `SEED_DEMO_DATA=false` in production. Demo phone numbers (90000xxxxx) are fake.
+- [ ] `COOKIE_DOMAIN` is empty. `NODE_ENV`, `COOKIE_SECURE`, `CORS_ORIGINS`, `TRUST_PROXY_HOPS`, `SWAGGER_ENABLED` and `SEED_DEMO_DATA` are set by `deploy/server/compose.yaml`. If you add a load balancer, raise `TRUST_PROXY_HOPS` by one, or rate limits see the wrong IP.
 - [ ] Optionally enable Supabase Row Level Security with no policies on these tables, so only the API's database role can read them (blocks the public anon key).
 
 ## Messaging
 - [ ] SMTP sender domain has SPF, DKIM and DMARC, or sign-in codes land in spam.
-- [ ] Twilio: create a **Verify** service for OTPs (handles India DLT). For farmer status SMS (`NOTIFY_FARMERS_SMS=true`), register the sender ID and the bilingual template in `apps/api/src/integrations/messaging/templates.ts` on a DLT portal first.
+- [ ] Twilio: create a **Verify** service with 6-digit codes and an API key, and set `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` and `TWILIO_VERIFY_SERVICE_SID`. In Twilio, allow SMS to India only. Ask Twilio whether your account needs a DLT-registered sender for Verify, then sign in by SMS on Jio, Airtel, Vi and BSNL numbers. For farmer status SMS (`NOTIFY_FARMERS_SMS=true`), register the sender ID and the bilingual template in `apps/api/src/integrations/messaging/templates.ts` on a DLT portal first.
 
 ## Legal and compliance (see the Agahani legal playbook)
 - [ ] DPDP Act 2023: consent wording in the farmer wizard reviewed by counsel; a process for farmers to ask for correction or deletion.

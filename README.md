@@ -39,13 +39,13 @@ agahani/
 ├── apps/
 │   ├── api/                             NestJS API
 │   │   ├── prisma/
-│   │   │   ├── schema.prisma            56 models, 67 enums
+│   │   │   ├── schema.prisma            57 models, 67 enums
 │   │   │   └── seed.ts                  admin + demo sourcing network
-│   │   ├── tests/                       security.test.ts, api-modules.test.ts
+│   │   ├── tests/                       security.test.ts, api-modules.test.ts, db/ (needs Postgres)
 │   │   └── src/
 │   │       ├── main.ts                  helmet, cookies, CORS, Swagger at /api/docs
 │   │       ├── app.module.ts            global Zod pipe, JWT + roles guards, throttler, filters
-│   │       ├── core/                    config (env), database (PrismaService, advisory locks),
+│   │       ├── core/                    config (env), database (PrismaService, job locks),
 │   │       │                            http (filters, interceptors, pagination), security, utils
 │   │       ├── integrations/            agmarknet/, anthropic/, google-routes/, messaging/, spreadsheets/
 │   │       └── modules/                 activity/, assistance/, auth/, broadcasts/, dashboard/, farmers/,
@@ -78,7 +78,9 @@ agahani/
 │       ├── schemas/                     Zod v4 DTOs & JSON blob schemas per domain
 │       ├── types/                       domain-split TypeScript contracts
 │       └── utils/                       format.ts, geo.ts
-├── docs/                                ARCHITECTURE.md, RUNBOOKS.md, GO-LIVE-CHECKLIST.md
+├── deploy/                              server/ (compose stack, release and backup scripts), first-boot script, rehearsal, secrets tool
+├── infra/terraform/                     everything in AWS: network, server, backups, alarms, GitHub access
+├── docs/                                CICD.md, AWS_ARCHITECTURE.md, DEPLOYMENT.md, ARCHITECTURE.md, RUNBOOKS.md, GO-LIVE-CHECKLIST.md
 └── turbo.json, pnpm-workspace.yaml
 ```
 
@@ -123,6 +125,7 @@ In Supabase: **Project settings → Database → Connection string**:
 | `pnpm dev:web` | Runs API + public website |
 | `pnpm typecheck` | Runs `tsc --noEmit` across all workspaces via Turborepo |
 | `pnpm test` | Runs unit tests across `@agahani/shared`, `@agahani/api`, `@agahani/dashboard` and `@agahani/web` |
+| `pnpm --filter @agahani/api test:db` | Tests scheduled jobs, sign-in and sessions against a real Postgres. `DATABASE_URL` must point to a database with "test" in its name |
 | `pnpm build` | Builds all workspaces in dependency order via Turborepo |
 | `pnpm format` / `pnpm format:check` | Formats / verifies Prettier style across all workspace source & test files |
 | `pnpm db:migrate` / `db:deploy` | Creates migrations in dev / applies migrations in production |
@@ -132,11 +135,11 @@ API docs (Swagger, when `SWAGGER_ENABLED=true`): `http://localhost:4000/api/docs
 
 ## How the pieces talk
 
-- Both Next.js apps proxy backend requests through `/backend/*` → `${API_URL}/api/v1/*` (`next.config.ts`). Auth cookies stay first-party (`agh_at` access cookie, `agh_rt` refresh cookie).
-- Access token: 15-minute JWT (`JWT_ACCESS_TTL_SECONDS`, default 900s). Refresh token: 7 days (`REFRESH_TTL_DAYS`), rotated on use; reuse of a rotated token revokes all active sessions for that user.
+- Both Next.js apps proxy backend requests (on the server, Caddy sends most of them straight to the API) through `/backend/*` → `${API_URL}/api/v1/*` (`next.config.ts`). Auth cookies stay first-party (`agh_at` access cookie, `agh_rt` refresh cookie).
+- Access token: 15-minute JWT (`JWT_ACCESS_TTL_SECONDS`). Refresh token: 7 days without use (`REFRESH_TTL_DAYS`), 30 days in total (`SESSION_MAX_DAYS`), replaced on every use; replaying an old one ends that session. Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#authentication-passwordless-otp).
 - Prisma `Decimal` columns are serialized as JSON numbers by `DecimalInterceptor`.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RUNBOOKS.md](docs/RUNBOOKS.md), and [docs/GO-LIVE-CHECKLIST.md](docs/GO-LIVE-CHECKLIST.md).
+See [docs/CICD.md](docs/CICD.md) (pipeline step by step), [docs/AWS_ARCHITECTURE.md](docs/AWS_ARCHITECTURE.md) (AWS design, backups and recovery), [infra/terraform/README.md](infra/terraform/README.md) (Terraform), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (server setup, releasing, rollback), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RUNBOOKS.md](docs/RUNBOOKS.md), and [docs/GO-LIVE-CHECKLIST.md](docs/GO-LIVE-CHECKLIST.md).
 
 ## Map data
 State boundaries in `apps/dashboard/public/geo/india-states.json` are simplified from district boundaries derived from **DataMeet India** (CC BY 4.0). Keep attribution and verify boundaries against Survey of India guidance before public display.

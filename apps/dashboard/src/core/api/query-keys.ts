@@ -15,6 +15,8 @@ type Params = Readonly<Record<string, unknown>>;
 export const sessionKeys = {
   all: ['session'] as const,
   me: () => [...sessionKeys.all, 'me'] as const,
+  devices: () => [...sessionKeys.all, 'devices'] as const,
+  options: () => [...sessionKeys.all, 'options'] as const,
 };
 
 export const farmerKeys = {

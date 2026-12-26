@@ -6,6 +6,8 @@ export interface AuthUser {
   role: Role;
   name: string;
   email: string;
+  /** This sign-in on this device (Session.familyId). */
+  sessionId: string;
 }
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => {

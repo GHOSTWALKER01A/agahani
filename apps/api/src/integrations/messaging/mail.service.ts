@@ -17,6 +17,10 @@ export class MailService {
         host,
         port: config.get('SMTP_PORT', { infer: true }),
         secure: config.get('SMTP_SECURE', { infer: true }),
+        // Nodemailer waits minutes by default; a sign-in code that late is useless.
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
         auth: config.get('SMTP_USER', { infer: true })
           ? {
               user: config.get('SMTP_USER', { infer: true })!,

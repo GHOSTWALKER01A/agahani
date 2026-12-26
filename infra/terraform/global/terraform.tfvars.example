@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars (ignored by git).
+alert_email       = "you@example.com"
+dedicated_account = false # true only if nothing else runs in this AWS account
+
+# create_github_oidc_provider = false   # if another project already added it

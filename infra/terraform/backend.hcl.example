@@ -1,0 +1,2 @@
+# Copy to backend.hcl (ignored by git, because the name contains the AWS account number).
+bucket = "agahani-terraform-<account-id>"

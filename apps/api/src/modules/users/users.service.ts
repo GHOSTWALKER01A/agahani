@@ -1,7 +1,8 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../core/database/prisma.service';
-import { ActiveUserCache } from '../../core/security/active-user.cache';
+import { ActiveSessionCache } from '../../core/security/active-session.cache';
 import { ActivityService } from '../activity/activity.service';
+import { TokenService } from '../auth/token.service';
 import { ASSIGNABLE_ROLES } from './assignable';
 import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
 import type { CreateUserDto, UpdateUserDto } from './users.dto';
@@ -22,7 +23,8 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly activity: ActivityService,
-    private readonly activeUsers: ActiveUserCache,
+    private readonly activeSessions: ActiveSessionCache,
+    private readonly tokens: TokenService,
   ) {}
 
   list() {
@@ -68,11 +70,12 @@ export class UsersService {
     if (id === actor.id && dto.isActive === false)
       throw new ForbiddenException('You cannot deactivate your own account');
     const user = await this.prisma.user.update({ where: { id }, data: dto, select: SELECT });
-    this.activeUsers.invalidate(id);
-    if (dto.isActive === false)
-      await this.prisma.session.updateMany({
-        where: { userId: id, revokedAt: null },
-        data: { revokedAt: new Date() },
+    this.activeSessions.forgetUser(id);
+    // The email and phone are what people sign in with. Changing one, say after a phone is lost, also
+    // ends the sessions opened with the old one. People changing their own stay signed in here.
+    if (dto.isActive === false || user.email !== existing.email || user.phone !== existing.phone)
+      await this.tokens.revokeSessions(id, {
+        except: id === actor.id ? actor.sessionId : undefined,
       });
     await this.activity.log({
       actorId: actor.id,

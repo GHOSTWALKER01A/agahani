@@ -37,6 +37,7 @@ const ACTOR_ADMIN: AuthUser = {
   role: 'ADMIN',
   name: 'Test Admin',
   email: 'admin@agahani.in',
+  sessionId: 'ses-admin-1',
 };
 
 const ACTOR_VIEWER: AuthUser = {
@@ -44,6 +45,7 @@ const ACTOR_VIEWER: AuthUser = {
   role: 'VIEWER',
   name: 'Test Viewer',
   email: 'viewer@agahani.in',
+  sessionId: 'ses-viewer-1',
 };
 
 function makeResponseRecorder() {

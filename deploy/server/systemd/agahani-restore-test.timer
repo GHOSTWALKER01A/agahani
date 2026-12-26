@@ -1,0 +1,10 @@
+[Unit]
+Description=Agahani: restore test every day at 04:30 Indian time
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Asia/Kolkata
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
