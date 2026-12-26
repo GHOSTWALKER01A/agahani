@@ -12,6 +12,9 @@ Items that need a person to verify or decide before real farmer data goes in.
 ## Messaging
 - [ ] SMTP sender domain has SPF, DKIM and DMARC, or sign-in codes land in spam.
 - [ ] Twilio: create a **Verify** service with 6-digit codes and an API key, and set `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` and `TWILIO_VERIFY_SERVICE_SID`. In Twilio, allow SMS to India only. Ask Twilio whether your account needs a DLT-registered sender for Verify, then sign in by SMS on Jio, Airtel, Vi and BSNL numbers. For farmer status SMS (`NOTIFY_FARMERS_SMS=true`), register the sender ID and the bilingual template in `apps/api/src/integrations/messaging/templates.ts` on a DLT portal first.
+- [ ] Replies such as STOP: in Twilio, set the sender's incoming message webhook to `https://<website>/backend/webhooks/sms` (POST) and set `TWILIO_AUTH_TOKEN`, also if you use an API key. For WhatsApp, enter `https://<website>/backend/webhooks/whatsapp` in Meta's console, subscribe to `messages`, and set `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`. Then reply STOP from a test phone and check that the dashboard blocks messages to it.
+- [ ] Calls: create an Agora project in secured mode (App ID + certificate), set `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE`, then make a test call from the dashboard to a phone on mobile data and check that both sides hear each other.
+- [ ] Messages from the farmer and customer rows: once Twilio SMS is set up, the server sends these texts and the call link itself. Register the call invitation (`callInviteText` in the same `templates.ts`) on the DLT portal, and ask Twilio whether free-text SMS can be delivered at all under your DLT registration.
 
 ## Legal and compliance (see the Agahani legal playbook)
 - [ ] DPDP Act 2023: consent wording in the farmer wizard reviewed by counsel; a process for farmers to ask for correction or deletion.

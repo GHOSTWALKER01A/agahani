@@ -73,7 +73,8 @@ export function SiteProvider({
     if (typeof window === 'undefined') return;
     if (
       window.location.pathname.startsWith('/tests') ||
-      window.location.pathname.startsWith('/privacy')
+      window.location.pathname.startsWith('/privacy') ||
+      window.location.pathname.startsWith('/call/')
     )
       return;
     try {

@@ -253,8 +253,8 @@ hold up to 4 KB each. `deploy/tools/put-secrets.mjs` writes them from a file
 | Group | Keys |
 |---|---|
 | Required | `DATABASE_URL`, `DIRECT_URL`, `JWT_ACCESS_SECRET`, `OTP_PEPPER`, `FIELD_ENCRYPTION_KEY`, and SMTP or Twilio |
-| Optional services | `GOOGLE_*`, `LEADS_*`, `MS365_*`, `WHATSAPP_*`, `TURNSTILE_SECRET_KEY`, `DATA_GOV_API_KEY`, `ANTHROPIC_API_KEY` |
-| Set by `compose.yaml`, not here | `NODE_ENV`, `CORS_ORIGINS`, `DASHBOARD_URL`, `COOKIE_SECURE`, `TRUST_PROXY_HOPS`, `SWAGGER_ENABLED`, `SEED_DEMO_DATA` |
+| Optional services | `GOOGLE_*`, `LEADS_*`, `MS365_*`, `WHATSAPP_*`, `AGORA_*`, `TURNSTILE_SECRET_KEY`, `DATA_GOV_API_KEY`, `ANTHROPIC_API_KEY` |
+| Set by `compose.yaml`, not here | `NODE_ENV`, `CORS_ORIGINS`, `DASHBOARD_URL`, `WEB_URL`, `COOKIE_SECURE`, `TRUST_PROXY_HOPS`, `SWAGGER_ENABLED`, `SEED_DEMO_DATA` |
 
 At each release the server reads them all and writes `api.env` with mode 600. It stops before touching anything if a
 required one is missing or a value has more than one line. Docker takes the values as they are, so `$`, `#` and

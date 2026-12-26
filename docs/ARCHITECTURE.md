@@ -20,8 +20,8 @@ Validation errors normalize to `{ statusCode: 400, message, errors: [{ path, mes
 ### Module & repository split
 
 - `src/core/`: `config/env.ts` (Zod-validated startup env), `database/` (`PrismaService`, `withJobLock`), `http/` (`DecimalInterceptor`, exception filters, pagination), `security/` (`JwtAuthGuard`, `RolesGuard`, `CryptoService` AES-256-GCM keyring, `auth-cookies.ts`), `utils/` (`code.service.ts`, `csv.ts`, `xlsx.ts` with formula-injection sanitization, `bank-fields.ts`).
-- `src/integrations/`: external adapters (`agmarknet/`, `anthropic/`, `google-routes/`, `messaging/` for Nodemailer + Twilio + Meta WhatsApp Cloud, `spreadsheets/` for Google Sheets + Microsoft Graph Excel + `.xlsx` snapshot builder).
-- `src/modules/`: 17 NestJS feature modules with extracted repository classes (`dashboard.repository.ts`, `procurement.repository.ts`, `resources.repository.ts`, `geography.map.repository.ts`) isolating complex Prisma queries and transactional row-locking from HTTP/service coordination.
+- `src/integrations/`: external adapters (`agmarknet/`, `agora/` for voice call tokens, `anthropic/`, `google-routes/`, `messaging/` for Nodemailer + Twilio + Meta WhatsApp Cloud, `spreadsheets/` for Google Sheets + Microsoft Graph Excel + `.xlsx` snapshot builder).
+- `src/modules/`: 18 NestJS feature modules with extracted repository classes (`dashboard.repository.ts`, `procurement.repository.ts`, `resources.repository.ts`, `geography.map.repository.ts`) isolating complex Prisma queries and transactional row-locking from HTTP/service coordination.
 
 ### Roles
 
@@ -53,7 +53,7 @@ Validation errors normalize to `{ statusCode: 400, message, errors: [{ path, mes
 - Deactivating someone, or changing the email or phone they sign in with, ends their sessions.
 - The dashboard signs a person out only when the API answers 401 to a refresh, not when it can't be reached.
 
-## Data model (57 models, 67 enums)
+## Data model (59 models, 67 enums)
 
 Key domain clusters in `apps/api/prisma/schema.prisma`:
 
@@ -62,13 +62,29 @@ Key domain clusters in `apps/api/prisma/schema.prisma`:
 - **Procurement & quality:** `ProcurementLot`, `QualityToleranceLimit`, `LabReport`, `BatchGenealogy`, `IdempotencyRecord`
 - **Operations & assistance:** `FarmerRequest`, `RequestEvent`, `AssistanceRecord`, `AssistanceRepayment`, `DataSubjectRequest`, `ConsentHistory`
 - **Resources & market pricing:** `Product`, `ResourceType`, `StockMovement`, `MarketPrice`
-- **Public funnel & communications:** `Lead`, `LeadSyncStatus`, `Enquiry`, `CustomerReview`, `FarmerStory`, `InboundMessage`, `BroadcastCampaign`
+- **Public funnel & communications:** `Lead`, `LeadSyncStatus`, `Enquiry`, `CustomerReview`, `FarmerStory`, `InboundMessage`, `BroadcastCampaign`, `VoiceCall`
 
 ### Security & DPDP highlights
 
 - **PII & bank protection:** Only the last 4 digits of Aadhaar are stored; bank account numbers use AES-256-GCM versioned ciphertexts (`v1:` / `v2:`) via `FIELD_ENCRYPTION_KEY` (+ optional `FIELD_ENCRYPTION_KEY_V2` during key rotation). Full reveal requires an explicit reason and writes an audit log entry.
 - **Consent & erasure:** Farmer registration records written/verbal DPDP consent; `ConsentHistory`, consent withdrawal, and DPDP data-subject request workflows (`farmers-dpdp.helper.ts`) govern retention vs anonymisation.
 - **Transactional stock & lot locks:** Stock movements lock target resource rows via `SELECT … FOR UPDATE` inside Prisma transactions, maintain weighted-average unit cost, reject negative balances, and enforce milling dates on milling output.
+
+### Calls and messages to one person
+
+The call and message icons on farmer and lead rows use `modules/contact`. The server decides how each channel works for that person: `SERVER` (Twilio or WhatsApp Cloud sends it), `DEVICE` (opens the staff member's own WhatsApp or SMS app) or `BLOCKED` (no consent, replied STOP, or no real mobile number). The business WhatsApp number is used only within 24 hours of the person's last message to it.
+
+A call is an Agora voice channel between two browsers, not a phone call. `Dial from my phone` is there for people without internet.
+
+1. `POST /contact/calls` creates the call, and the staff member's browser connects first.
+2. Only then `POST /contact/calls/:id/invite` opens the link and sends it, so nobody gets a link to a call that could not be set up. It leads to `/call/<token>` on the public website, lasts 15 minutes, and only its SHA-256 hash is stored (`VoiceCall`).
+3. Agora reports a reloaded page exactly like a hang-up. So the answer page tells the API when the person really hangs up (`POST /public/call/:token/end`), and otherwise the dashboard waits two minutes for them to come back.
+
+Both sides run on `startVoiceSession` in `packages/shared`, which holds the timeouts, retries and reconnecting, and is tested with a pretend SDK.
+
+### Replies from farmers and customers
+
+Twilio posts SMS replies to `/backend/webhooks/sms` and Meta posts WhatsApp replies to `/backend/webhooks/whatsapp` (`integrations/messaging/inbound-replies.ts` reads both). `STOP`/`बंद` switches messages off for everyone on that phone, `START`/`चालू` switches them on again, `1` opens a sell request, and a pin sets the farm location. In production, replies without a valid signature are refused.
 
 ### Scheduled jobs
 

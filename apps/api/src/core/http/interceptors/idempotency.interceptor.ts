@@ -23,6 +23,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
     if (req.method.toUpperCase() !== 'POST') return next.handle();
     // Sign-in answers set cookies. A replay could not, and would keep the person's details for a day.
     if (/\/auth\//.test(req.path)) return next.handle();
+    // Answers about a call hold its secret link and access token, which are never stored.
+    if (/\/(contact\/calls|public\/call)(\/|$)/.test(req.path)) return next.handle();
     const rawKey = req.headers['idempotency-key'];
     const key = typeof rawKey === 'string' ? rawKey.trim() : '';
     if (!key || key.length > 120) return next.handle();

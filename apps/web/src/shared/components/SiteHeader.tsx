@@ -281,6 +281,8 @@ export function SiteHeader() {
 
       <div
         data-site-actions
+        // Not during a call: its buttons sit where the thumb rests, and one of them opens another app.
+        hidden={pathname.startsWith('/call/')}
         className="fixed right-0 bottom-0 left-0 z-30 border-t border-ink-200 bg-white/95 px-3 py-2 backdrop-blur-sm md:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-2 gap-2.5">

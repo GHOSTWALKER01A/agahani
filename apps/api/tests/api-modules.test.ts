@@ -302,22 +302,12 @@ describe('@agahani/api guards, filters & core domain flows', () => {
       {} as SmsService,
     );
 
-    await assert.rejects(
-      () =>
-        svc.handleInboundWebhook(
-          { fromPhone: '9876543210', channel: 'WHATSAPP', text: '1' },
-          { rawBody },
-        ),
-      UnauthorizedException,
-    );
+    const body: unknown = JSON.parse(rawBody);
+    await assert.rejects(() => svc.receiveWhatsapp(body, { rawBody }), UnauthorizedException);
 
     const validSig = `sha256=${createHmac('sha256', waSecret).update(rawBody).digest('hex')}`;
-    const accepted = await svc.handleInboundWebhook(
-      { fromPhone: '9876543210', channel: 'WHATSAPP', text: '1' },
-      { rawBody, signatureHeader: validSig },
-    );
-    assert.equal(accepted.ok, true);
-    assert.equal(accepted.intent, 'SELL_PRODUCE');
+    const accepted = await svc.receiveWhatsapp(body, { rawBody, signature: validSig });
+    assert.deepEqual(accepted, { ok: true, intents: ['SELL_PRODUCE'] });
 
     await svc.list({
       page: 1,

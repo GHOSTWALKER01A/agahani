@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ACRES_PER_HECTARE,
+  SendDirectMessageSchema,
   CreateFarmerSchema,
   CreateFpoSchema,
   CreateLabReportSchema,
@@ -24,6 +25,7 @@ import {
   calculateProcurementSettlement,
   computeFarmerInsights,
   computeFpoQualityScore,
+  deviceMessageLink,
   formatInr,
   landholdingClassFromAcres,
   lookupDistrictGeo,
@@ -443,5 +445,25 @@ describe('@agahani/shared schemas & business rules', () => {
       longitude: 86.2,
     });
     assert.equal(created.status, 'PLANNED', 'create schemas keep their defaults');
+  });
+});
+
+describe('one-to-one contact', () => {
+  it("fills in the number and the text for the staff member's own app", () => {
+    const text = 'नमस्ते & 100% ready?';
+    const whatsapp = new URL(deviceMessageLink('WHATSAPP', '9876543210', text));
+    assert.equal(whatsapp.origin + whatsapp.pathname, 'https://wa.me/919876543210');
+    assert.equal(whatsapp.searchParams.get('text'), text);
+    assert.equal(deviceMessageLink('SMS', '9876543210', 'a&b'), 'sms:+919876543210?&body=a%26b');
+  });
+
+  it('refuses an empty message and an unknown channel', () => {
+    const message = { party: 'FARMER', id: 'f1', channel: 'SMS', body: ' Hello ' };
+    assert.equal(SendDirectMessageSchema.parse(message).body, 'Hello');
+    assert.equal(SendDirectMessageSchema.safeParse({ ...message, body: '  ' }).success, false);
+    assert.equal(
+      SendDirectMessageSchema.safeParse({ ...message, channel: 'VOICE' }).success,
+      false,
+    );
   });
 });

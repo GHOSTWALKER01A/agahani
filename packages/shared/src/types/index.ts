@@ -6,5 +6,6 @@ export * from './resources';
 export * from './stores';
 export * from './geography';
 export * from './broadcasts';
+export * from './contact';
 export * from './dashboard';
 export * from './public';

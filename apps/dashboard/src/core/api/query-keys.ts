@@ -90,6 +90,12 @@ export const leadKeys = {
   syncStatus: () => [...leadKeys.all, 'sync-status'] as const,
 };
 
+/** How one farmer or customer may be called or messaged. */
+export const contactKeys = {
+  all: ['contact'] as const,
+  options: (party: string, id: string) => [...contactKeys.all, 'options', party, id] as const,
+};
+
 /** Public website content managed from the dashboard. */
 export const siteContentKeys = {
   all: ['site-content'] as const,
@@ -155,6 +161,7 @@ export const ALL_ROOTS = [
   procurementKeys.all,
   broadcastKeys.all,
   leadKeys.all,
+  contactKeys.all,
   siteContentKeys.all,
   storeKeys.all,
   userKeys.all,

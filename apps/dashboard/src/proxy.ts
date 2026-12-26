@@ -1,5 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
+/**
+ * Agora voice calls. Its servers use many hosts and ports:
+ * https://docs.agora.io/en/introduction/firewall
+ */
+const AGORA_CONNECT = ['agora.io', 'sd-rtn.com', 'rtnsvc.com', 'rtesvc.com']
+  .flatMap((domain) => [`https://*.${domain}:*`, `wss://*.${domain}:*`])
+  .join(' ');
+
 function applySecurityHeaders(res: NextResponse, requestId: string) {
   const csp = [
     "default-src 'self'",
@@ -7,7 +15,8 @@ function applySecurityHeaders(res: NextResponse, requestId: string) {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob:",
-    "connect-src 'self'",
+    `connect-src 'self' ${AGORA_CONNECT}`,
+    "worker-src 'self' blob:",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -17,7 +26,7 @@ function applySecurityHeaders(res: NextResponse, requestId: string) {
   res.headers.set('X-Frame-Options', 'DENY');
   res.headers.set('X-Content-Type-Options', 'nosniff');
   res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  res.headers.set('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(self)');
   res.headers.set('Content-Security-Policy', csp);
   if (process.env.NODE_ENV === 'production') {
     res.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

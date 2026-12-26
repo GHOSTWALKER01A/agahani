@@ -23,6 +23,7 @@ import { QueryBoundary } from '@/shared/components/feedback/query-boundary';
 import { api, saveBlob } from '@/core/api/client';
 import { formatDate, localDateInput } from '@/core/utils/format';
 import { useApiMutation } from '@/core/api/queries';
+import { ContactButtons } from '@/features/contact/components/contact-buttons';
 import { leadQueries } from '@/features/leads/api/leads.queries';
 import { writes } from '@/core/api/invalidation';
 import { usePrefetchQuery, useSuspenseQuery } from '@tanstack/react-query';
@@ -137,6 +138,17 @@ export function LeadsTab({
         </div>
       ),
     },
+    ...(writer
+      ? [
+          {
+            key: 'contact',
+            header: 'Contact',
+            cell: (r: LeadItem) => (
+              <ContactButtons target={{ party: 'CUSTOMER', id: r.id, name: r.name }} />
+            ),
+          },
+        ]
+      : []),
     {
       key: 'where',
       header: 'Pincode & locality',

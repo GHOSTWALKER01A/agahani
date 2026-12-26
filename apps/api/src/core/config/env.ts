@@ -104,6 +104,11 @@ export const EnvSchema = z
     CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:3001'),
     TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(1),
     DASHBOARD_URL: z.string().default('http://localhost:3001'),
+    /**
+     * The public website, which hosts the page a farmer or customer opens to answer a call. Browsers
+     * give a page the microphone only over https, or on localhost for trying it out on one computer.
+     */
+    WEB_URL: z.string().default('http://localhost:3000'),
 
     SMTP_HOST: optional(),
     SMTP_PORT: z.coerce.number().default(587),
@@ -124,6 +129,10 @@ export const EnvSchema = z
       'Must be a number such as +14155550100 or a sender name of up to 11 characters',
     ),
     NOTIFY_FARMERS_SMS: bool(false),
+
+    /** Agora project for voice calls from the dashboard. Both or neither. */
+    AGORA_APP_ID: matching(/^[0-9a-f]{32}$/i, 'Must be 32 hexadecimal characters'),
+    AGORA_APP_CERTIFICATE: matching(/^[0-9a-f]{32}$/i, 'Must be 32 hexadecimal characters'),
 
     DATA_GOV_API_KEY: optional(),
     AGMARKNET_RESOURCE_ID: z.string().default('9ef84268-d588-465a-a308-a864a43d0070'),
@@ -156,6 +165,20 @@ export const EnvSchema = z
   .superRefine((env, ctx) => {
     const problem = twilioProblem(env);
     if (problem) ctx.addIssue({ code: 'custom', path: [problem.path], message: problem.message });
+    if (Boolean(env.AGORA_APP_ID) !== Boolean(env.AGORA_APP_CERTIFICATE))
+      ctx.addIssue({
+        code: 'custom',
+        path: [env.AGORA_APP_ID ? 'AGORA_APP_CERTIFICATE' : 'AGORA_APP_ID'],
+        message: 'Set both AGORA_APP_ID and AGORA_APP_CERTIFICATE',
+      });
+    const callPages =
+      env.NODE_ENV === 'production' ? /^https:\/\// : /^(https:\/\/|http:\/\/localhost(:|\/|$))/;
+    if (env.AGORA_APP_ID && !callPages.test(env.WEB_URL))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WEB_URL'],
+        message: 'Calls need the https:// address of the website: people answer them there',
+      });
     if (env.TWILIO_VERIFY_SERVICE_SID && env.OTP_MAX_ATTEMPTS > 5)
       ctx.addIssue({
         code: 'custom',

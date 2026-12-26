@@ -46,6 +46,18 @@ export function requestStatusSms(params: { firstName: string; ticketNo: string; 
   return `नमस्ते ${params.firstName}, आपका अनुरोध ${params.ticketNo} ${hi[params.status] ?? 'अपडेट हुआ है'}। Agahani: request ${params.ticketNo} is now ${humanize(params.status).toLowerCase()}.`;
 }
 
+/** Bilingual invitation to an internet call. Must match a DLT-approved template before going live in India. */
+export function callInviteText(params: {
+  firstName: string;
+  callerName: string;
+  url: string;
+  minutes: number;
+}) {
+  const { firstName, callerName, url, minutes } = params;
+  // Hindi text fits 67 characters in each part of a long SMS, and every part is charged: keep it to two.
+  return `${firstName} जी, Agahani से ${callerName} का कॉल। ${minutes} मिनट में खोलें / Open to talk: ${url}`;
+}
+
 function escapeHtml(s: string) {
   return s.replace(
     /[&<>"']/g,

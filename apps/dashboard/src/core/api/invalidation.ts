@@ -2,6 +2,7 @@ import type { QueryKey } from '@tanstack/react-query';
 import {
   assistanceKeys,
   broadcastKeys,
+  contactKeys,
   dashboardKeys,
   farmerKeys,
   fpoKeys,
@@ -85,6 +86,8 @@ export const writes = {
   broadcast: (): QueryKey[] => [broadcastKeys.all, dashboardKeys.all],
 
   lead: (): QueryKey[] => [leadKeys.all, dashboardKeys.all],
+  /** One-to-one calls and messages appear in the overview's activity feed and as recent contact. */
+  contact: (): QueryKey[] => [contactKeys.all, dashboardKeys.all],
 
   deliveryZones: (): QueryKey[] => [siteContentKeys.deliveryZones(), mapKeys.all],
   /** Lab reports are linked to batches, so batch traces change too. */

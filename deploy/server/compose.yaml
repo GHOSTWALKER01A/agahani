@@ -45,6 +45,7 @@ services:
       PORT: 4000
       CORS_ORIGINS: https://${WEB_DOMAIN},https://${DASHBOARD_DOMAIN}
       DASHBOARD_URL: https://${DASHBOARD_DOMAIN}
+      WEB_URL: https://${WEB_DOMAIN}
       COOKIE_SECURE: 'true'
       TRUST_PROXY_HOPS: 2 # Caddy, then sometimes Next.js. With 1, visitors through Next.js would share one rate limit.
       SWAGGER_ENABLED: 'false'

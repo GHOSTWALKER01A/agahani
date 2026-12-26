@@ -15,10 +15,11 @@ import { parseEnv } from 'node:util';
 const FOLDER = '/agahani/production/api/';
 const REGION = process.env.AWS_REGION || 'ap-south-1';
 
-// deploy/server/compose.yaml sets these itself, so a value here would do nothing. The API checks the first two.
+// deploy/server/compose.yaml sets these itself, so a value here would do nothing. The API checks the first three.
 const SET_BY_COMPOSE = {
   NODE_ENV: 'production',
   COOKIE_SECURE: 'true',
+  WEB_URL: 'https://set-by-compose.invalid',
   PORT: undefined,
   CORS_ORIGINS: undefined,
   DASHBOARD_URL: undefined,

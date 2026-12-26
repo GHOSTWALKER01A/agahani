@@ -19,6 +19,7 @@ import { Select } from '@/shared/components/ui/input';
 import { EmptyState, SearchInput } from '@/shared/components/ui/misc';
 import { DataTable, Pagination, type Column } from '@/shared/components/ui/table';
 import { CsvImportSheet } from '@/features/import/components/csv-import-sheet';
+import { ContactButtons } from '@/features/contact/components/contact-buttons';
 import { PriceBroadcastSheet } from '@/features/broadcasts/components/price-broadcast-sheet';
 import { canWrite, useSession } from '@/core/api/queries';
 import { formatDate } from '@/core/utils/format';
@@ -86,6 +87,17 @@ function FarmersBoardContent() {
         </div>
       ),
     },
+    ...(canWrite(user)
+      ? [
+          {
+            key: 'contact',
+            header: 'Contact',
+            cell: (r: FarmerListItem) => (
+              <ContactButtons target={{ party: 'FARMER', id: r.id, name: fullName(r) }} />
+            ),
+          },
+        ]
+      : []),
     {
       key: 'village',
       header: 'Village and block',

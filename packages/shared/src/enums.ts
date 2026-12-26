@@ -341,6 +341,9 @@ export const FPO_QUALITY_BANDS = [
 export const QUALITY_SEVERITIES = ['CRITICAL', 'MAJOR', 'MINOR'] as const;
 export const DOCUMENT_REVIEW_STATUSES = ['PENDING_REVIEW', 'CONFIRMED', 'CONCERN_RAISED'] as const;
 export const BROADCAST_CHANNELS = ['WHATSAPP', 'SMS', 'VOICE'] as const;
+/** Who a staff member can call or message from a dashboard row. CUSTOMER is a household lead. */
+export const CONTACT_PARTIES = ['FARMER', 'CUSTOMER'] as const;
+export const MESSAGE_CHANNELS = ['WHATSAPP', 'SMS'] as const;
 export const BROADCAST_STATUSES = [
   'DRAFT',
   'PENDING_SECOND_APPROVAL',
@@ -424,5 +427,7 @@ export type QualitySeverity = (typeof QUALITY_SEVERITIES)[number];
 export type DocumentReviewStatus = (typeof DOCUMENT_REVIEW_STATUSES)[number];
 export type BroadcastChannel = (typeof BROADCAST_CHANNELS)[number];
 export type BroadcastStatus = (typeof BROADCAST_STATUSES)[number];
+export type ContactParty = (typeof CONTACT_PARTIES)[number];
+export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 export type WhereNextMode = (typeof WHERE_NEXT_MODES)[number];
 export type AiTaskType = (typeof AI_TASK_TYPES)[number];

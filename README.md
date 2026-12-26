@@ -16,13 +16,13 @@ The same Zod schema validates inputs in both React Hook Form (`@hookform/resolve
 | Tab | What it does |
 |---|---|
 | **Home (`/`)** | KPI band, interactive India map (farmer/FPO/request/assistance shading + stores & FPO pins), state drill-down, request trends, resource coverage, stock alerts and activity feed |
-| **Farmers (`/farmers`)** | Filterable registry, 6-step Add/Edit Farmer wizard with draft autosave, field parcel boundaries, DPDP consent withdrawal & data-subject requests, Aadhaar/bank masking with audited reveal |
+| **Farmers (`/farmers`)** | Filterable registry, 6-step Add/Edit Farmer wizard with draft autosave, field parcel boundaries, DPDP consent withdrawal & data-subject requests, Aadhaar/bank masking with audited reveal, call (Agora) and SMS/WhatsApp icons on every row |
 | **FPOs (`/fpos`)** | Partner FPO directory, 6-step onboarding & edit flow, catchment districts, commodity links, GI user status and partnership stages |
 | **Requests (`/requests`)** | Issue/requirement queue with SLA countdowns, strict status transitions, assignments, bilingual SMS updates and one-click assistance creation |
 | **Assistance (`/assistance`)** | In-kind, input credit, advances and services audit; second-person verification; repayments; automated overdue flagging and CSV export |
 | **Procurement (`/procurement`)** | Lot weighing/grading arrival calculator, quality tolerance inspection, price overrides and payout tracking |
 | **Resources (`/resources`)** | Product catalogue, raw/processed/packed stock ledger (`SELECT … FOR UPDATE`), transfers, batch genealogy trace, milling dates and mandi price history (manual + Agmarknet) |
-| **Leads & Web (`/leads`)** | Household delivery leads, Google Sheets / Microsoft 365 / XLSX spreadsheet sync config, delivery zones, NABL lab reports and published household reviews / farmer stories |
+| **Leads & Web (`/leads`)** | Household delivery leads with call and SMS/WhatsApp icons on every row, Google Sheets / Microsoft 365 / XLSX spreadsheet sync config, delivery zones, NABL lab reports and published household reviews / farmer stories |
 | **Insights (`/insights`)** | Where-next expansion recommendations (area indicators import), loyalty scorecard and national crop price & cluster analytics |
 | **Broadcasts (`/broadcasts`)** | Bilingual WhatsApp & SMS price advisory composer, preview and scheduled dispatch |
 | **Stores (`/stores`)** | Kadma, Sonari and planned stores, mills and warehouses |

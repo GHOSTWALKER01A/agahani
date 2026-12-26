@@ -9,12 +9,10 @@ import {
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import twilio from 'twilio';
 import type { Prisma } from '@prisma/client';
 import {
   formatInr,
-  normalizeIndianMobile,
   type BroadcastItem,
   type BroadcastPreviewResult,
   type BroadcastPriceRegionGroup,
@@ -26,6 +24,15 @@ import { CodeService } from '../../core/utils/code.service';
 import { orderBy, paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
 import { AiService } from '../../integrations/anthropic/ai.service';
+import {
+  answerMetaChallenge,
+  intentOf,
+  isSignedByMeta,
+  readTwilioReplies,
+  readWhatsappReplies,
+  type InboundReply,
+  type ReplyIntent,
+} from '../../integrations/messaging/inbound-replies';
 import { SmsService } from '../../integrations/messaging/sms.service';
 import { WhatsappService } from '../../integrations/messaging/whatsapp.service';
 import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
@@ -34,7 +41,6 @@ import type {
   BroadcastApprovalDto,
   BroadcastListQueryDto,
   CreateBroadcastDto,
-  InboundWebhookDto,
   PreviewBroadcastDto,
 } from './broadcasts.dto';
 
@@ -637,134 +643,141 @@ export class BroadcastsService implements OnModuleDestroy {
     }));
   }
 
-  /** Section 2 & Section 4 Inbound Webhook: handles `1` (Sell produce), `STOP`/`बंद` opt-out, or GPS pin! */
-  async handleInboundWebhook(
-    dto: InboundWebhookDto,
-    auth?: {
-      rawBody?: string;
-      signatureHeader?: string;
-      twilioSignature?: string;
-      requestUrl?: string;
-      bodyParams?: Record<string, string>;
-    },
-  ) {
-    const waSecret = this.config.get('WHATSAPP_APP_SECRET', { infer: true });
-    if (dto.channel === 'WHATSAPP' && waSecret) {
-      if (!auth?.signatureHeader || !auth?.rawBody) {
-        throw new UnauthorizedException('Missing WhatsApp webhook signature');
-      }
-      const expected = `sha256=${createHmac('sha256', waSecret).update(auth.rawBody).digest('hex')}`;
-      const a = Buffer.from(expected);
-      const b = Buffer.from(auth.signatureHeader);
-      if (a.length !== b.length || !timingSafeEqual(a, b)) {
-        throw new UnauthorizedException('Invalid WhatsApp webhook signature');
-      }
-    }
+  /** Replies to the business WhatsApp number. Without a secret nobody can tell who sent them. */
+  async receiveWhatsapp(body: unknown, auth: { rawBody: string; signature?: string }) {
+    const secret = this.config.get('WHATSAPP_APP_SECRET', { infer: true });
+    if (secret ? !isSignedByMeta(secret, auth.rawBody, auth.signature) : this.isProduction)
+      throw this.unsigned('WhatsApp', secret ? undefined : 'WHATSAPP_APP_SECRET');
+    return this.receiveReplies('WHATSAPP', readWhatsappReplies(body));
+  }
 
-    const twilioAuthToken = this.config.get('TWILIO_AUTH_TOKEN', { infer: true });
-    const isProd = this.config.get('NODE_ENV', { infer: true }) === 'production';
-    if (dto.channel === 'SMS' && twilioAuthToken && (isProd || auth?.twilioSignature)) {
-      if (!auth?.twilioSignature || !auth?.requestUrl) {
-        throw new UnauthorizedException('Missing Twilio webhook signature');
-      }
-      const valid = twilio.validateRequest(
-        twilioAuthToken,
-        auth.twilioSignature,
-        auth.requestUrl,
-        auth.bodyParams ?? {},
-      );
-      if (!valid) {
-        throw new UnauthorizedException('Invalid Twilio webhook signature');
-      }
-    }
+  /** Replies by SMS. Twilio signs with the account's auth token, also when the API uses an API key. */
+  async receiveSms(body: unknown, auth: { urls: string[]; signature?: string }) {
+    const token = this.config.get('TWILIO_AUTH_TOKEN', { infer: true });
+    const form = (body ?? {}) as Record<string, string>;
+    const signed =
+      token &&
+      auth.signature &&
+      auth.urls.some((url) => twilio.validateRequest(token, auth.signature!, url, form));
+    if (!signed && (this.isProduction || (token && auth.signature)))
+      throw this.unsigned('SMS', token ? undefined : 'TWILIO_AUTH_TOKEN');
+    return this.receiveReplies('SMS', readTwilioReplies(body));
+  }
 
-    const phone = normalizeIndianMobile(dto.fromPhone);
+  answerWhatsappChallenge(query: Record<string, unknown>): string {
+    const answer = answerMetaChallenge(
+      this.config.get('WHATSAPP_VERIFY_TOKEN', { infer: true }),
+      query,
+    );
+    if (answer === undefined) throw new UnauthorizedException('Wrong WhatsApp verify token');
+    return answer;
+  }
+
+  private get isProduction() {
+    return this.config.get('NODE_ENV', { infer: true }) === 'production';
+  }
+
+  private unsigned(channel: string, missing?: keyof Env) {
+    if (missing) this.logger.warn(`${channel} reply refused: set ${missing} to receive replies`);
+    return new UnauthorizedException(`Missing or invalid ${channel} webhook signature`);
+  }
+
+  private async receiveReplies(channel: 'WHATSAPP' | 'SMS', replies: InboundReply[]) {
+    const intents: ReplyIntent[] = [];
+    for (const reply of replies) {
+      // Providers deliver again when an answer was slow or lost.
+      const { providerMessageId } = reply;
+      const known =
+        providerMessageId &&
+        (await this.prisma.inboundMessage.findFirst({
+          where: { channel, providerMessageId, fromPhone: reply.phone },
+          select: { id: true },
+        }));
+      if (!known) intents.push(await this.receiveReply(channel, reply));
+    }
+    return { ok: true, intents };
+  }
+
+  /** `1` sells produce, STOP and START switch messages off and on, and a pin places the farm. */
+  private async receiveReply(channel: 'WHATSAPP' | 'SMS', reply: InboundReply) {
+    const { phone, latitude, longitude } = reply;
+    const intent = intentOf(reply);
     const farmers = await this.prisma.farmer.findMany({
       where: { deletedAt: null, OR: [{ phone }, { alternatePhone: phone }] },
       orderBy: { updatedAt: 'desc' },
       take: 5,
     });
     const farmer = farmers[0];
-    const cleanText = (dto.text ?? '').trim();
-    const upper = cleanText.toUpperCase();
 
-    let intent: 'SELL_PRODUCE' | 'STOP_OPT_OUT' | 'LOCATION_PIN' | 'INBOX' = 'INBOX';
-    if (dto.latitude !== undefined && dto.longitude !== undefined) {
-      intent = 'LOCATION_PIN';
-    } else if (upper === '1' || cleanText === '१') {
-      intent = 'SELL_PRODUCE';
-    } else if (upper === 'STOP' || cleanText === 'बंद' || upper === 'BAND') {
-      intent = 'STOP_OPT_OUT';
-    }
-
-    if (farmer) {
-      if (intent === 'STOP_OPT_OUT') {
+    if (intent === 'STOP_OPT_OUT') {
+      // A family often shares one phone, so this counts for every farmer on it.
+      const off = {
+        whatsappOptIn: false,
+        smsOptIn: false,
+        voiceOptIn: false,
+        optOutAt: new Date(),
+      };
+      for (const { id } of farmers)
         await this.prisma.communicationPreference.upsert({
-          where: { farmerId: farmer.id },
-          create: {
-            farmerId: farmer.id,
-            whatsappOptIn: false,
-            smsOptIn: false,
-            voiceOptIn: false,
-            optOutAt: new Date(),
-          },
-          update: {
-            whatsappOptIn: false,
-            smsOptIn: false,
-            voiceOptIn: false,
-            optOutAt: new Date(),
-          },
+          where: { farmerId: id },
+          create: { farmerId: id, ...off },
+          update: off,
         });
-      } else if (intent === 'SELL_PRODUCE') {
-        const ticketNo = await this.codes.request();
-        await this.prisma.farmerRequest.create({
-          data: {
-            ticketNo,
-            farmerId: farmer.id,
-            kind: 'REQUIREMENT',
-            category: 'SELL_PRODUCE',
-            title: `Replied "1" to sell produce (${farmer.block}, ${farmer.district})`,
-            description: `Farmer replied "1" via ${dto.channel} from ${phone}. Assign block field officer to follow up with latest mandi price & lot pickup.`,
-            priority: 'HIGH',
-            channel: dto.channel === 'WHATSAPP' ? 'WHATSAPP' : 'SMS',
-            slaDueAt: new Date(Date.now() + 72 * 3_600_000),
-          },
-        });
-      } else if (
-        intent === 'LOCATION_PIN' &&
-        dto.latitude !== undefined &&
-        dto.longitude !== undefined
-      ) {
-        await this.prisma.farmerLocation.create({
-          data: {
-            farmerId: farmer.id,
-            type: 'FARM',
-            latitude: dto.latitude,
-            longitude: dto.longitude,
-            source: 'WHATSAPP_PIN',
-            consentAt: new Date(),
-          },
-        });
-        await this.prisma.farmer.update({
-          where: { id: farmer.id },
-          data: { latitude: dto.latitude, longitude: dto.longitude },
-        });
-      }
+    } else if (intent === 'START_OPT_IN') {
+      await this.prisma.communicationPreference.updateMany({
+        where: { farmerId: { in: farmers.map((f) => f.id) }, optOutAt: { not: null } },
+        data: { whatsappOptIn: true, smsOptIn: true, optOutAt: null },
+      });
+    } else if (farmer && intent === 'SELL_PRODUCE') {
+      const ticketNo = await this.codes.request();
+      await this.prisma.farmerRequest.create({
+        data: {
+          ticketNo,
+          farmerId: farmer.id,
+          kind: 'REQUIREMENT',
+          category: 'SELL_PRODUCE',
+          title: `Replied "1" to sell produce (${farmer.block}, ${farmer.district})`,
+          description: `Farmer replied "1" via ${channel} from ${phone}. Assign block field officer to follow up with latest mandi price & lot pickup.`,
+          priority: 'HIGH',
+          channel,
+          slaDueAt: new Date(Date.now() + 72 * 3_600_000),
+        },
+      });
+    } else if (
+      farmer &&
+      intent === 'LOCATION_PIN' &&
+      latitude !== undefined &&
+      longitude !== undefined
+    ) {
+      await this.prisma.farmerLocation.create({
+        data: {
+          farmerId: farmer.id,
+          type: 'FARM',
+          latitude,
+          longitude,
+          source: 'WHATSAPP_PIN',
+          consentAt: new Date(),
+        },
+      });
+      await this.prisma.farmer.update({
+        where: { id: farmer.id },
+        data: { latitude, longitude },
+      });
     }
 
-    const saved = await this.prisma.inboundMessage.create({
+    await this.prisma.inboundMessage.create({
       data: {
         farmerId: farmer?.id,
         fromPhone: phone,
-        channel: dto.channel,
-        text: dto.text,
-        latitude: dto.latitude,
-        longitude: dto.longitude,
-        providerMessageId: dto.providerMessageId,
+        channel,
+        text: reply.text,
+        latitude,
+        longitude,
+        providerMessageId: reply.providerMessageId,
         intent,
       },
     });
-    return { ok: true, intent, inboundId: saved.id, farmerCode: farmer?.code ?? null };
+    return intent;
   }
 
   async listInboundInbox() {

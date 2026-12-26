@@ -16,6 +16,7 @@ import { ZodExceptionFilter } from './core/http/filters/zod-exception.filter';
 import { AiModule } from './integrations/anthropic/ai.module';
 import { NotificationsModule } from './integrations/messaging/notifications.module';
 import { AgmarknetModule } from './integrations/agmarknet/agmarknet.module';
+import { AgoraModule } from './integrations/agora/agora.module';
 import { RoutesDistanceModule } from './integrations/google-routes/routes-distance.module';
 import { SpreadsheetsModule } from './integrations/spreadsheets/spreadsheets.module';
 import { ActivityModule } from './modules/activity/activity.module';
@@ -32,6 +33,7 @@ import { PublicModule } from './modules/public/public.module';
 import { ProcurementModule } from './modules/procurement/procurement.module';
 import { GeographyModule } from './modules/geography/geography.module';
 import { BroadcastsModule } from './modules/broadcasts/broadcasts.module';
+import { ContactModule } from './modules/contact/contact.module';
 import { QualityModule } from './modules/quality/quality.module';
 import { InsightsModule } from './modules/insights/insights.module';
 import { HealthController } from './modules/health/health.controller';
@@ -47,6 +49,7 @@ import { HealthController } from './modules/health/health.controller';
     CoreModule,
     ActivityModule,
     NotificationsModule,
+    AgoraModule,
     AgmarknetModule,
     RoutesDistanceModule,
     SpreadsheetsModule,
@@ -64,6 +67,7 @@ import { HealthController } from './modules/health/health.controller';
     AiModule,
     GeographyModule,
     BroadcastsModule,
+    ContactModule,
     QualityModule,
     InsightsModule,
   ],

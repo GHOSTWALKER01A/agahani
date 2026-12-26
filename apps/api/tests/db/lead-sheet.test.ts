@@ -26,7 +26,8 @@ const prisma = new PrismaService();
 /** A new instance knows only what is stored, like a new server. */
 const service = () => new LeadSyncService(prisma, config, google, excel);
 
-const SHEET = 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg/edit';
+const SHEET =
+  'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg/edit';
 
 describe('lead sheet settings', () => {
   before(() => prisma.$connect());

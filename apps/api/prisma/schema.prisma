@@ -612,6 +612,7 @@ model User {
   labDocsConfirmed   LabDocument[]
   fpoQualityReviews  FpoQualityScore[]
   scenarios          ExpansionScenario[]
+  voiceCalls         VoiceCall[]
 
   @@map("users")
 }
@@ -785,6 +786,7 @@ model Farmer {
   inboundMessages InboundMessage[]
   scores          FarmerScore[]
   prodEstimates   ProductionEstimate[]
+  voiceCalls      VoiceCall[]
 
   @@index([phone])
   @@index([phone, firstName])
@@ -1309,6 +1311,8 @@ model Lead {
   ip                String?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
+
+  voiceCalls VoiceCall[]
 
   @@index([mobile, createdAt])
   @@index([status, createdAt])
@@ -1849,13 +1853,35 @@ model InboundMessage {
   latitude          Decimal?         @db.Decimal(9, 6)
   longitude         Decimal?         @db.Decimal(9, 6)
   providerMessageId String?
-  intent            String? // SELL_PRODUCE | STOP_OPT_OUT | LOCATION_PIN | INBOX
+  intent            String? // SELL_PRODUCE | STOP_OPT_OUT | START_OPT_IN | LOCATION_PIN | INBOX
   handledById       String?
   handledBy         User?            @relation(fields: [handledById], references: [id], onDelete: SetNull)
   receivedAt        DateTime         @default(now())
 
   @@index([fromPhone, receivedAt])
   @@map("inbound_messages")
+}
+
+/// An internet voice call (Agora) that a staff member started from a farmer or lead row. The person
+/// answers by opening a one-time link; only the link's hash is stored. No phone number is kept here.
+model VoiceCall {
+  id          String           @id @default(cuid())
+  farmerId    String?
+  farmer      Farmer?          @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  leadId      String?
+  lead        Lead?            @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  startedById String?
+  startedBy   User?            @relation(fields: [startedById], references: [id], onDelete: SetNull)
+  inviteBy    BroadcastChannel // how the link was sent
+  tokenHash   String           @unique
+  expiresAt   DateTime // the link can be answered until then; equal to createdAt until it is sent
+  answeredAt  DateTime?
+  endedAt     DateTime?
+  createdAt   DateTime         @default(now())
+
+  @@index([farmerId, createdAt])
+  @@index([leadId, createdAt])
+  @@map("voice_calls")
 }
 
 // ============================================================================
