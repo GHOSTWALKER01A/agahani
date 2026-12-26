@@ -12,6 +12,7 @@ import {
   referenceKeys,
   requestKeys,
   resourceKeys,
+  sessionKeys,
   siteContentKeys,
   storeKeys,
   userKeys,
@@ -94,6 +95,8 @@ export const writes = {
   store: (): QueryKey[] => [storeKeys.all, resourceKeys.all, mapKeys.all, dashboardKeys.all],
 
   users: (): QueryKey[] => [userKeys.all],
+  /** Signing out one of your own devices. */
+  devices: (): QueryKey[] => [sessionKeys.devices()],
 
   /** Regions/LGD codes and mandis are shown on farmer and FPO records and the map. */
   geography: (): QueryKey[] => [referenceKeys.all, farmerKeys.all, fpoKeys.all, mapKeys.all],

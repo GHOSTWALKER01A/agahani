@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Lead } from '@prisma/client';
+import type { Lead, Prisma } from '@prisma/client';
 import type { SpreadsheetProvider } from '@agahani/shared';
 import type { Env } from '../../core/config/env';
-import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { withJobLock } from '../../core/database/job-lock';
 import { PrismaService } from '../../core/database/prisma.service';
 import {
   GoogleSheetsClient,
@@ -58,22 +58,13 @@ export class LeadSyncService {
     return dir;
   }
 
-  private configFilePath(): string {
-    return resolve(this.exportsDir(), 'sheet-config.json');
-  }
-
   private localLeadsWorkbookPath(): string {
     return resolve(this.exportsDir(), 'agahani-leads.xlsx');
   }
 
-  private readRuntimeConfig(): StoredSheetConfig {
-    try {
-      const p = this.configFilePath();
-      if (!existsSync(p)) return {};
-      return JSON.parse(readFileSync(p, 'utf8')) as StoredSheetConfig;
-    } catch {
-      return {};
-    }
+  private async readRuntimeConfig(): Promise<StoredSheetConfig> {
+    const row = await this.prisma.leadSheetSettings.findUnique({ where: { id: 'default' } });
+    return (row?.config ?? {}) as StoredSheetConfig;
   }
 
   private parseGoogleServiceAccount(): GoogleServiceAccount | null {
@@ -87,8 +78,8 @@ export class LeadSyncService {
     }
   }
 
-  private resolveEffectiveConfig() {
-    const runtime = this.readRuntimeConfig();
+  private async resolveEffectiveConfig() {
+    const runtime = await this.readRuntimeConfig();
     const googleSa = this.parseGoogleServiceAccount();
     const ms365Ready = this.msExcel.hasCredentials();
 
@@ -155,7 +146,7 @@ export class LeadSyncService {
   }
 
   async getSyncStatus() {
-    const cfg = this.resolveEffectiveConfig();
+    const cfg = await this.resolveEffectiveConfig();
     const [grouped, total, latestSynced] = await Promise.all([
       this.prisma.lead.groupBy({ by: ['sheetSyncStatus'], _count: { _all: true } }),
       this.prisma.lead.count(),
@@ -198,7 +189,7 @@ export class LeadSyncService {
   }
 
   async saveSyncConfig(input: StoredSheetConfig, actorName: string) {
-    const current = this.readRuntimeConfig();
+    const current = await this.readRuntimeConfig();
     const trimmedUrl = input.sheetUrl !== undefined ? input.sheetUrl.trim() : undefined;
     const extractedId = trimmedUrl ? extractGoogleSheetId(trimmedUrl) : undefined;
     const next: StoredSheetConfig = {
@@ -218,34 +209,47 @@ export class LeadSyncService {
       updatedAt: new Date().toISOString(),
       updatedBy: actorName,
     };
-    writeFileSync(this.configFilePath(), JSON.stringify(next, null, 2), 'utf8');
+    // Unset values are left out, as in JSON.
+    const config = JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject;
+    await this.prisma.leadSheetSettings.upsert({
+      where: { id: 'default' },
+      create: { config },
+      update: { config },
+    });
     await this.writeLocalWorkbookSnapshot().catch(() => undefined);
     return this.getSyncStatus();
   }
 
+  /** An error here must not stop the API. The nightly job sends leads that were not sent. */
+  private inBackground(task: Promise<void>) {
+    task.catch((err) =>
+      this.logger.warn(`Lead sheet sync: ${err instanceof Error ? err.message : 'error'}`),
+    );
+  }
+
   enqueueLeadSync(leadId: string) {
     setTimeout(() => {
-      void this.syncWithRetries(leadId, 0);
+      this.inBackground(this.syncWithRetries(leadId, 0));
       void this.writeLocalWorkbookSnapshot().catch(() => undefined);
     }, 50);
   }
 
   enqueueLeadUpdate(leadId: string) {
     setTimeout(() => {
-      void this.syncLeadUpdate(leadId);
+      this.inBackground(this.syncLeadUpdate(leadId));
       void this.writeLocalWorkbookSnapshot().catch(() => undefined);
     }, 50);
   }
 
   enqueueLeadErase(code: string, sheetRowNumber: number | null) {
     setTimeout(() => {
-      void this.syncLeadErase(code, sheetRowNumber);
+      this.inBackground(this.syncLeadErase(code, sheetRowNumber));
       void this.writeLocalWorkbookSnapshot().catch(() => undefined);
     }, 50);
   }
 
   async syncLeadUpdate(leadId: string): Promise<void> {
-    const cfg = this.resolveEffectiveConfig();
+    const cfg = await this.resolveEffectiveConfig();
     if (!cfg.cloudConfigured || cfg.provider !== 'GOOGLE_SHEETS') return;
 
     const lead = await this.prisma.lead.findUnique({ where: { id: leadId } });
@@ -288,7 +292,7 @@ export class LeadSyncService {
   }
 
   async syncLeadErase(code: string, sheetRowNumber: number | null): Promise<void> {
-    const cfg = this.resolveEffectiveConfig();
+    const cfg = await this.resolveEffectiveConfig();
     if (!cfg.cloudConfigured || cfg.provider !== 'GOOGLE_SHEETS' || !sheetRowNumber || !cfg.sheetId)
       return;
     const sa = this.parseGoogleServiceAccount();
@@ -333,7 +337,7 @@ export class LeadSyncService {
   }
 
   private async syncWithRetries(leadId: string, attempt: number): Promise<void> {
-    const cfg = this.resolveEffectiveConfig();
+    const cfg = await this.resolveEffectiveConfig();
     if (!cfg.cloudConfigured || cfg.provider === 'LOCAL_XLSX') {
       await this.prisma.lead
         .update({
@@ -379,7 +383,7 @@ export class LeadSyncService {
           })
           .catch(() => undefined);
         setTimeout(() => {
-          void this.syncWithRetries(leadId, nextAttempt);
+          this.inBackground(this.syncWithRetries(leadId, nextAttempt));
         }, this.backoffMs[attempt]);
       } else {
         this.logger.error(
@@ -424,7 +428,7 @@ export class LeadSyncService {
   }
 
   async testConnection() {
-    const cfg = this.resolveEffectiveConfig();
+    const cfg = await this.resolveEffectiveConfig();
     if (cfg.provider === 'LOCAL_XLSX') {
       await this.writeLocalWorkbookSnapshot();
       return {
@@ -515,7 +519,7 @@ export class LeadSyncService {
 
   async retryUnsyncedLeads() {
     await this.writeLocalWorkbookSnapshot().catch(() => undefined);
-    const cfg = this.resolveEffectiveConfig();
+    const cfg = await this.resolveEffectiveConfig();
     if (!cfg.cloudConfigured) {
       return {
         queued: 0,
@@ -542,7 +546,7 @@ export class LeadSyncService {
 
   async rebuildSpreadsheet() {
     await this.writeLocalWorkbookSnapshot();
-    const cfg = this.resolveEffectiveConfig();
+    const cfg = await this.resolveEffectiveConfig();
     if (!cfg.cloudConfigured || cfg.provider !== 'GOOGLE_SHEETS') {
       return {
         rebuilt: false,
@@ -588,7 +592,7 @@ export class LeadSyncService {
 
   async formatConnectedSpreadsheet() {
     await this.writeLocalWorkbookSnapshot();
-    const cfg = this.resolveEffectiveConfig();
+    const cfg = await this.resolveEffectiveConfig();
     if (!cfg.cloudConfigured || cfg.provider !== 'GOOGLE_SHEETS') {
       return {
         formatted: false,
@@ -618,7 +622,7 @@ export class LeadSyncService {
   }
 
   async writeLocalWorkbookSnapshot(): Promise<void> {
-    const cfg = this.resolveEffectiveConfig();
+    const cfg = await this.resolveEffectiveConfig();
     if (!cfg.autoSnapshotXlsx) return;
     if (this.snapshotPromise) {
       this.snapshotDirty = true;
@@ -646,9 +650,9 @@ export class LeadSyncService {
 
   @Cron('0 2 * * *', { name: 'lead-sheet-reconcile', timeZone: 'Asia/Kolkata' })
   async reconcilePendingLeads() {
-    await withAdvisoryLock(this.prisma, 'cron:lead-sheet-reconcile', this.logger, async () => {
+    await withJobLock(this.prisma, 'cron:lead-sheet-reconcile', this.logger, async () => {
       await this.writeLocalWorkbookSnapshot().catch(() => undefined);
-      const cfg = this.resolveEffectiveConfig();
+      const cfg = await this.resolveEffectiveConfig();
       if (!cfg.cloudConfigured) return;
 
       const unsynced = await this.prisma.lead.findMany({

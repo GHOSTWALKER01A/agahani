@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
   UnauthorizedException,
+  type OnModuleDestroy,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
@@ -18,7 +20,7 @@ import {
   type BroadcastPriceRegionGroup,
   type BroadcastRecipientItem,
 } from '@agahani/shared';
-import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { withJobLock } from '../../core/database/job-lock';
 import { PrismaService } from '../../core/database/prisma.service';
 import { CodeService } from '../../core/utils/code.service';
 import { orderBy, paginate, skipTake } from '../../core/http/pagination';
@@ -52,8 +54,11 @@ function sanitizeVar(v: string): string {
 }
 
 @Injectable()
-export class BroadcastsService {
+export class BroadcastsService implements OnModuleDestroy {
   private readonly logger = new Logger(BroadcastsService.name);
+  /** Broadcasts this process is sending now. A shutdown waits for the message in progress. */
+  private readonly sending = new Set<Promise<unknown>>();
+  private stopping = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -64,6 +69,12 @@ export class BroadcastsService {
     private readonly whatsapp: WhatsappService,
     private readonly sms: SmsService,
   ) {}
+
+  /** On a release: finish the message in progress, leave the rest queued for the next process. */
+  async onModuleDestroy() {
+    this.stopping = true;
+    await Promise.allSettled(this.sending);
+  }
 
   private async resolveEligibleAudience(
     filters: PreviewBroadcastDto['filters'],
@@ -395,7 +406,9 @@ export class BroadcastsService {
         });
         return this.toBroadcastItem(scheduled);
       }
-      return this.dispatchBroadcast(id, firstApproverId, secondApproverId);
+      const item = await this.dispatchBroadcast(id, firstApproverId, secondApproverId);
+      if (!item) throw new ConflictException(`Broadcast ${b.code} is already being sent`);
+      return item;
     };
 
     if (!b.approvedById) {
@@ -430,18 +443,26 @@ export class BroadcastsService {
     return markScheduledOrDispatch(b.approvedById, b.secondApprovedById ?? undefined);
   }
 
-  /** Dispatches scheduled campaigns whose scheduledFor timestamp has arrived during TRAI IST window. */
+  /**
+   * Sends broadcasts that are due, and finishes any that a restart cut off, inside the TRAI IST window.
+   * One that started more than a day ago is left alone, because its prices are out of date. An admin
+   * can still press "Approve & send" to finish it.
+   */
   @Cron('*/5 * * * *', { name: 'broadcast-scheduled-dispatch', timeZone: 'Asia/Kolkata' })
   async runScheduledBroadcasts(): Promise<void> {
     const hour = istHourOf();
     if (hour < 9 || hour >= 20) return;
 
-    await withAdvisoryLock(this.prisma, 'broadcasts:scheduled_dispatch', this.logger, async () => {
+    await withJobLock(this.prisma, 'broadcasts:scheduled_dispatch', this.logger, async () => {
+      const now = new Date();
+      const dayAgo = new Date(now.getTime() - 86_400_000);
       const due = await this.prisma.broadcast.findMany({
         where: {
-          status: 'SCHEDULED',
-          scheduledFor: { lte: new Date() },
           approvedById: { not: null },
+          OR: [
+            { status: 'SCHEDULED', scheduledFor: { lte: now } },
+            { status: 'SENDING', startedAt: { gte: dayAgo } },
+          ],
         },
         select: { id: true, approvedById: true, secondApprovedById: true },
         take: 10,
@@ -457,26 +478,57 @@ export class BroadcastsService {
     });
   }
 
+  /** Returns null when this broadcast is already being sent, here or in another process. */
   private async dispatchBroadcast(
     id: string,
     approvedById: string,
     secondApprovedById?: string,
+  ): Promise<BroadcastItem | null> {
+    let item: BroadcastItem | null = null;
+    const run = withJobLock(this.prisma, `broadcast:${id}`, this.logger, async () => {
+      item = await this.sendQueuedRecipients(id, approvedById, secondApprovedById);
+    });
+    this.sending.add(run);
+    try {
+      await run;
+    } finally {
+      this.sending.delete(run);
+    }
+    return item;
+  }
+
+  private async sendQueuedRecipients(
+    id: string,
+    approvedById: string,
+    secondApprovedById?: string,
   ): Promise<BroadcastItem> {
-    await this.prisma.broadcast.update({
+    const people = {
+      approvedBy: { select: { id: true, name: true } },
+      secondApprovedBy: { select: { id: true, name: true } },
+    } satisfies Prisma.BroadcastInclude;
+
+    await this.prisma.broadcast.updateMany({
+      where: { id, startedAt: null },
+      data: { startedAt: new Date() },
+    });
+    const started = await this.prisma.broadcast.update({
       where: { id },
       data: { status: 'SENDING', approvedById, ...(secondApprovedById && { secondApprovedById }) },
+      include: people,
     });
     const recipients = await this.prisma.broadcastRecipient.findMany({
       where: { broadcastId: id, status: 'QUEUED' },
       include: { farmer: { select: { phone: true } } },
     });
-    const now = new Date();
-    let sent = 0;
-    let delivered = 0;
-    let failed = 0;
-    let totalCost = 0;
 
     for (const r of recipients) {
+      if (this.stopping) {
+        this.logger.log(
+          `Broadcast ${started.code} paused by a shutdown; the next process resumes it`,
+        );
+        return this.toBroadcastItem(started);
+      }
+      const now = new Date();
       try {
         const res =
           r.channel === 'WHATSAPP'
@@ -497,11 +549,7 @@ export class BroadcastsService {
           create: { farmerId: r.farmerId, lastMessagedAt: now },
           update: { lastMessagedAt: now },
         });
-        sent++;
-        if (res.simulated) delivered++;
-        totalCost += Number(r.costInr);
       } catch (err) {
-        failed++;
         const reason =
           err instanceof Error ? err.message.slice(0, 240) : 'Provider delivery failed';
         await this.prisma.broadcastRecipient.update({
@@ -511,22 +559,28 @@ export class BroadcastsService {
       }
     }
 
+    // Counted from the rows, not in the loop: an earlier process may have sent some of them.
+    const byStatus = await this.prisma.broadcastRecipient.groupBy({
+      by: ['status'],
+      where: { broadcastId: id },
+      _count: { _all: true },
+      _sum: { costInr: true },
+    });
+    const count = (statuses: string[]) =>
+      byStatus.filter((s) => statuses.includes(s.status)).reduce((n, s) => n + s._count._all, 0);
+    const reached = byStatus.filter((s) => s.status !== 'QUEUED' && s.status !== 'FAILED');
+
     const updated = await this.prisma.broadcast.update({
       where: { id },
       data: {
         status: 'COMPLETED',
-        approvedById,
-        secondApprovedById,
-        sentCount: sent,
-        deliveredCount: delivered,
-        failedCount: failed,
-        actualCostInr: Math.round(totalCost * 100) / 100,
-        completedAt: now,
+        sentCount: reached.reduce((n, s) => n + s._count._all, 0),
+        deliveredCount: count(['DELIVERED', 'READ']),
+        failedCount: count(['FAILED']),
+        actualCostInr: reached.reduce((sum, s) => sum + Number(s._sum.costInr ?? 0), 0).toFixed(2),
+        completedAt: new Date(),
       },
-      include: {
-        approvedBy: { select: { id: true, name: true } },
-        secondApprovedBy: { select: { id: true, name: true } },
-      },
+      include: people,
     });
     return this.toBroadcastItem(updated);
   }

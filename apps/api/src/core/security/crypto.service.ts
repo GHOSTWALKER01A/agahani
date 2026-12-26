@@ -88,6 +88,11 @@ export class CryptoService {
     return randomInt(0, 1_000_000).toString().padStart(6, '0');
   }
 
+  /** A token that only someone holding both `token` and `salt` can compute. */
+  deriveToken(token: string, salt: string): string {
+    return createHmac('sha256', salt).update(token).digest('base64url');
+  }
+
   token(bytes = 48): string {
     return randomBytes(bytes).toString('base64url');
   }

@@ -19,7 +19,7 @@ Validation errors normalize to `{ statusCode: 400, message, errors: [{ path, mes
 
 ### Module & repository split
 
-- `src/core/`: `config/env.ts` (Zod-validated startup env), `database/` (`PrismaService`, `withAdvisoryLock`), `http/` (`DecimalInterceptor`, exception filters, pagination), `security/` (`JwtAuthGuard`, `RolesGuard`, `CryptoService` AES-256-GCM keyring, `auth-cookies.ts`), `utils/` (`code.service.ts`, `csv.ts`, `xlsx.ts` with formula-injection sanitization, `bank-fields.ts`).
+- `src/core/`: `config/env.ts` (Zod-validated startup env), `database/` (`PrismaService`, `withJobLock`), `http/` (`DecimalInterceptor`, exception filters, pagination), `security/` (`JwtAuthGuard`, `RolesGuard`, `CryptoService` AES-256-GCM keyring, `auth-cookies.ts`), `utils/` (`code.service.ts`, `csv.ts`, `xlsx.ts` with formula-injection sanitization, `bank-fields.ts`).
 - `src/integrations/`: external adapters (`agmarknet/`, `anthropic/`, `google-routes/`, `messaging/` for Nodemailer + Twilio + Meta WhatsApp Cloud, `spreadsheets/` for Google Sheets + Microsoft Graph Excel + `.xlsx` snapshot builder).
 - `src/modules/`: 17 NestJS feature modules with extracted repository classes (`dashboard.repository.ts`, `procurement.repository.ts`, `resources.repository.ts`, `geography.map.repository.ts`) isolating complex Prisma queries and transactional row-locking from HTTP/service coordination.
 
@@ -34,11 +34,26 @@ Validation errors normalize to `{ statusCode: 400, message, errors: [{ path, mes
 
 ## Authentication (passwordless OTP)
 
-1. `POST /auth/otp/request { channel: 'EMAIL' | 'SMS', identifier }`: response is identical regardless of account existence (prevents user enumeration). For active staff, a 6-digit OTP is generated with `crypto.randomInt`, hashed as HMAC-SHA256 using `OTP_PEPPER`, and dispatched via **Nodemailer** (`SMTP_*`) or **Twilio** (`TWILIO_VERIFY_SERVICE_SID` or Messaging Service).
-2. `POST /auth/otp/verify`: constant-time comparison, retry budget (`OTP_MAX_ATTEMPTS`, default 5), TTL (`OTP_TTL_SECONDS`, default 600s). Sets httpOnly cookies `agh_at` (access JWT, default 15 min) and `agh_rt` (refresh token, default 7 days).
-3. `POST /auth/refresh`: single-use refresh token rotation; replay revokes the user's sessions cleanly.
+1. `GET /auth/options`: the channels this server can deliver codes by. The login page shows only those.
+2. `POST /auth/otp/request { channel: 'EMAIL' | 'SMS', identifier }`: sends a 6-digit code by **Nodemailer** (`SMTP_*`) or **Twilio** (`TWILIO_*`). Cooldown and hourly cap are checked under a lock per identifier, so parallel requests can't pass them together. Delivery continues after the answer, with one retry if the provider or network failed.
+3. `POST /auth/otp/verify`: at most `OTP_MAX_ATTEMPTS` tries (default 5) within `OTP_TTL_SECONDS` (default 600). Only the newest code counts, once. Sets the cookies `agh_at` (access JWT, 15 min) and `agh_rt` (refresh token).
+4. `POST /auth/refresh`: swaps the refresh token for a new pair.
+5. `POST /auth/logout`, `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `DELETE /auth/sessions` (all other devices): **Settings → Your devices** in the dashboard.
 
-## Data model (56 models, 67 enums)
+**No account discovery.** Steps 2 and 3 answer unknown identifiers exactly like staff ones: same limits, same messages, same attempts left. An unknown identifier gets a stored code that is never sent and never right. With Twilio Verify, a refusal takes at least 800 ms, because only real accounts reach Twilio.
+
+**Twilio Verify** creates and checks SMS codes itself; without it the API sends its own code, stored only as an HMAC-SHA256 (`OTP_PEPPER`). Verify repeats the same code until it expires and allows five checks for it in total, so a resend by SMS keeps the attempts used and the expiry. If Twilio can't be reached during a check, the answer is a 503 and the attempt is not counted.
+
+**Sessions** (`token.service.ts`). A sign-in on one device is a *family* of `sessions` rows, one per refresh token, stored as SHA-256.
+
+- The access token contains only the user id (`sub`) and family (`sid`). `JwtAuthGuard` checks both in the database, cached for 10 seconds, so a sign-out, deactivation or role change does not wait for the token to expire.
+- A refresh token works once. For 60 seconds, presenting it again returns the *same* replacement, which covers parallel tabs and answers lost on a weak connection. The replacement is derived from the old token and a random salt in the row; neither is enough alone.
+- After those 60 seconds, a second use means that two parties hold the token. That family ends; the person's other devices stay signed in.
+- A session ends after `REFRESH_TTL_DAYS` (7) without use, and always `SESSION_MAX_DAYS` (30) after the code was entered.
+- Deactivating someone, or changing the email or phone they sign in with, ends their sessions.
+- The dashboard signs a person out only when the API answers 401 to a refresh, not when it can't be reached.
+
+## Data model (57 models, 67 enums)
 
 Key domain clusters in `apps/api/prisma/schema.prisma`:
 
@@ -55,12 +70,17 @@ Key domain clusters in `apps/api/prisma/schema.prisma`:
 - **Consent & erasure:** Farmer registration records written/verbal DPDP consent; `ConsentHistory`, consent withdrawal, and DPDP data-subject request workflows (`farmers-dpdp.helper.ts`) govern retention vs anonymisation.
 - **Transactional stock & lot locks:** Stock movements lock target resource rows via `SELECT … FOR UPDATE` inside Prisma transactions, maintain weighted-average unit cost, reject negative balances, and enforce milling dates on milling output.
 
-### Scheduled jobs (`Asia/Kolkata`, protected by `withAdvisoryLock`)
+### Scheduled jobs
 
-- `06:00` daily (`assistance-overdue`): marks overdue repayable assistance.
-- `19:00` daily (`agmarknet-sync`): syncs opted-in commodities when `DATA_GOV_API_KEY` is configured.
-- Every 5 min (`broadcast-scheduled-dispatch`): dispatches scheduled broadcasts.
-- `02:00` UTC / daily (`lead-sheet-reconcile`, nightly DPDP retention, `03:00` insights scoring): reconciles unsynced leads to Google Sheets / Microsoft 365 workbooks, anonymises withdrawn eligible farmer records, and refreshes insights.
+All times are `Asia/Kolkata`. `withJobLock` (`core/database/job-lock.ts`) makes sure that only one API process runs a job at a time. The lock is a row in `job_locks` with an expiry time, so it works through any connection pool and frees itself if the process dies.
+
+- Every 5 min (`broadcast-scheduled-dispatch`): sends scheduled broadcasts, and finishes broadcasts that a restart cut off in the last 24 hours.
+- `02:00` (`lead-sheet-reconcile`): copies unsynced leads to Google Sheets / Microsoft 365 workbooks.
+- `02:00` (`dpdp-retention`): anonymises eligible farmers who withdrew consent, and removes old `IdempotencyRecord` keys.
+- `03:00` (`insights-scores`): refreshes farmer scores.
+- `03:30` (`auth-cleanup`): removes old sign-in codes and sessions.
+- `06:00` (`assistance-overdue`): marks overdue repayable assistance.
+- `19:00` (`agmarknet-sync`): syncs opted-in commodities when `DATA_GOV_API_KEY` is configured.
 
 ## Dashboard (`apps/dashboard`)
 

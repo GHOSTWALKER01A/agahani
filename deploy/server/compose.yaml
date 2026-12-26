@@ -1,0 +1,111 @@
+# Production stack for one server, in /opt/agahani. release.sh writes two files next to it:
+#   .env      image names and domains
+#   api.env   the API's secrets
+# Only Caddy is reachable from the internet. The API is reached through /backend/* on either site.
+# Caddy and Postgres are pinned to an exact image. Dependabot proposes the updates (.github/dependabot.yml).
+name: agahani-prod
+
+x-service: &service
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
+      tag: '{{.Name}}' # lets CloudWatch show which container wrote a line
+
+x-api-env: &api-env
+  env_file:
+    - path: api.env
+      format: raw # take values as they are, so $ and # in a password need no quotes
+
+services:
+  caddy:
+    <<: *service
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN in .env}
+      DASHBOARD_DOMAIN: ${DASHBOARD_DOMAIN:?set DASHBOARD_DOMAIN in .env}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  api:
+    <<: [*service, *api-env]
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX in .env}-api:${IMAGE_TAG:?run deploy.sh}
+    # These win over api.env, so a wrong value there cannot weaken production.
+    environment: &production
+      NODE_ENV: production
+      PORT: 4000
+      CORS_ORIGINS: https://${WEB_DOMAIN},https://${DASHBOARD_DOMAIN}
+      DASHBOARD_URL: https://${DASHBOARD_DOMAIN}
+      COOKIE_SECURE: 'true'
+      TRUST_PROXY_HOPS: 2 # Caddy, then sometimes Next.js. With 1, visitors through Next.js would share one rate limit.
+      SWAGGER_ENABLED: 'false'
+      SEED_DEMO_DATA: 'false'
+    volumes:
+      - api-exports:/app/apps/api/exports
+    mem_limit: 768m
+    stop_grace_period: 30s # finish the broadcast message being sent
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4000/api/v1/health/ready']
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 6
+
+  dashboard:
+    <<: *service
+    image: ${IMAGE_PREFIX}-dashboard:${IMAGE_TAG}
+    environment:
+      API_URL: http://api:4000
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3001/login']
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+
+  web:
+    <<: *service
+    image: ${IMAGE_PREFIX}-web:${IMAGE_TAG}
+    environment:
+      API_URL: http://api:4000
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/privacy']
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+
+  # One-off jobs, started with "docker compose run".
+  migrate:
+    <<: *api-env
+    image: ${IMAGE_PREFIX}-api:${IMAGE_TAG}
+    profiles: [jobs]
+    environment: *production
+    command: ['./node_modules/.bin/prisma', 'migrate', 'deploy']
+
+  backup:
+    <<: *api-env
+    # Must be the same major version as the database, or newer.
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    profiles: [jobs]
+    environment:
+      PGSSLMODE: ${BACKUP_SSLMODE:-require}
+    volumes:
+      - ./backups:/backups
+      - ./backup:/jobs:ro
+
+volumes:
+  caddy-data:
+  caddy-config:
+  api-exports:

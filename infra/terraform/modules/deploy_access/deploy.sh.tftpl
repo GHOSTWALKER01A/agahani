@@ -1,0 +1,32 @@
+# Started by GitHub Actions through Systems Manager. It fetches the release scripts from the API image of
+# the version being released and runs them, so a rollback also gets the scripts that belong to that version.
+set -eu
+version='{{ Version }}'
+image="${image_prefix}-api:$version"
+export HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# A busy server can need more than the default one second to get its credentials.
+export AWS_METADATA_SERVICE_TIMEOUT=5 AWS_METADATA_SERVICE_NUM_ATTEMPTS=5
+
+if [ ! -f /opt/agahani/.server-ready ]; then
+  echo "The server is not set up yet. If this lasts over 10 minutes, read /var/log/cloud-init-output.log on it." >&2
+  exit 1
+fi
+
+exec 8> /opt/agahani/.release.lock
+flock -n 8 || { echo "Another release is running" >&2; exit 1; }
+
+# The registry password lives only as long as this script.
+DOCKER_CONFIG="$(mktemp -d)"
+export DOCKER_CONFIG
+trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+aws ecr get-login-password --region ${registry_region} |
+  docker login --username AWS --password-stdin ${registry} > /dev/null 2>&1 ||
+  { echo "Could not sign in to the image registry" >&2; exit 1; }
+
+docker pull --quiet "$image" > /dev/null
+container="$(docker create "$image")"
+docker cp --quiet "$container:/opt/agahani-deploy/." /opt/agahani ||
+  { docker rm "$container" > /dev/null; echo "This version has no release scripts" >&2; exit 1; }
+docker rm "$container" > /dev/null
+
+AWS_REGION=${region} bash /opt/agahani/release.sh "$version"

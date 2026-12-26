@@ -4,7 +4,15 @@
 1. Check `GET /api/v1/health/ready` (`status`, `db`, latency) and `GET /api/v1/health`, along with API logs filtered by `x-request-id`.
 2. Verify configured credentials in the API environment (`core/config/env.ts`):
    - **Email OTP (Nodemailer):** verify `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM`.
-   - **SMS OTP (Twilio):** verify `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and either `TWILIO_VERIFY_SERVICE_SID` (recommended for Indian DLT templates) or `TWILIO_MESSAGING_SERVICE_SID` / `TWILIO_FROM_NUMBER`.
+   - **SMS OTP (Twilio):** `TWILIO_ACCOUNT_SID`, an API key (`TWILIO_API_KEY_SID` + `TWILIO_API_KEY_SECRET`) or `TWILIO_AUTH_TOKEN`, and either `TWILIO_VERIFY_SERVICE_SID` or `TWILIO_MESSAGING_SERVICE_SID` / `TWILIO_FROM_NUMBER`. The API refuses to start with an incomplete set.
+   - Search the API log for `Sign-in code delivery` and `Checking a sign-in code failed`. Common Twilio codes:
+
+     | Code | Meaning | What to do |
+     | --- | --- | --- |
+     | 20003 | Wrong or revoked credentials | Set a new API key and release |
+     | 20404 | No open code, or a wrong service SID | If it affects everyone, check `TWILIO_VERIFY_SERVICE_SID` |
+     | 60202, 60203 | Five checks or five sends for one code | The person waits until the code expires (10 minutes) |
+     | 60410 | Fraud Guard blocked the number's prefix for 12 hours | Sign in by email meanwhile |
 3. Emergency continuity: never set `OTP_FIXED_CODE` in production (`EnvSchema` rejects `OTP_FIXED_CODE` whenever `NODE_ENV=production`). Keep at least two active `SUPER_ADMIN` accounts across both Email and SMS channels so admins can sign in over the healthy channel and rotate/refresh sessions cleanly (refresh cookie `agh_rt` defaults to `REFRESH_TTL_DAYS=7`).
 
 ## 2. Field Encryption Keyring Rotation (`v1` -> `v2`)
@@ -41,18 +49,22 @@ ALTER TABLE "procurement_lots" ENABLE ROW LEVEL SECURITY;
 - Staff log and track requests via `POST /api/v1/farmers/dsr` and `PATCH /api/v1/farmers/dsr/:dsrId`.
 - Withdrawing consent (`POST /api/v1/farmers/:id/consent-withdraw`) appends to `ConsentHistory`, sets `withdrawnAt`, and blocks non-essential outreach while retaining statutory financial ledger history where active assistance/repayments exist.
 - Hard anonymisation (`POST /api/v1/farmers/:id/erase`) scrubs farmer PII and encrypted bank numbers once statutory assistance locks clear.
-- Nightly scheduler cleans eligible expired withdrawn records and 24-hour `IdempotencyRecord` keys under Postgres advisory lock coordination.
+- Nightly scheduler cleans eligible expired withdrawn records and 24-hour `IdempotencyRecord` keys under the `dpdp-retention` job lock.
 
 ## 6. Cron Lock Contention / Multi-Instance Coordination
-Scheduled crons use `withAdvisoryLock` (`pg_try_advisory_lock`) in `core/database/advisory-lock.ts`:
-- `assistance-overdue` (`06:00` IST)
-- `agmarknet-sync` (`19:00` IST)
-- `broadcast-scheduled-dispatch` (`*/5` min)
-- `lead-sheet-reconcile` (`02:00` IST) + daily DPDP retention (`2 AM`) & insights refresh (`3 AM`)
+Scheduled crons use `withJobLock` in `core/database/job-lock.ts`. The jobs and their times are in [ARCHITECTURE.md](ARCHITECTURE.md#scheduled-jobs).
 
-Because locks are session-scoped Postgres advisory locks, Postgres releases them automatically if a worker restarts. Inspect `/api/v1/health/ready` and API logs if a scheduled job skips unexpectedly.
+A lock is a row in `job_locks` that expires 5 minutes after its last renewal. A running job renews it every minute. If the API stops in the middle of a job, the next run can start at most 5 minutes later, without any action.
+
+If a job seems to be skipped, look for its name in the API logs and check who holds the lock:
+
+```sql
+SELECT name, holder, "expiresAt", "expiresAt" > now() AS active FROM job_locks;
+```
+
+Do not delete a row that is `active`: the job would run twice at the same time.
 
 ## 7. Incident Response & Secret Compromise
-1. Rotate `JWT_ACCESS_SECRET` & `JWT_REFRESH_SECRET` and revoke active refresh sessions in PostgreSQL (`UPDATE "sessions" SET "revokedAt" = NOW() WHERE "revokedAt" IS NULL;`).
-2. Rotate exposed third-party credentials (`GOOGLE_SERVICE_ACCOUNT_JSON`, `MS365_CLIENT_SECRET`, `DATA_GOV_API_KEY`, `TWILIO_AUTH_TOKEN`, `TURNSTILE_SECRET_KEY`, `ANTHROPIC_API_KEY`).
+1. For one lost device or account: **Settings → Your devices**, or deactivate the person under **Team**. For a leaked secret: rotate `JWT_ACCESS_SECRET` and revoke active refresh sessions in PostgreSQL (`UPDATE "sessions" SET "revokedAt" = NOW() WHERE "revokedAt" IS NULL;`).
+2. Rotate exposed third-party credentials (`GOOGLE_SERVICE_ACCOUNT_JSON`, `MS365_CLIENT_SECRET`, `DATA_GOV_API_KEY`, the Twilio API key or `TWILIO_AUTH_TOKEN`, `TURNSTILE_SECRET_KEY`, `ANTHROPIC_API_KEY`).
 3. Audit `ActivityLog` entries (`BANK_REVEALED`, `UPDATED`, `DELETED`) filtered by actor and `x-request-id`.

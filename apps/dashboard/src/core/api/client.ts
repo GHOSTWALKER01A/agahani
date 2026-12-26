@@ -31,24 +31,50 @@ export function describeError(err: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
-let refreshing: Promise<boolean> | null = null;
+const REFRESH_TIMEOUT_MS = 15_000;
+const REFRESH_RETRY_MS = 1_000;
 
-/** One refresh at a time, shared by every request that hit a 401 concurrently. */
-function refreshSession(): Promise<boolean> {
-  refreshing ??= fetch('/backend/auth/refresh', { method: 'POST', credentials: 'include' })
-    .then((r) => r.ok)
-    .catch(() => false)
-    .finally(() => {
-      setTimeout(() => (refreshing = null), 0);
-    });
-  return refreshing;
+let refreshing: Promise<'refreshed' | 'signed-out' | 'unreachable'> | null = null;
+
+/**
+ * Only a 401 means the session is over. A dropped connection or a restarting server is not a
+ * reason to sign someone out, so that is tried once more: if only the answer was lost, the API
+ * sends the same new cookies again for a minute (ROTATION_GRACE_MS in its token.service.ts).
+ */
+async function requestRefresh() {
+  for (let retried = false; ; retried = true) {
+    const status = await fetch('/backend/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
+      signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+    }).then(
+      (r) => r.status,
+      () => 0,
+    );
+    if (status >= 200 && status < 300) return 'refreshed';
+    if (status === 401) return 'signed-out';
+    if (retried) return 'unreachable';
+    await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_MS));
+  }
+}
+
+/** Renews the session or throws. One refresh at a time, shared by every request that hit a 401. */
+async function renewSession(): Promise<void> {
+  refreshing ??= requestRefresh().finally(() => {
+    setTimeout(() => (refreshing = null), 0);
+  });
+  const outcome = await refreshing;
+  if (outcome === 'signed-out') await expireSession();
+  if (outcome === 'unreachable')
+    throw new ApiError(503, 'Could not reach the server. Check your connection and try again.');
 }
 
 let expiring = false;
 
 /**
- * Ends the browser session after a refresh failed: one logout call and one redirect, however many
- * requests hit a 401 at the same moment (each used to POST /auth/logout and set location.href).
+ * Ends the browser session after the API refused to renew it: one logout call and one redirect,
+ * however many requests hit a 401 at the same moment (each used to POST /auth/logout and set
+ * location.href).
  */
 async function expireSession(): Promise<never> {
   if (typeof window !== 'undefined' && window.location.pathname !== '/login' && !expiring) {
@@ -94,8 +120,8 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
   });
 
   if (res.status === 401 && !retried && !NO_REFRESH.some((p) => path.startsWith(p))) {
-    if (await refreshSession()) return apiFetch<T>(path, { ...init, retried: true });
-    return expireSession();
+    await renewSession();
+    return apiFetch<T>(path, { ...init, retried: true });
   }
 
   if (!res.ok) {
@@ -125,8 +151,8 @@ export async function downloadFile(
 ): Promise<void> {
   const res = await fetch(`/backend${path}`, { credentials: 'include' });
   if (res.status === 401 && !retried) {
-    if (await refreshSession()) return downloadFile(path, fallbackFilename, true);
-    return expireSession();
+    await renewSession();
+    return downloadFile(path, fallbackFilename, true);
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };

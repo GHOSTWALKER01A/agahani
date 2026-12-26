@@ -5,7 +5,7 @@ import { INDIAN_STATES } from '@agahani/shared';
 import type { Prisma } from '@prisma/client';
 import type { Env } from '../../core/config/env';
 import { PrismaService } from '../../core/database/prisma.service';
-import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { withJobLock } from '../../core/database/job-lock';
 
 interface AgmarknetRecord {
   state: string;
@@ -117,11 +117,11 @@ export class AgmarknetService {
     return { typesChecked: types.length, recordsFetched: fetched, saved: count, errors };
   }
 
-  /** Daily at 19:00 IST, after most mandis have reported (advisory-locked across instances). */
+  /** Daily at 19:00 IST, after most mandis have reported (one run at a time across instances). */
   @Cron('0 0 19 * * *', { name: 'agmarknet-sync', timeZone: 'Asia/Kolkata' })
   async scheduled() {
     if (!this.config.get('DATA_GOV_API_KEY', { infer: true })) return;
-    await withAdvisoryLock(this.prisma, 'cron:agmarknet-sync', this.logger, async () => {
+    await withJobLock(this.prisma, 'cron:agmarknet-sync', this.logger, async () => {
       try {
         await this.sync();
       } catch (e) {

@@ -12,6 +12,48 @@ const optional = () =>
     .optional()
     .transform((v) => (v ? v : undefined));
 
+const matching = (pattern: RegExp, message: string) =>
+  optional().refine((v) => v === undefined || pattern.test(v), message);
+
+/** What a Twilio configuration still lacks, or undefined if it is complete or absent. */
+function twilioProblem(env: {
+  TWILIO_ACCOUNT_SID?: string;
+  TWILIO_AUTH_TOKEN?: string;
+  TWILIO_API_KEY_SID?: string;
+  TWILIO_API_KEY_SECRET?: string;
+  TWILIO_VERIFY_SERVICE_SID?: string;
+  TWILIO_MESSAGING_SERVICE_SID?: string;
+  TWILIO_FROM_NUMBER?: string;
+}): { path: string; message: string } | undefined {
+  const sender =
+    env.TWILIO_VERIFY_SERVICE_SID ?? env.TWILIO_MESSAGING_SERVICE_SID ?? env.TWILIO_FROM_NUMBER;
+  const used =
+    env.TWILIO_ACCOUNT_SID ??
+    env.TWILIO_AUTH_TOKEN ??
+    env.TWILIO_API_KEY_SID ??
+    env.TWILIO_API_KEY_SECRET ??
+    sender;
+  if (!used) return undefined;
+  if (!env.TWILIO_ACCOUNT_SID)
+    return { path: 'TWILIO_ACCOUNT_SID', message: 'Required by the other TWILIO_ settings' };
+  if (Boolean(env.TWILIO_API_KEY_SID) !== Boolean(env.TWILIO_API_KEY_SECRET))
+    return {
+      path: env.TWILIO_API_KEY_SID ? 'TWILIO_API_KEY_SECRET' : 'TWILIO_API_KEY_SID',
+      message: 'Set both TWILIO_API_KEY_SID and TWILIO_API_KEY_SECRET',
+    };
+  if (!env.TWILIO_API_KEY_SID && !env.TWILIO_AUTH_TOKEN)
+    return {
+      path: 'TWILIO_API_KEY_SID',
+      message: 'Twilio needs an API key and its secret, or TWILIO_AUTH_TOKEN',
+    };
+  if (!sender)
+    return {
+      path: 'TWILIO_VERIFY_SERVICE_SID',
+      message: 'Twilio needs a Verify service, a messaging service or a sender number',
+    };
+  return undefined;
+}
+
 export const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -25,11 +67,14 @@ export const EnvSchema = z
 
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+    /** A session ends after this many days without use … */
     REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(7),
+    /** … and this many days after the code was entered, however much it is used. */
+    SESSION_MAX_DAYS: z.coerce.number().int().positive().default(30),
     OTP_PEPPER: z.string().min(16, 'OTP_PEPPER must be at least 16 characters'),
     OTP_TTL_SECONDS: z.coerce.number().int().positive().default(600),
     OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
-    OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
+    OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().max(3600).default(60),
     OTP_MAX_PER_HOUR: z.coerce.number().int().positive().default(5),
     /** Development only: comma-separated emails/phones that always get DEV_FIXED_OTP_CODE. Ignored unless NODE_ENV=development. */
     DEV_FIXED_OTP_TARGETS: z.string().default(''),
@@ -67,11 +112,17 @@ export const EnvSchema = z
     SMTP_PASS: optional(),
     MAIL_FROM: z.string().default('Agahani <no-reply@agahani.in>'),
 
-    TWILIO_ACCOUNT_SID: optional(),
+    TWILIO_ACCOUNT_SID: matching(/^AC[0-9a-f]{32}$/i, 'Must be "AC" and 32 characters'),
+    TWILIO_API_KEY_SID: matching(/^SK[0-9a-f]{32}$/i, 'Must be "SK" and 32 characters'),
+    TWILIO_API_KEY_SECRET: optional(),
+    /** Used only without an API key. */
     TWILIO_AUTH_TOKEN: optional(),
-    TWILIO_VERIFY_SERVICE_SID: optional(),
-    TWILIO_MESSAGING_SERVICE_SID: optional(),
-    TWILIO_FROM_NUMBER: optional(),
+    TWILIO_VERIFY_SERVICE_SID: matching(/^VA[0-9a-f]{32}$/i, 'Must be "VA" and 32 characters'),
+    TWILIO_MESSAGING_SERVICE_SID: matching(/^MG[0-9a-f]{32}$/i, 'Must be "MG" and 32 characters'),
+    TWILIO_FROM_NUMBER: matching(
+      /^(\+[1-9]\d{7,14}|(?=.*[a-z])[a-z0-9 ]{1,11})$/i,
+      'Must be a number such as +14155550100 or a sender name of up to 11 characters',
+    ),
     NOTIFY_FARMERS_SMS: bool(false),
 
     DATA_GOV_API_KEY: optional(),
@@ -103,6 +154,14 @@ export const EnvSchema = z
     SWAGGER_ENABLED: bool(false),
   })
   .superRefine((env, ctx) => {
+    const problem = twilioProblem(env);
+    if (problem) ctx.addIssue({ code: 'custom', path: [problem.path], message: problem.message });
+    if (env.TWILIO_VERIFY_SERVICE_SID && env.OTP_MAX_ATTEMPTS > 5)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OTP_MAX_ATTEMPTS'],
+        message: 'Twilio Verify allows at most 5 attempts per code',
+      });
     if (env.NODE_ENV === 'production') {
       if (!env.COOKIE_SECURE)
         ctx.addIssue({

@@ -22,7 +22,8 @@ import {
   X,
 } from 'lucide-react';
 import { humanize, type SessionUser } from '@agahani/shared';
-import { api } from '@/core/api/client';
+import { toast } from 'sonner';
+import { api, describeError } from '@/core/api/client';
 import { cn } from '@/core/utils/cn';
 import { MithilaBorder } from './mithila';
 import { Wordmark } from './wordmark';
@@ -108,7 +109,13 @@ export function Sidebar({
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
   const signOut = async () => {
-    await api.post('/auth/logout').catch(() => undefined);
+    try {
+      await api.post('/auth/logout');
+    } catch (err) {
+      // Still signed in: say so, rather than show the login page and leave the session open.
+      toast.error(`You are still signed in. ${describeError(err)}`);
+      return;
+    }
     window.location.href = '/login';
   };
 

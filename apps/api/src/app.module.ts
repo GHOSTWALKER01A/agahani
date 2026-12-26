@@ -39,7 +39,10 @@ import { HealthController } from './modules/health/health.controller';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 120 }],
+      errorMessage: 'Too many requests. Wait a minute and try again.',
+    }),
     ScheduleModule.forRoot(),
     CoreModule,
     ActivityModule,

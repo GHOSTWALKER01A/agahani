@@ -1,0 +1,10 @@
+[Unit]
+Description=Agahani: database dump every hour
+
+[Timer]
+OnCalendar=*-*-* *:20:00
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

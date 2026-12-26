@@ -1,0 +1,14 @@
+[Unit]
+Description=Agahani: restore the newest database dump and check it
+Requires=docker.service
+Wants=network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash /opt/agahani/backup/restore-test.sh
+Environment=HOME=/root AWS_METADATA_SERVICE_TIMEOUT=5 AWS_METADATA_SERVICE_NUM_ATTEMPTS=5
+TimeoutStartSec=30min
+Nice=10
+StandardOutput=append:/var/log/agahani/backup.log
+StandardError=inherit

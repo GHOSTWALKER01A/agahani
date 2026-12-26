@@ -1,7 +1,7 @@
 'use client';
 
 import { queryOptions, useQuery, useSuspenseQuery } from '@tanstack/react-query';
-import type { SessionUser } from '@agahani/shared';
+import type { AuthOptions, DeviceSession, SessionUser } from '@agahani/shared';
 import { api } from './client';
 import { sessionKeys } from './query-keys';
 
@@ -13,6 +13,18 @@ export const sessionQueries = {
       staleTime: 5 * 60_000,
       // A 401 means "signed out"; retrying would only delay the redirect.
       retry: false,
+    }),
+  devices: () =>
+    queryOptions({
+      queryKey: sessionKeys.devices(),
+      queryFn: ({ signal }) => api.get<DeviceSession[]>('/auth/sessions', { signal }),
+    }),
+  /** Ways to sign in that this server can deliver codes by. Needs no session. */
+  options: () =>
+    queryOptions({
+      queryKey: sessionKeys.options(),
+      queryFn: ({ signal }) => api.get<AuthOptions>('/auth/options', { signal }),
+      staleTime: Infinity,
     }),
 };
 

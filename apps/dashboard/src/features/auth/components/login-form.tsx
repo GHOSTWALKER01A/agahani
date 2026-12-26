@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Mail } from 'lucide-react';
 import { RequestOtpSchema, VerifyOtpSchema, type SessionUser } from '@agahani/shared';
 import type { z } from 'zod';
-import { api, ApiError } from '@/core/api/client';
+import { api, ApiError, describeError } from '@/core/api/client';
 import { sessionKeys } from '@/core/api/query-keys';
+import { sessionQueries } from '@/core/api/session';
 import { safeNextPath } from '@/core/router/safe-next';
 import { Button } from '@/shared/components/ui/button';
 import { Field } from '@/shared/components/ui/field';
@@ -15,6 +16,10 @@ import { Input } from '@/shared/components/ui/input';
 import { Segmented } from '@/shared/components/ui/segmented';
 
 type Channel = 'EMAIL' | 'SMS';
+const CHANNELS: { value: Channel; label: string }[] = [
+  { value: 'EMAIL', label: 'Email' },
+  { value: 'SMS', label: 'Mobile number' },
+];
 type RequestOtpBody = z.output<typeof RequestOtpSchema>;
 type VerifyOtpBody = z.output<typeof VerifyOtpSchema>;
 
@@ -23,7 +28,11 @@ export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const qc = useQueryClient();
-  const [channel, setChannel] = useState<Channel>('EMAIL');
+  const [chosen, setChosen] = useState<Channel>('EMAIL');
+  // Offer only what the server can send codes by; both, until or unless it says so.
+  const { data: options } = useQuery(sessionQueries.options());
+  const offered = CHANNELS.filter((c) => options?.channels.includes(c.value) ?? true);
+  const channel = offered.some((c) => c.value === chosen) ? chosen : (offered[0]?.value ?? chosen);
   const [identifier, setIdentifier] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'identify' | 'verify'>('identify');
@@ -51,11 +60,11 @@ export function LoginForm() {
   // flight can't attach the cooldown to the wrong one.
   const requestOtp = useMutation({
     mutationFn: ({ body }: { body: RequestOtpBody; target: string }) =>
-      api.post<{ message: string }>('/auth/otp/request', body),
+      api.post<{ message: string; retryAfter: number }>('/auth/otp/request', body),
     onSuccess: (res, { target: sentTo }) => {
       setNotice(res.message);
       setStep('verify');
-      setCooldown(60);
+      setCooldown(res.retryAfter);
       setCooldownFor(sentTo);
     },
     onError: (err, { target: sentTo }) => {
@@ -63,7 +72,7 @@ export function LoginForm() {
         setCooldown(err.retryAfter);
         setCooldownFor(sentTo);
       }
-      setError(err.message || 'Could not send the code');
+      setError(describeError(err));
     },
   });
 
@@ -75,8 +84,9 @@ export function LoginForm() {
       router.replace(safeNextPath(params.get('next'), window.location.origin));
     },
     onError: (err) => {
-      setError(err.message || 'Could not verify the code');
-      setCode('');
+      setError(describeError(err));
+      // After an outage the same code still works, so keep it.
+      if (err instanceof ApiError && err.status < 500) setCode('');
     },
   });
 
@@ -107,24 +117,24 @@ export function LoginForm() {
     <div className="w-full max-w-sm">
       <h1 className="font-display text-[34px] leading-tight text-neel-900">Sign in</h1>
       <p className="mt-1 text-ink-600">
-        We’ll send a one-time code to the email or mobile number on your team account.
+        We’ll send a one-time code to the {offered.map((c) => c.label.toLowerCase()).join(' or ')}{' '}
+        on your team account.
       </p>
 
       {step === 'identify' ? (
         <form onSubmit={sendCode} className="mt-8 space-y-5" noValidate>
-          <Segmented
-            label="Sign-in method"
-            value={channel}
-            onChange={(v) => {
-              setChannel(v);
-              setIdentifier('');
-              setError(null);
-            }}
-            options={[
-              { value: 'EMAIL', label: 'Email' },
-              { value: 'SMS', label: 'Mobile number' },
-            ]}
-          />
+          {offered.length > 1 && (
+            <Segmented
+              label="Sign-in method"
+              value={channel}
+              onChange={(v) => {
+                setChosen(v);
+                setIdentifier('');
+                setError(null);
+              }}
+              options={offered}
+            />
+          )}
           <Field
             label={isEmail ? 'Work email' : 'Mobile number'}
             htmlFor="identifier"

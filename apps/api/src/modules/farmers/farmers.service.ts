@@ -18,7 +18,7 @@ import { CryptoService } from '../../core/security/crypto.service';
 import { buildEncryptedBankFields } from '../../core/utils/bank-fields';
 import { CodeService } from '../../core/utils/code.service';
 import { parseCsvRows } from '../../core/utils/csv';
-import { withAdvisoryLock } from '../../core/database/advisory-lock';
+import { withJobLock } from '../../core/database/job-lock';
 import { orderBy, paginate, skipTake } from '../../core/http/pagination';
 import { ActivityService } from '../activity/activity.service';
 import type { AuthUser } from '../../core/security/decorators/current-user.decorator';
@@ -743,14 +743,14 @@ export class FarmersService {
   }
 
   /**
-   * DPDP nightly retention & cleanup cron (advisory-locked):
+   * DPDP nightly retention & cleanup cron (one run at a time):
    * 1. Purges expired idempotency keys older than 24h.
    * 2. Anonymises farmers whose DPDP retention period expired after consent withdrawal
    *    (excluding those bound by unresolved statutory/financial obligations).
    */
-  @Cron(CronExpression.EVERY_DAY_AT_2AM)
+  @Cron(CronExpression.EVERY_DAY_AT_2AM, { name: 'dpdp-retention', timeZone: 'Asia/Kolkata' })
   async runDpdpRetentionAndCleanup() {
-    await withAdvisoryLock(this.prisma, 'dpdp:nightly_retention', this.logger, async () => {
+    await withJobLock(this.prisma, 'dpdp:nightly_retention', this.logger, async () => {
       const now = new Date();
       const purgedKeys = await this.prisma.idempotencyRecord.deleteMany({
         where: { expiresAt: { lt: now } },

@@ -20,3 +20,12 @@ apps/api/exports/
 *.tsbuildinfo
 docs/reference/
 docs/*.pdf
+
+# Production secrets and settings of the person who runs Terraform
+deploy/**/api.env
+deploy/server/backups/
+.terraform/
+*.tfstate*
+*.tfvars
+infra/terraform/backend.hcl
+tfplan
